@@ -4,8 +4,8 @@ from urllib.error import HTTPError
 
 import pytest
 
-from haizflow.services import api_translation as api
-from haizflow.services import translation_connections as connections
+from icebearsub.services import api_translation as api
+from icebearsub.services import translation_connections as connections
 
 
 @pytest.fixture
@@ -95,7 +95,7 @@ def test_custom_public_catalogue_is_only_reachable_not_key_verified(isolated, mo
 
 
 def test_two_connections_follow_global_selection_without_fallback(isolated, monkeypatch):
-    from haizflow.services import translation_model_guard
+    from icebearsub.services import translation_model_guard
 
     first = connections.add("openrouter", "Primary", "primary-secret")
     second = connections.add("openrouter", "Backup", "backup-secret")
@@ -116,7 +116,7 @@ def test_settings_button_rechecks_key_and_replaces_previous_success(isolated, mo
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtTest import QTest
 
-    from haizflow.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
 
     app = QGuiApplication.instance() or QGuiApplication([])
     identifier = connections.add("openrouter", "A", "private")

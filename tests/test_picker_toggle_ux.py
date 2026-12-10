@@ -8,9 +8,9 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlProperty
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
-from haizflow.desktop.models import DownloadProjectSourceListModel, SocialProjectSourceListModel
+from icebearsub.desktop.models import DownloadProjectSourceListModel, SocialProjectSourceListModel
 
-QML = Path(__file__).resolve().parents[1] / "src/haizflow/desktop/qml"
+QML = Path(__file__).resolve().parents[1] / "src/icebearsub/desktop/qml"
 _APP = None
 _UI_FONTS_LOADED = False
 

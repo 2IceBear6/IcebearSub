@@ -10,9 +10,9 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-from haizflow.pipeline import subtitle_ocr
-from haizflow.pipeline.ocr_runtime import SubtitleOCRRuntime
-from haizflow.utils.ffmpeg import _binary
+from icebearsub.pipeline import subtitle_ocr
+from icebearsub.pipeline.ocr_runtime import SubtitleOCRRuntime
+from icebearsub.utils.ffmpeg import _binary
 
 
 def main():

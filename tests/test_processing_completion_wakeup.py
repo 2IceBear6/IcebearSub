@@ -13,8 +13,8 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QSignalSpy, QTest
 
-from haizflow.desktop.processing_lifecycle_controller import ProcessingLifecycleController
-from haizflow.desktop.qml_controller import HaizFlowController
+from icebearsub.desktop.processing_lifecycle_controller import ProcessingLifecycleController
+from icebearsub.desktop.qml_controller import IcebearSubController
 
 _APP = None
 
@@ -47,7 +47,7 @@ class Host(QObject):
     @Slot()
     def wake(self):
         self.ui_threads.append(threading.get_ident())
-        HaizFlowController._drain_processing_events(self)
+        IcebearSubController._drain_processing_events(self)
 
     def _drain_log_queue(self):
         self._processing_lifecycle.drain_log_queue()
@@ -72,14 +72,14 @@ def session(tmp_path, monkeypatch):
     host = Host()
     video = SimpleNamespace(video_id="a", project_key="project:a", project_type="manual",
                             status="manual_ready", manual_target_tool="", subtitle_language="")
-    prefix = "haizflow.desktop.processing_lifecycle_controller."
+    prefix = "icebearsub.desktop.processing_lifecycle_controller."
     monkeypatch.setattr(prefix + "video_store.get_video", lambda _id: video)
     monkeypatch.setattr(prefix + "video_store.get_video_logs_path", lambda _id: str(tmp_path / "missing.log"))
     monkeypatch.setattr(prefix + "video_store.log_to_video", Mock())
     monkeypatch.setattr(prefix + "project_store.touch_project_by_key", Mock())
     sync = Mock(return_value="current-document")
-    monkeypatch.setattr("haizflow.services.editor_documents.sync_subtitle_clips", sync)
-    monkeypatch.setattr("haizflow.services.editor_documents.ensure", Mock(return_value="draft-safe-document"))
+    monkeypatch.setattr("icebearsub.services.editor_documents.sync_subtitle_clips", sync)
+    monkeypatch.setattr("icebearsub.services.editor_documents.ensure", Mock(return_value="draft-safe-document"))
     yield host, video, sync
     host.deleteLater()
     _APP.processEvents()
@@ -229,7 +229,7 @@ def test_log_lines_do_not_trigger_extra_wakeups_and_shutdown_ignores_delivery(se
 
 
 def test_completion_signals_remain_explicitly_queued_and_debounce_stays_for_edits():
-    root = Path(__file__).resolve().parents[1] / "src/haizflow/desktop"
+    root = Path(__file__).resolve().parents[1] / "src/icebearsub/desktop"
     controller = (root / "qml_controller.py").read_text("utf-8")
     assert (
         "self._processingEventsReady.connect(self._drain_processing_events, Qt.ConnectionType.QueuedConnection)"
@@ -247,7 +247,7 @@ def preview_qml(session):
     """Execute the production completion handler and timer in a minimal QML host."""
     host, _video, _sync = session
     source = (Path(__file__).resolve().parents[1]
-              / "src/haizflow/desktop/qml/ManualWorkspace.qml").read_text("utf-8")
+              / "src/icebearsub/desktop/qml/ManualWorkspace.qml").read_text("utf-8")
 
     def function(name):
         start = source.index(f"    function {name}(")

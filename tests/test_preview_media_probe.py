@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from haizflow.utils import ffmpeg
+from icebearsub.utils import ffmpeg
 
 
 def test_preview_probe_checks_duration_and_streams_and_reuses_validated_duration(tmp_path):

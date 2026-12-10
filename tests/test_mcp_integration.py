@@ -13,12 +13,12 @@ import pytest
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QGuiApplication
 
-from haizflow.desktop.mcp_bridge import McpBridge
-from haizflow.desktop.mcp_commands import COMMANDS, McpCommands
-from haizflow.mcp.client import DesktopClient, DesktopClientError
-from haizflow.mcp.protocol import MAX_REQUEST, MAX_RESPONSE, encode_frame, launch_configuration
-from haizflow.mcp.server import create_server
-from haizflow.schemas.video import VideoConfig, VideoInfo
+from icebearsub.desktop.mcp_bridge import McpBridge
+from icebearsub.desktop.mcp_commands import COMMANDS, McpCommands
+from icebearsub.mcp.client import DesktopClient, DesktopClientError
+from icebearsub.mcp.protocol import MAX_REQUEST, MAX_RESPONSE, encode_frame, launch_configuration
+from icebearsub.mcp.server import create_server
+from icebearsub.schemas.video import VideoConfig, VideoInfo
 
 
 @pytest.fixture(scope="module")
@@ -31,7 +31,7 @@ def bridge(app):
     host = QObject()
     instance = McpBridge(
         host,
-        endpoint="HaizFlow-MCP-" + uuid.uuid4().hex,
+        endpoint="IcebearSub-MCP-" + uuid.uuid4().hex,
         dispatcher=lambda method, params: {"method": method, "params": params},
     )
     assert instance.setEnabled(True)
@@ -69,7 +69,7 @@ def test_private_pipe_roundtrip_unicode(app, bridge):
     # waits can hold the GIL; a second Python thread is not a valid stand-in.
     code = (
         "from PySide6.QtCore import QCoreApplication; import json,sys; "
-        "from haizflow.mcp.client import DesktopClient; app=QCoreApplication([]); "
+        "from icebearsub.mcp.client import DesktopClient; app=QCoreApplication([]); "
         "print(json.dumps(DesktopClient(sys.argv[1]).call('status', {'text':'Phụ đề 日本語 한국어'})))"
     )
     completed = in_worker(
@@ -85,7 +85,7 @@ def test_private_pipe_roundtrip_unicode(app, bridge):
 
 def test_offline_client_has_actionable_error(app):
     with pytest.raises(RuntimeError, match="enable MCP"):
-        DesktopClient("HaizFlow-MCP-" + uuid.uuid4().hex, timeout_ms=200).call("status")
+        DesktopClient("IcebearSub-MCP-" + uuid.uuid4().hex, timeout_ms=200).call("status")
 
 
 def test_permissions_reset_without_a_ui_confirmation_workflow(bridge):
@@ -133,7 +133,7 @@ def test_failed_enable_does_not_grant_permissions(app, bridge):
 def test_legacy_listener_blocks_enable_and_releases_lock_for_next_attempt(app):
     from PySide6.QtNetwork import QLocalServer
 
-    endpoint = "HaizFlow-MCP-" + uuid.uuid4().hex
+    endpoint = "IcebearSub-MCP-" + uuid.uuid4().hex
     legacy = QLocalServer()
     legacy.setSocketOptions(QLocalServer.UserAccessOption)
     assert legacy.listen(endpoint)
@@ -158,7 +158,7 @@ def test_lock_permission_failure_reports_storage_error_without_granting_access(b
     failure = Mock(tryLock=Mock(return_value=False), error=Mock(return_value=QLockFile.LockError.PermissionError))
     factory = Mock(return_value=failure)
     factory.LockError = QLockFile.LockError
-    with patch("haizflow.desktop.mcp_bridge.QLockFile", factory):
+    with patch("icebearsub.desktop.mcp_bridge.QLockFile", factory):
         assert not bridge.setEnabled(True)
     assert "quyền ghi" in bridge.error
     assert not any(bridge.permissions.values())
@@ -169,7 +169,7 @@ def test_connection_check_is_async_readonly_and_disabled_when_mcp_is_off(app, br
     assert not bridge.testConnection()
     assert bridge.connectionState == "error"
     assert bridge.setEnabled(True)
-    with patch("haizflow.mcp.diagnostics.check_connection", return_value={"ok": True, "tools": 22}) as check:
+    with patch("icebearsub.mcp.diagnostics.check_connection", return_value={"ok": True, "tools": 22}) as check:
         assert bridge.testConnection()
         assert bridge.connectionState == "checking"
         assert not bridge.testConnection()
@@ -178,7 +178,7 @@ def test_connection_check_is_async_readonly_and_disabled_when_mcp_is_off(app, br
             app.processEvents()
             time.sleep(.01)
         assert bridge.connectionState == "success"
-        assert "HaizFlow sẵn sàng" in bridge.connectionMessage
+        assert "IcebearSub sẵn sàng" in bridge.connectionMessage
         check.assert_called_once()
 
 
@@ -191,7 +191,7 @@ def test_disable_cancels_check_and_late_result_cannot_report_success(bridge):
         stopped.set()
         return {"ok": True, "tools": 22}
 
-    with patch("haizflow.mcp.diagnostics.check_connection", side_effect=cancelled):
+    with patch("icebearsub.mcp.diagnostics.check_connection", side_effect=cancelled):
         assert bridge.testConnection()
         bridge.setEnabled(False)
         assert bridge.connectionState == "idle"
@@ -200,7 +200,7 @@ def test_disable_cancels_check_and_late_result_cannot_report_success(bridge):
 
 
 def test_connection_timeout_and_cancellation_do_not_leave_pending_tasks():
-    from haizflow.mcp import diagnostics
+    from icebearsub.mcp import diagnostics
 
     async def pending(_endpoint):
         await asyncio.sleep(100)
@@ -228,12 +228,12 @@ def test_request_and_response_bounds():
 def test_client_configs_parse_and_use_current_interpreter(bridge):
     import tomllib
 
-    config = tomllib.loads(launch_configuration(bridge.endpoint, "codex"))["mcp_servers"]["haizflow"]
+    config = tomllib.loads(launch_configuration(bridge.endpoint, "codex"))["mcp_servers"]["icebearsub"]
     assert config["command"] == sys.executable
-    assert config["args"][:2] == ["-m", "haizflow.mcp"]
+    assert config["args"][:2] == ["-m", "icebearsub.mcp"]
     assert config["args"][-2:] == ["--tool-profile", "compact"]
     for name in ("claude", "antigravity", "generic"):
-        assert json.loads(launch_configuration(bridge.endpoint, name))["mcpServers"]["haizflow"] == config
+        assert json.loads(launch_configuration(bridge.endpoint, name))["mcpServers"]["icebearsub"] == config
 
 
 def test_setup_copies_one_argument_at_a_time_and_rejects_bulk_copy(bridge, app):
@@ -241,13 +241,13 @@ def test_setup_copies_one_argument_at_a_time_and_rejects_bulk_copy(bridge, app):
 
     clipboard = QGuiApplication.clipboard()
     with patch.object(sys, "frozen", True, create=True), patch.object(
-        sys, "executable", "C:/Ứng dụng HaizFlow/HaizFlowCore.exe"
+        sys, "executable", "C:/Ứng dụng IcebearSub/IcebearSubCore.exe"
     ):
         details = bridge.launchDetails
         expected = ["--mcp-server", "--endpoint", bridge.endpoint, "--tool-profile", "compact"]
         assert details["argumentItems"] == expected
         bridge.copyLaunchField("command")
-        assert clipboard.text() == "C:/Ứng dụng HaizFlow/HaizFlowCore.exe"
+        assert clipboard.text() == "C:/Ứng dụng IcebearSub/IcebearSubCore.exe"
         for index, value in enumerate(expected):
             bridge.copyLaunchArgument(index)
             assert clipboard.text() == value
@@ -270,10 +270,10 @@ def test_setup_prompt_targets_the_selected_agent_with_structured_args(bridge, ap
     from PySide6.QtGui import QGuiApplication
 
     prompt = bridge.setupPromptFor(client)
-    assert label in prompt and "haizflow_status" in prompt
+    assert label in prompt and "icebearsub_status" in prompt
     config = json.loads(prompt[prompt.index("{"):])
     assert config == json.loads(bridge.configuration("generic"))
-    assert len(config["mcpServers"]["haizflow"]["args"]) > 1
+    assert len(config["mcpServers"]["icebearsub"]["args"]) > 1
     assert prompt.startswith("/agy-customizations") == client.startswith("antigravity")
     bridge.copySetupPromptFor(client)
     assert QGuiApplication.clipboard().text() == prompt
@@ -302,29 +302,29 @@ def test_sdk_tool_and_resource_discovery_do_not_execute_mutations():
             tools = await session.list_tools()
             names = {tool.name for tool in tools.tools}
             assert {
-                "haizflow_prepare_delete",
-                "haizflow_delete_project",
-                "haizflow_prepare_publish",
-                "haizflow_publish",
-                "haizflow_execute",
-                "haizflow_capabilities",
+                "icebearsub_prepare_delete",
+                "icebearsub_delete_project",
+                "icebearsub_prepare_publish",
+                "icebearsub_publish",
+                "icebearsub_execute",
+                "icebearsub_capabilities",
             } <= names
             for tool in tools.tools:
-                if tool.name in {"haizflow_delete_project", "haizflow_publish"}:
+                if tool.name in {"icebearsub_delete_project", "icebearsub_publish"}:
                     assert "confirmation_token" not in tool.input_schema.get("required", [])
             assert not client.call.called
-            await session.call_tool("haizflow_status", {})
+            await session.call_tool("icebearsub_status", {})
             client.call.assert_called_once_with("status")
-            await session.read_resource("haizflow://status")
+            await session.read_resource("icebearsub://status")
 
     asyncio.run(run())
 
 
 @pytest.mark.parametrize("message", [
     "offset must be >= 0; limit must be between 1 and 200.",
-    "Open HaizFlow and enable MCP in Settings → MCP before connecting.",
-    "Enable MCP 'write' permission in HaizFlow Settings for this session.",
-    "HaizFlow did not respond. Check app status before repeating this action.",
+    "Open IcebearSub and enable MCP in Settings → MCP before connecting.",
+    "Enable MCP 'write' permission in IcebearSub Settings for this session.",
+    "IcebearSub did not respond. Check app status before repeating this action.",
 ])
 def test_expected_tool_errors_preserve_the_actionable_message(message):
     from mcp import Client
@@ -334,7 +334,7 @@ def test_expected_tool_errors_preserve_the_actionable_message(message):
 
     async def run():
         async with Client(create_server(client), raise_exceptions=False) as session:
-            result = await session.call_tool("haizflow_execute", {"command": "projects", "arguments": {"limit": -1}})
+            result = await session.call_tool("icebearsub_execute", {"command": "projects", "arguments": {"limit": -1}})
             assert result.is_error
             assert message in " ".join(item.text for item in result.content if item.type == "text")
         client.call.assert_called_once()  # No automatic retry of possibly accepted mutations.
@@ -350,7 +350,7 @@ def test_unexpected_server_crash_keeps_details_private():
 
     async def run():
         async with Client(create_server(client), raise_exceptions=False) as session:
-            result = await session.call_tool("haizflow_status", {})
+            result = await session.call_tool("icebearsub_status", {})
             assert result.is_error
             assert "fake-secret" not in str(result.content)
 
@@ -360,14 +360,14 @@ def test_unexpected_server_crash_keeps_details_private():
 def test_expected_resource_error_preserves_the_actionable_message():
     from mcp import Client
 
-    message = "Open HaizFlow and enable MCP in Settings → MCP before connecting."
+    message = "Open IcebearSub and enable MCP in Settings → MCP before connecting."
     client = Mock()
     client.call.side_effect = DesktopClientError(message)
 
     async def run():
         async with Client(create_server(client), raise_exceptions=False) as session:
-            with pytest.raises(Exception, match="Open HaizFlow and enable MCP"):
-                await session.read_resource("haizflow://status")
+            with pytest.raises(Exception, match="Open IcebearSub and enable MCP"):
+                await session.read_resource("icebearsub://status")
 
     asyncio.run(run())
 
@@ -381,15 +381,15 @@ def test_real_stdio_host_handshake_and_call(app, bridge, desktop_entry):
 
     async def run():
         args = (
-            [str(Path(__file__).parents[1] / "haizflow_desktop.py"), "--mcp-server"]
+            [str(Path(__file__).parents[1] / "icebearsub_desktop.py"), "--mcp-server"]
             if desktop_entry
-            else ["-m", "haizflow.mcp"]
+            else ["-m", "icebearsub.mcp"]
         )
         parameters = StdioServerParameters(command=sys.executable, args=[*args, "--endpoint", bridge.endpoint])
         async with Client(parameters, raise_exceptions=True) as session:
             tools = await session.list_tools()
-            assert any(tool.name == "haizflow_publish" for tool in tools.tools)
-            response = await session.call_tool("haizflow_status", {})
+            assert any(tool.name == "icebearsub_publish" for tool in tools.tools)
+            response = await session.call_tool("icebearsub_status", {})
             assert not response.is_error
 
     in_worker(app, lambda: asyncio.run(run()))
@@ -406,9 +406,9 @@ def test_real_stdio_expected_error_survives_the_private_pipe(app, bridge):
 
     async def run():
         params = StdioServerParameters(command=sys.executable,
-                                      args=["-m", "haizflow.mcp", "--endpoint", bridge.endpoint])
+                                      args=["-m", "icebearsub.mcp", "--endpoint", bridge.endpoint])
         async with Client(params, raise_exceptions=False) as session:
-            result = await session.call_tool("haizflow_list_projects", {"limit": -1})
+            result = await session.call_tool("icebearsub_list_projects", {"limit": -1})
             assert result.is_error
             assert "limit must be between 1 and 200" in str(result.content)
 
@@ -454,7 +454,7 @@ def commands(bridge, monkeypatch):
         _apply_config_to_video=Mock(),
         _select_video=Mock(),
     )
-    monkeypatch.setattr("haizflow.services.video_store.get_video", lambda video_id: video)
+    monkeypatch.setattr("icebearsub.services.video_store.get_video", lambda video_id: video)
     return McpCommands(host, bridge)
 
 
@@ -469,7 +469,7 @@ def test_capabilities_cover_all_allowlisted_commands(commands):
 
 
 def test_compact_discovery_is_smaller_and_named_schemas_remain_complete(commands):
-    from haizflow.mcp.efficiency import encoded_size
+    from icebearsub.mcp.efficiency import encoded_size
 
     full = commands.dispatch("capabilities", {"include_schemas": True})
     small = commands.dispatch("capabilities", {})
@@ -536,7 +536,7 @@ def test_read_many_validates_every_schema_before_reading_and_bounds_results(comm
 
 
 def test_observe_live_cursor_changes_on_progress_errors_and_permission_revocation(commands, bridge):
-    from haizflow.mcp.efficiency import encoded_size
+    from icebearsub.mcp.efficiency import encoded_size
 
     video = commands.host._catalog_videos["test-video"]
     first = commands.dispatch("observe", {"video_ids": [video.video_id]})
@@ -660,17 +660,17 @@ def test_wait_and_compact_discovery_work_through_real_mcp_sdk():
     async def run():
         async with Client(server, raise_exceptions=True) as session:
             tools = {item.name: item for item in (await session.list_tools()).tools}
-            for name in ("haizflow_observe", "haizflow_wait", "haizflow_read_many"):
+            for name in ("icebearsub_observe", "icebearsub_wait", "icebearsub_read_many"):
                 assert tools[name].annotations.read_only_hint
             client.call.return_value = {"commands": {}}
-            await session.call_tool("haizflow_capabilities", {})
+            await session.call_tool("icebearsub_capabilities", {})
             assert client.call.call_args.args == ("capabilities", {"command_names": None, "area": "",
                                                                  "include_schemas": False})
-            await session.call_tool("haizflow_capabilities", {"command_names": ["export"]})
+            await session.call_tool("icebearsub_capabilities", {"command_names": ["export"]})
             assert client.call.call_args.args[1]["include_schemas"]
             client.call.side_effect = [{"cursor": "old", "changed": True, "busy": True},
                                        {"cursor": "new", "changed": True, "busy": False}]
-            result = await session.call_tool("haizflow_wait", {"video_ids": ["v1"], "since": "old", "until": "idle",
+            result = await session.call_tool("icebearsub_wait", {"video_ids": ["v1"], "since": "old", "until": "idle",
                                                               "timeout_seconds": 3})
             assert not result.is_error and json.loads(result.content[0].text)["timed_out"] is False
             assert len(result.content) == 1 and result.structured_content is None
@@ -688,7 +688,7 @@ def test_wait_timeout_is_small_unchanged_not_failure_and_does_not_retry_mutation
 
     async def run():
         async with Client(create_server(client), raise_exceptions=True) as session:
-            result = await session.call_tool("haizflow_wait", {"since": "same", "timeout_seconds": 1})
+            result = await session.call_tool("icebearsub_wait", {"since": "same", "timeout_seconds": 1})
             assert json.loads(result.content[0].text) == {"cursor": "same", "changed": False, "timed_out": True}
             assert not result.is_error
             assert all(c.args[0] == "observe" for c in client.call.call_args_list)
@@ -710,9 +710,9 @@ def test_wait_real_stdio_pipe_keeps_dispatch_on_gui_thread(app, bridge):
 
     async def run():
         params = StdioServerParameters(command=sys.executable,
-                                      args=["-m", "haizflow.mcp", "--endpoint", bridge.endpoint])
+                                      args=["-m", "icebearsub.mcp", "--endpoint", bridge.endpoint])
         async with Client(params, raise_exceptions=True) as session:
-            result = await session.call_tool("haizflow_wait", {"video_ids": ["private-test-video"],
+            result = await session.call_tool("icebearsub_wait", {"video_ids": ["private-test-video"],
                                                               "until": "idle", "timeout_seconds": 3})
             value = json.loads(result.content[0].text)
             assert not value["busy"] and not value["timed_out"] and value["videos"][0]["status"] == "done"
@@ -728,7 +728,7 @@ def test_wait_transport_failure_does_not_repeat_any_request():
 
     async def run():
         async with Client(create_server(client), raise_exceptions=False) as session:
-            result = await session.call_tool("haizflow_wait", {"timeout_seconds": 1})
+            result = await session.call_tool("icebearsub_wait", {"timeout_seconds": 1})
             assert result.is_error and "MCP disabled" in str(result.content)
     asyncio.run(run())
     assert client.call.call_count == 1
@@ -747,13 +747,13 @@ def test_compact_profile_reduces_tool_schemas_without_losing_execute_access():
             compact = (await session.list_tools()).tools
             assert len(full) == 27 and len(compact) == 9
             names = {item.name for item in compact}
-            assert {"haizflow_execute", "haizflow_capabilities", "haizflow_status", "haizflow_list_projects",
-                    "haizflow_preview_frames", "haizflow_subtitle_layout", "haizflow_wait"} <= names
+            assert {"icebearsub_execute", "icebearsub_capabilities", "icebearsub_status", "icebearsub_list_projects",
+                    "icebearsub_preview_frames", "icebearsub_subtitle_layout", "icebearsub_wait"} <= names
             assert len(json.dumps([item.model_dump() for item in compact])) < len(
                 json.dumps([item.model_dump() for item in full])) * .6
             # Detailed/destructive commands still pass through the same guarded
             # desktop dispatcher, never through hidden shell/file workarounds.
-            await session.call_tool("haizflow_execute", {"command": "delete", "arguments": {"project_id": "p"}})
+            await session.call_tool("icebearsub_execute", {"command": "delete", "arguments": {"project_id": "p"}})
             client.call.assert_called_once_with("delete", {"project_id": "p"})
     asyncio.run(run())
 
@@ -762,10 +762,10 @@ def test_generated_compact_launch_configuration_works_over_real_stdio(app, bridg
     from mcp import Client, StdioServerParameters
 
     async def run():
-        config = json.loads(launch_configuration(bridge.endpoint))["mcpServers"]["haizflow"]
+        config = json.loads(launch_configuration(bridge.endpoint))["mcpServers"]["icebearsub"]
         async with Client(StdioServerParameters(**config, cwd=str(tmp_path)), raise_exceptions=True) as session:
             assert len((await session.list_tools()).tools) == 9
-            result = await session.call_tool("haizflow_status", {})
+            result = await session.call_tool("icebearsub_status", {})
             assert not result.is_error
     in_worker(app, lambda: asyncio.run(run()))
 
@@ -971,7 +971,7 @@ def test_segment_export_routes_to_app_and_does_not_export_whole_video(commands, 
 
 
 def test_logs_are_bounded_redacted_and_do_not_follow_symlinks(commands, monkeypatch, tmp_path):
-    monkeypatch.setattr("haizflow.services.video_store.get_video_dir", lambda _id: str(tmp_path))
+    monkeypatch.setattr("icebearsub.services.video_store.get_video_dir", lambda _id: str(tmp_path))
     (tmp_path / "logs.txt").write_text("old\napi_key=PRIVATE cookie=SECRET https://example.com/?token=bad\n", "utf-8")
     result = commands.dispatch("logs", {"video_id": "test-video", "lines": 1})
     assert len(result["lines"]) == 1
@@ -1076,7 +1076,7 @@ def test_batch_export_uses_app_job_and_exact_membership(commands, bridge, tmp_pa
 
 
 def test_channel_candidates_are_paginated_and_retried_by_stable_id(commands, bridge):
-    from haizflow.schemas.channel_import import ChannelVideoCandidate
+    from icebearsub.schemas.channel_import import ChannelVideoCandidate
 
     bridge.setPermission("write", True)
     bridge.setPermission("online", True)
@@ -1120,11 +1120,11 @@ def test_sdk_srt_replace_and_force_rerun_flags_are_discoverable_and_forwarded():
 
     async def run():
         async with Client(create_server(client), raise_exceptions=True) as session:
-            result = await session.call_tool("haizflow_import_srt", {
+            result = await session.call_tool("icebearsub_import_srt", {
                 "video_id": "test-video", "path": "E:/captions.srt", "language": "vi", "replace": True,
             })
             assert not result.is_error
-            result = await session.call_tool("haizflow_run_tool", {
+            result = await session.call_tool("icebearsub_run_tool", {
                 "video_id": "test-video", "tool": "voice", "force_rerun": True,
             })
             assert not result.is_error
@@ -1139,7 +1139,7 @@ def test_sdk_srt_replace_and_force_rerun_flags_are_discoverable_and_forwarded():
 
 
 def test_layout_apply_rejects_stale_preview_and_preserves_other_styles(commands, bridge, monkeypatch):
-    from haizflow.mcp.visuals import revision
+    from icebearsub.mcp.visuals import revision
 
     bridge.setPermission("write", True)
     video = commands.host._catalog_videos["test-video"]
@@ -1167,13 +1167,13 @@ def test_visual_context_rejects_foreign_media_paths(commands, monkeypatch, tmp_p
     outside = tmp_path / "other.mp4"
     outside.write_bytes(b"other user's media")
     commands.host._catalog_videos["test-video"].files["video_input"] = str(outside)
-    monkeypatch.setattr("haizflow.services.video_store.get_video_dir", lambda _id: str(root))
+    monkeypatch.setattr("icebearsub.services.video_store.get_video_dir", lambda _id: str(root))
     with pytest.raises(ValueError, match="workspace"):
         commands.dispatch("visual_context", {"video_id": "test-video"})
 
 
 def test_visual_context_is_readonly_json_and_bound_to_source_identity(commands, monkeypatch, tmp_path):
-    from haizflow.mcp.visuals import revision
+    from icebearsub.mcp.visuals import revision
 
     source = tmp_path / "input.mp4"
     source.write_bytes(b"private test media")
@@ -1182,10 +1182,10 @@ def test_visual_context_is_readonly_json_and_bound_to_source_identity(commands, 
     video.video_width, video.video_height = 720, 1280
     commands.host._video_source_key = Mock(return_value="source-v1")
     commands.host.reviewSegments = []
-    monkeypatch.setattr("haizflow.services.video_store.get_video_dir", lambda _id: str(tmp_path))
-    monkeypatch.setattr("haizflow.services.editor_documents.load", lambda _id: None)
-    monkeypatch.setattr("haizflow.services.video_export.current_render", lambda *_args, **_kwargs: None)
-    monkeypatch.setattr("haizflow.pipeline.manual_tools._ocr_region", lambda _video: None)
+    monkeypatch.setattr("icebearsub.services.video_store.get_video_dir", lambda _id: str(tmp_path))
+    monkeypatch.setattr("icebearsub.services.editor_documents.load", lambda _id: None)
+    monkeypatch.setattr("icebearsub.services.video_export.current_render", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("icebearsub.pipeline.manual_tools._ocr_region", lambda _video: None)
     result = commands.dispatch("visual_context", {"video_id": video.video_id})
     assert result["source_path"] == str(source.resolve())
     assert result["revision"] == revision(result)
@@ -1197,7 +1197,7 @@ def test_visual_context_is_readonly_json_and_bound_to_source_identity(commands, 
 
 
 def test_manual_translation_patch_is_one_editor_command_and_stales_only_changed_voice(commands, bridge, monkeypatch):
-    from haizflow.schemas.editor import EditorClip, EditorDocument
+    from icebearsub.schemas.editor import EditorClip, EditorDocument
 
     bridge.setPermission("write", True)
     video = commands.host._catalog_videos["test-video"]
@@ -1236,7 +1236,7 @@ def test_sdk_export_forwards_explicit_replacement_and_process_flags():
 
     async def run():
         async with Client(create_server(client), raise_exceptions=True) as session:
-            result = await session.call_tool("haizflow_export_video", {
+            result = await session.call_tool("icebearsub_export_video", {
                 "video_id": "test-video", "destination": "E:/hongnguyenky/10.mp4",
                 "overwrite": True, "process": True,
             })
@@ -1327,9 +1327,9 @@ def test_every_direct_host_method_exists():
     import ast
     from pathlib import Path
 
-    from haizflow.desktop.qml_controller import HaizFlowController
+    from icebearsub.desktop.qml_controller import IcebearSubController
 
-    tree = ast.parse(Path("src/haizflow/desktop/mcp_commands.py").read_text(encoding="utf-8"))
+    tree = ast.parse(Path("src/icebearsub/desktop/mcp_commands.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
             owner = node.func.value
@@ -1339,7 +1339,7 @@ def test_every_direct_host_method_exists():
                 and owner.value.id == "self"
                 and owner.attr == "host"
             ):
-                assert hasattr(HaizFlowController, node.func.attr), node.func.attr
+                assert hasattr(IcebearSubController, node.func.attr), node.func.attr
 
 
 @pytest.fixture
@@ -1470,7 +1470,7 @@ def test_pipe_replay_conflict_revocation_and_bad_frames(bridge):
 
 
 def test_model_discovery_uses_filtered_cached_openrouter_metadata_without_keys(commands, monkeypatch):
-    from haizflow.services import translation_catalog_cache, translation_connections, translation_privacy
+    from icebearsub.services import translation_catalog_cache, translation_connections, translation_privacy
 
     identifier = "a" * 32
     monkeypatch.setattr(translation_connections, "get_connection", lambda value: {
@@ -1520,8 +1520,8 @@ def test_bad_model_discovery_is_rejected_before_any_mutation(commands, arguments
 
 
 def test_scoped_translation_snapshot_omits_voice_and_large_guidance(commands, monkeypatch):
-    from haizflow.mcp.efficiency import encoded_size
-    from haizflow.services import translation_connections
+    from icebearsub.mcp.efficiency import encoded_size
+    from icebearsub.services import translation_connections
 
     video = commands.host._catalog_videos["test-video"]
     video.translation_model = "gemini-3.5-flash-lite"
@@ -1550,8 +1550,8 @@ def test_font_discovery_follows_published_subtitle_language(commands, language, 
 
 @pytest.fixture
 def translation_api_fixture(commands, tmp_path, monkeypatch):
-    from haizflow.desktop.translation_api_controller import TranslationApiController
-    from haizflow.services import translation_connections as connections
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.services import translation_connections as connections
 
     monkeypatch.setattr(connections, "_PATH", tmp_path / "connections.json")
     monkeypatch.setattr(connections.secure_credentials, "write_secret", lambda *_args, **_kwargs: None)
@@ -1567,7 +1567,7 @@ def translation_api_fixture(commands, tmp_path, monkeypatch):
 
 def test_translation_mcp_discovery_and_custom_choice_are_offline_and_project_local(
         commands, bridge, translation_api_fixture, monkeypatch):
-    from haizflow.services import api_translation, translation_connections
+    from icebearsub.services import api_translation, translation_connections
 
     custom, official, controller, owner, read = translation_api_fixture
     send = Mock(side_effect=AssertionError("Offline discovery must not access the network"))
@@ -1609,7 +1609,7 @@ def test_official_choice_cannot_receive_custom_protocol_overrides(commands, tran
 
 
 def test_global_api_selection_requires_write_and_is_not_a_batched_read(commands, bridge, translation_api_fixture):
-    from haizflow.services import translation_connections
+    from icebearsub.services import translation_connections
 
     custom, official, controller, owner, read = translation_api_fixture
     backup = translation_connections.add("openai", "Backup", "synthetic")
@@ -1647,7 +1647,7 @@ def test_metadata_start_requires_online_permission_before_reading_keys(
 @pytest.mark.parametrize("action", ["verify", "refresh_models"])
 def test_metadata_commands_are_async_deduplicated_and_never_start_inference(
         commands, bridge, app, translation_api_fixture, monkeypatch, action):
-    from haizflow.services import api_translation
+    from icebearsub.services import api_translation
 
     custom, official, controller, owner, read = translation_api_fixture
     entered, release = threading.Event(), threading.Event()
@@ -1658,7 +1658,7 @@ def test_metadata_commands_are_async_deduplicated_and_never_start_inference(
         calls.append(url)
         if key != "SYNTHETIC-PRIVATE-KEY":
             from urllib.error import HTTPError
-            assert key.startswith("haizflow-invalid-")
+            assert key.startswith("icebearsub-invalid-")
             raise HTTPError(url, 401, "Unauthorized", {}, None)
         entered.set()
         release.wait(2)
@@ -1692,8 +1692,8 @@ def test_metadata_commands_are_async_deduplicated_and_never_start_inference(
 
 
 def test_compact_model_pages_and_cursors_save_response_tokens(commands, monkeypatch):
-    from haizflow.services import translation_catalog_cache
-    from haizflow.mcp.efficiency import encoded_size
+    from icebearsub.services import translation_catalog_cache
+    from icebearsub.mcp.efficiency import encoded_size
 
     monkeypatch.setattr(translation_catalog_cache, "load", lambda: [{"value": "vendor/model",
         "label": "Model", "pricing_kind": "free", "context_length": 1000000,
@@ -1716,8 +1716,8 @@ def test_new_translation_commands_do_not_expand_compact_mcp_tool_schemas():
         async with Client(create_server(Mock(), tool_profile="compact")) as session:
             tools = (await session.list_tools()).tools
             names = {tool.name for tool in tools}
-            assert "haizflow_execute" in names
-            assert not any(name in names for name in ("haizflow_translation_choice", "haizflow_translation_api"))
+            assert "icebearsub_execute" in names
+            assert not any(name in names for name in ("icebearsub_translation_choice", "icebearsub_translation_api"))
     asyncio.run(inspect())
 
 
@@ -1741,7 +1741,7 @@ def test_configure_style_keeps_reasoning_and_new_model_resets_it(commands, bridg
 
 
 def test_batch_configure_uses_batch_fields_without_opening_confirmation(commands, bridge):
-    from haizflow.services import batch_settings
+    from icebearsub.services import batch_settings
 
     bridge.setPermission("write", True)
     video = commands.host._catalog_videos["test-video"]

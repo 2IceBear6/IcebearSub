@@ -7,17 +7,17 @@ from urllib import error
 
 import pytest
 
-from haizflow.core.translation_models import is_api_model, is_cloud_model, translation_provider
-from haizflow.services import api_translation as api
-from haizflow.services import translation_connections as connections
+from icebearsub.core.translation_models import is_api_model, is_cloud_model, translation_provider
+from icebearsub.services import api_translation as api
+from icebearsub.services import translation_connections as connections
 
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    from haizflow.services import translation_privacy
+    from icebearsub.services import translation_privacy
     # Adapter/transport tests isolate discovery; production preflight has its
     # own public-GET and capability-drift integration tests.
-    monkeypatch.setattr("haizflow.services.translation_model_guard.prepare", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr("icebearsub.services.translation_model_guard.prepare", lambda *_args, **_kwargs: None)
 
     monkeypatch.setattr(translation_privacy, "_PATH", tmp_path / "consent.json")
     secrets = {}
@@ -83,9 +83,9 @@ def test_distinct_profiles_preserve_models_case_and_have_distinct_cache_signatur
     assert connections.resolve(a)["model"] == "Vendor/Model-A"
     assert connections.signature_parts(a) != connections.signature_parts(b)
     assert "key1" not in str(connections.signature_parts(a))
-    from haizflow.core.hardware import translation_model_signature_parts
-    from haizflow.schemas.video import VideoConfig
-    from haizflow.services.gemini_context import guidance
+    from icebearsub.core.hardware import translation_model_signature_parts
+    from icebearsub.schemas.video import VideoConfig
+    from icebearsub.services.gemini_context import guidance
     assert translation_model_signature_parts(a) == connections.signature_parts(a)
     config = VideoConfig(translation_model=a, translator_provider="api", gemini_translation_style="natural")
     assert config.model_dump()["translation_model"] == a and guidance(config)["translation_style"] == "natural"
@@ -159,7 +159,7 @@ def test_post_generation_choice_error_is_classified_before_json_or_id_validation
 
 
 def test_router_user_only_prompt_and_low_token_ceiling_keep_all_subtitles_and_guidance(store, monkeypatch):
-    from haizflow.services import translation_catalog_cache
+    from icebearsub.services import translation_catalog_cache
 
     monkeypatch.setattr(translation_catalog_cache, "protocol_for", lambda _model: {
         "output_format": "json_schema", "max_completion_tokens": 2048, "context_length": 8192,
@@ -267,8 +267,8 @@ def test_router_400_safe_diagnostics_distinguish_request_problems(store, monkeyp
     ("unknown/unlisted:free", "json_schema"),
 ])
 def test_free_model_uses_advertised_json_protocol_without_model_fallback(store, monkeypatch, model, expected):
-    from haizflow.services import translation_catalog_cache as cache
-    from haizflow.services import translation_privacy
+    from icebearsub.services import translation_catalog_cache as cache
+    from icebearsub.services import translation_privacy
 
     monkeypatch.setattr(cache, "_PATH", cache._PATH.parent / "missing-protocol-test.json")
     choice = "api:" + connections.add("openrouter", "Free", "private", model)
@@ -295,7 +295,7 @@ def test_free_model_uses_advertised_json_protocol_without_model_fallback(store, 
     [{"id": 0, "text": "Một."}, {"id": 1, "text": ""}],
 ])
 def test_free_json_mode_retains_complete_subtitle_validation(store, monkeypatch, rows):
-    from haizflow.services import translation_catalog_cache as cache
+    from icebearsub.services import translation_catalog_cache as cache
 
     monkeypatch.setattr(cache, "format_for", lambda _model: "json_object")
     choice = "api:" + connections.add("openrouter", "Free", "private", "vendor/model:free")
@@ -324,7 +324,7 @@ def test_unavailable_r1_free_explains_endpoint_error_without_retry_or_paid_fallb
 @pytest.mark.parametrize("model", ["nvidia/nemotron-3.5-super-vl:free", "liquid/lfm-2.5-2.6b:free",
                                  "liquid/lfm-3-1.7b:free", "particle-ai/particle-1:free"])
 def test_data_collection_models_require_explicit_scoped_consent_before_sending(store, monkeypatch, model):
-    from haizflow.services import translation_privacy
+    from icebearsub.services import translation_privacy
 
     identifier = connections.add("openrouter", "Free", "private", "")
     choice = "api:" + identifier + ":" + model
@@ -435,7 +435,7 @@ def test_r1_resume_preserves_completed_rows_and_never_retranslates_them(store, m
 
 
 def test_r1_failed_batch_keeps_checkpoint_and_old_subtitles_until_resume(store, tmp_path, monkeypatch):
-    from haizflow.services import translation
+    from icebearsub.services import translation
 
     choice = "api:" + connections.add("openrouter", "R1", "private", "deepseek/deepseek-r1-0528")
     source, output, progress = (tmp_path / name for name in ("source.json", "result.json", "progress.json"))
@@ -478,10 +478,10 @@ def test_saved_project_keeps_api_connection_and_needs_no_local_translation_pack(
     import uuid
     from types import SimpleNamespace
 
-    from haizflow.schemas.video import VideoConfig
-    from haizflow.services import video_store
-    from haizflow.services.processing_resume import configuration_snapshot
-    from haizflow.services.resource_packs import ResourcePackManager
+    from icebearsub.schemas.video import VideoConfig
+    from icebearsub.services import video_store
+    from icebearsub.services.processing_resume import configuration_snapshot
+    from icebearsub.services.resource_packs import ResourcePackManager
 
     choice = "api:" + connections.add("openrouter", "A", "private", "Vendor/Model-A")
     config = VideoConfig(project_type="manual", project_directory=str(tmp_path), project_name="API fixture",
@@ -638,7 +638,7 @@ def test_connection_check_handles_broken_http_transport_without_leaving_ui_busy(
 ])
 def test_saved_router_incompatible_endpoint_is_rejected_without_sending(
         store, tmp_path, monkeypatch, model, metadata):
-    from haizflow.services import translation_catalog_cache as cache
+    from icebearsub.services import translation_catalog_cache as cache
 
     monkeypatch.setattr(cache, "_PATH", tmp_path / "models.json")
     cache._PATH.write_text(json.dumps({"version": 2, "options": [{"value": model, **metadata}]}), "utf-8")
@@ -723,7 +723,7 @@ def test_actual_http_is_text_only_and_blocks_authenticated_redirects(store):
         assert all(path != "/credential-sink" for path, _ in calls)
         assert [path for path, _ in calls] == ["/v1/models", "/v1/models", "/v1/chat/completions", "/redirect"]
         assert all(auth == "Bearer test-key" for i, (_, auth) in enumerate(calls) if i != 1)
-        assert calls[1][1].startswith("Bearer haizflow-invalid-")
+        assert calls[1][1].startswith("Bearer icebearsub-invalid-")
         api._json_request(base + "/public-models", "")
         assert calls[-1] == ("/public-models", None)  # No Authorization on public catalogue GET.
     finally:
@@ -735,7 +735,7 @@ def test_actual_http_is_text_only_and_blocks_authenticated_redirects(store):
 @pytest.mark.parametrize("override", ["", ":Vendor/Mixed-Case:free"])
 def test_interrupted_api_translation_preserves_final_and_resumes_only_missing_cues(
         store, monkeypatch, tmp_path, override):
-    from haizflow.services import translation
+    from icebearsub.services import translation
 
     choice = "api:" + connections.add("deepseek", "A", "private", "model") + override
     source, output, progress = (tmp_path / name for name in ("source.json", "result.json", "progress.json"))
@@ -776,7 +776,7 @@ def test_controller_verification_is_async_and_updates_only_its_profile(store, mo
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtTest import QTest
 
-    from haizflow.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
 
     app = QGuiApplication.instance() or QGuiApplication([])
     host = QObject()
@@ -807,7 +807,7 @@ def test_controller_verification_is_async_and_updates_only_its_profile(store, mo
 
 
 def test_project_model_override_is_immutable_and_isolates_progress_signatures(store, monkeypatch):
-    from haizflow.core.translation_models import is_api_model
+    from icebearsub.core.translation_models import is_api_model
 
     choice = "api:" + connections.add("openrouter", "Key A", "private", "vendor/default")
     original = connections.resolve(choice)
@@ -818,7 +818,7 @@ def test_project_model_override_is_immutable_and_isolates_progress_signatures(st
     assert profile == {**original, "model": "vendor/Other:free"} and key == "private"
     assert connections.resolve(choice) == original and len(connections.list_connections()) == 1
     assert connections.signature_parts(choice) != connections.signature_parts(variant)
-    from haizflow.schemas.video import VideoConfig
+    from icebearsub.schemas.video import VideoConfig
 
     assert VideoConfig(translation_model=variant).translation_model == variant
     request = Mock(return_value=_chat([{"id": 0, "text": "Xin chào."}]))
@@ -884,7 +884,7 @@ def test_interrupted_http_body_is_network_error_without_paid_retry(store, monkey
 
 @pytest.mark.parametrize("provider", ["gemini", "api"])
 def test_similarity_only_never_spends_a_second_cloud_request(store, monkeypatch, tmp_path, provider):
-    from haizflow.services import translation
+    from icebearsub.services import translation
 
     choice = "gemini-3.5-flash-lite" if provider == "gemini" else (
         "api:" + connections.add("openrouter", "A", "private") + ":Vendor/MixedCase")
@@ -902,7 +902,7 @@ def test_similarity_only_never_spends_a_second_cloud_request(store, monkeypatch,
 
 
 def test_failed_cloud_recovery_does_not_repeat_a_paid_failure(store, monkeypatch, tmp_path):
-    from haizflow.services import translation
+    from icebearsub.services import translation
 
     choice = "api:" + connections.add("openrouter", "A", "private") + ":vendor/model"
     source, output = tmp_path / "source.json", tmp_path / "result.json"
@@ -927,12 +927,12 @@ def test_token_diagnostics_only_log_allowlisted_counts(store):
 def test_real_desktop_model_setter_keeps_opaque_project_model_case(store):
     from types import SimpleNamespace
 
-    from haizflow.desktop.qml_controller import HaizFlowController
+    from icebearsub.desktop.qml_controller import IcebearSubController
 
     choice = "api:" + connections.add("custom", "A", "private", base_url="https://example.com/v1")
     choice += ":Vendor/MixedCase:free#prompt"
     host = SimpleNamespace(_translation_model="q4", _show_app_alert=Mock(), translationModelChanged=Mock())
-    HaizFlowController.translationModel.fset(host, choice)
+    IcebearSubController.translationModel.fset(host, choice)
     assert host._translation_model == choice
     host._show_app_alert.assert_not_called()
     host.translationModelChanged.emit.assert_called_once()

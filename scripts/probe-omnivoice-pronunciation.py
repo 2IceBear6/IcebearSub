@@ -25,8 +25,8 @@ def main():
     import numpy as np
     from faster_whisper import WhisperModel
 
-    from haizflow.core.memory import GIB, memory_snapshot
-    from haizflow.utils.ffmpeg import _binary
+    from icebearsub.core.memory import GIB, memory_snapshot
+    from icebearsub.utils.ffmpeg import _binary
 
     memory = memory_snapshot()
     if (memory.available_bytes or 0) < 2 * GIB or (memory.commit_available_bytes or 0) < 5 * GIB:

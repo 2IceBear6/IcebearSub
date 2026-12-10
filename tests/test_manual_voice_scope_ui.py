@@ -8,7 +8,7 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
-QML = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+QML = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
 APP = None
 
 

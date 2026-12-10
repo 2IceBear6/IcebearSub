@@ -6,9 +6,9 @@ from pathlib import Path
 
 import numpy as np
 
-from haizflow.desktop.manual_preview_audio_controller import IndexedAudioTracks, mix_frames
-from haizflow.schemas.editor import EditorClip, EditorKeyframe
-from haizflow.services.editor_documents import evaluate_keyframes, keyframe_index
+from icebearsub.desktop.manual_preview_audio_controller import IndexedAudioTracks, mix_frames
+from icebearsub.schemas.editor import EditorClip, EditorKeyframe
+from icebearsub.services.editor_documents import evaluate_keyframes, keyframe_index
 
 
 def timed(callback):
@@ -46,8 +46,8 @@ def main():
         print(f"keyframes count={count}: unprepared={timed(original_keys)}ms indexed={timed(optimized_keys)}ms")
     if args.document or args.caption_count:
         from PySide6.QtGui import QGuiApplication
-        from haizflow.desktop.manual_editor_document_model import ManualEditorDocumentModel
-        from haizflow.schemas.editor import EditorDocument
+        from icebearsub.desktop.manual_editor_document_model import ManualEditorDocumentModel
+        from icebearsub.schemas.editor import EditorDocument
 
         app = QGuiApplication.instance() or QGuiApplication([])
         document = (EditorDocument.model_validate_json(args.document.read_text("utf-8")) if args.document else

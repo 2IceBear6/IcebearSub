@@ -5,11 +5,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.schemas.video import VideoConfig
-from haizflow.services import api_translation as api
-from haizflow.services import gemini_context, translation
-from haizflow.services import translation_api_policy as policy
-from haizflow.services import translation_connections as connections
+from icebearsub.schemas.video import VideoConfig
+from icebearsub.services import api_translation as api
+from icebearsub.services import gemini_context, translation
+from icebearsub.services import translation_api_policy as policy
+from icebearsub.services import translation_connections as connections
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ def test_deepseek_uses_native_thinking_and_effort_parameters():
 
 
 def test_optional_reasoning_enabled_is_a_valid_project_and_batch_value():
-    from haizflow.services import batch_settings
+    from icebearsub.services import batch_settings
 
     config = VideoConfig(translation_reasoning_effort="enabled")
     assert config.translation_reasoning_effort == "enabled"
@@ -61,7 +61,7 @@ def test_optional_reasoning_enabled_is_a_valid_project_and_batch_value():
 def test_config_metadata_and_batch_defaults_keep_project_reasoning(credentials, tmp_path):
     import uuid
 
-    from haizflow.services import batch_settings, video_store
+    from icebearsub.services import batch_settings, video_store
 
     config = VideoConfig(project_type="manual", project_directory=str(tmp_path), translation_model=credentials,
                          translator_provider="api", translation_reasoning_effort="high")
@@ -74,7 +74,7 @@ def test_config_metadata_and_batch_defaults_keep_project_reasoning(credentials, 
 
 
 def test_reasoning_changes_translation_identity_not_voice_or_unset_legacy_snapshot(credentials):
-    from haizflow.services.processing_resume import configuration_snapshot
+    from icebearsub.services.processing_resume import configuration_snapshot
 
     video = SimpleNamespace(project_type="manual", manual_target_tool="translation", translation_model=credentials,
                             translation_reasoning_effort="", files={})
@@ -113,7 +113,7 @@ def test_pipeline_passes_selected_reasoning_and_reuses_matching_completed_cues(c
 
 
 def test_gemini_explicit_thinking_level_reaches_native_payload():
-    from haizflow.services.gemini_translation import _payload_for_chunk
+    from icebearsub.services.gemini_translation import _payload_for_chunk
 
     result = _payload_for_chunk([(0, "Hello.")], model="gemini-3.5-flash-lite", source_language="en",
                                 target_language="vi", reasoning_effort="high")
@@ -129,7 +129,7 @@ def test_gemini_explicit_thinking_level_reaches_native_payload():
 @pytest.mark.parametrize("guided", [False, True])
 @pytest.mark.parametrize("selected", ["", "low", "medium", "high"])
 def test_gemini_style_and_guidance_never_change_ui_or_request_reasoning(model, style, guided, selected):
-    from haizflow.services.gemini_translation import _payload_for_chunk
+    from icebearsub.services.gemini_translation import _payload_for_chunk
 
     info = policy.project_configuration(model, selected, has_guidance=guided or style != "balanced")
     default = "minimal" if "lite" in model else "low"
@@ -145,16 +145,16 @@ def test_gemini_style_and_guidance_never_change_ui_or_request_reasoning(model, s
 
 @pytest.mark.parametrize("effort", ["minimal", "low", "medium", "high"])
 def test_desktop_saves_explicit_gemini_level_even_when_equal_to_default(effort):
-    from haizflow.desktop.qml_controller import HaizFlowController
+    from icebearsub.desktop.qml_controller import IcebearSubController
 
     host = SimpleNamespace(_translation_model="gemini-3.5-flash-lite", _translation_reasoning_effort="",
         _gemini_translation_style="balanced", _show_app_alert=Mock(), geminiGuidanceChanged=Mock())
-    HaizFlowController.translationReasoningEffort.fset(host, effort)
+    IcebearSubController.translationReasoningEffort.fset(host, effort)
     assert host._translation_reasoning_effort == effort
     host._gemini_translation_style = "natural"
     host._gemini_translation_instructions = "A modern conversation."
     host._gemini_translation_glossary = "Keep names consistent."
-    HaizFlowController.translationReasoningEffort.fset(host, effort)
+    IcebearSubController.translationReasoningEffort.fset(host, effort)
     assert host._translation_reasoning_effort == effort
     assert host.geminiGuidanceChanged.emit.call_count == 1
     host._show_app_alert.assert_not_called()
@@ -167,20 +167,20 @@ def test_desktop_saves_explicit_gemini_level_even_when_equal_to_default(effort):
 
 
 def test_desktop_selection_is_local_and_model_switch_resets_to_supported_default(credentials):
-    from haizflow.desktop.qml_controller import HaizFlowController
+    from icebearsub.desktop.qml_controller import IcebearSubController
 
     host = SimpleNamespace(_translation_model=credentials, _translation_reasoning_effort="",
         _show_app_alert=Mock(), geminiGuidanceChanged=Mock(), translationModelChanged=Mock())
-    HaizFlowController.translationReasoningEffort.fset(host, "high")
+    IcebearSubController.translationReasoningEffort.fset(host, "high")
     assert host._translation_reasoning_effort == "high"
-    HaizFlowController.translationReasoningEffort.fset(host, "none")
+    IcebearSubController.translationReasoningEffort.fset(host, "none")
     assert host._translation_reasoning_effort == "high" and host._show_app_alert.called
-    HaizFlowController.translationModel.fset(host, credentials.replace("gpt-6.1-sol", "gpt-6-luna"))
+    IcebearSubController.translationModel.fset(host, credentials.replace("gpt-6.1-sol", "gpt-6-luna"))
     assert host._translation_reasoning_effort == ""
 
 
 def test_openrouter_advertised_capabilities_survive_restart_and_do_not_store_keys(tmp_path, monkeypatch):
-    from haizflow.services import translation_reasoning_catalog as catalog
+    from icebearsub.services import translation_reasoning_catalog as catalog
 
     path = tmp_path / "public-capabilities.json"
     monkeypatch.setattr(catalog, "_PATH", path)
@@ -200,20 +200,20 @@ def test_openrouter_advertised_capabilities_survive_restart_and_do_not_store_key
 
 @pytest.mark.parametrize("supported", ["high", {}, 1])
 def test_openrouter_missing_explicit_efforts_never_invents_supported_levels(supported):
-    from haizflow.services import translation_reasoning_catalog as catalog
+    from icebearsub.services import translation_reasoning_catalog as catalog
 
     assert catalog.advertised({"supported_efforts": supported}) is None
 
 
 def test_openrouter_null_efforts_are_explicit_gateway_support_not_missing_metadata():
-    from haizflow.services import translation_reasoning_catalog as catalog
+    from icebearsub.services import translation_reasoning_catalog as catalog
 
     assert catalog.advertised({"supported_efforts": None})["values"] == list(policy.EFFORTS)
     assert catalog.advertised({}) is None
 
 
 def test_openrouter_mandatory_reasoning_without_efforts_survives_restart(tmp_path, monkeypatch):
-    from haizflow.services import translation_reasoning_catalog as catalog
+    from icebearsub.services import translation_reasoning_catalog as catalog
 
     monkeypatch.setattr(catalog, "_PATH", tmp_path / "capabilities.json")
     info = catalog.advertised({"mandatory": True})

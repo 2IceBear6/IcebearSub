@@ -1,13 +1,13 @@
 <div align="center">
-  <img src="docs/images/haizflow-mark-transparent.png" width="96" alt="HaizFlow logo">
-  <h1>HaizFlow</h1>
+  <img src="docs/images/icebearsub-mark-transparent.png" width="96" alt="IcebearSub logo">
+  <h1>IcebearSub</h1>
   <p><strong>A free Windows app for downloading, translating, subtitling and dubbing videos.</strong></p>
-  <p><a href="https://github.com/MachHongHai/HaizFlow/releases/download/v1.0.6/HaizFlow-1.0.6-Setup.exe">Installation</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/support.md">Help</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+  <p><a href="https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe">Installation</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/support.md">Help</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 </div>
 
-## About HaizFlow
+## About IcebearSub
 
-HaizFlow helps you download videos, translate speech, create subtitles and add translated voice tracks. Process one video or a batch, cover original subtitles and assign different voices to different speakers. You can publish processed videos to social media through Zernio.
+IcebearSub helps you download videos, translate speech, create subtitles and add translated voice tracks. Process one video or a batch, cover original subtitles and assign different voices to different speakers. You can publish processed videos to social media through Zernio.
 
 Automatic mode runs the steps you select. The Manual editor lets you review and correct captions or voice tracks before exporting.
 
@@ -24,7 +24,7 @@ Automatic mode runs the steps you select. The Manual editor lets you review and 
 | **Cover original subtitles** | Detect caption regions with OCR and cover them using blur or background patching. |
 | **Multiple-speaker detection** | Group speakers and assign a separate voice to each group instead of using one voice for the entire conversation. |
 | **Social publishing** | Select an account, prepare the post and publish through Zernio. You can use processed videos directly from projects. |
-| **AI-agent control (MCP)** | Connect compatible agents to inspect projects and operate supported workflows through HaizFlow's queues and session permissions. |
+| **AI-agent control (MCP)** | Connect compatible agents to inspect projects and operate supported workflows through IcebearSub's queues and session permissions. |
 
 Manual tools run independently: dubbing is optional when you only need translated captions.
 
@@ -40,7 +40,7 @@ The screenshots show the Vietnamese interface. Options and version labels may di
 
 Find recent projects, filter by project type and create a new project.
 
-![HaizFlow home page with project cards and search filters](docs/images/screenshots/home-2026-10-11.png)
+![IcebearSub home page with project cards and search filters](docs/images/screenshots/home-2026-10-11.png)
 
 ### Automatic processing
 
@@ -68,7 +68,7 @@ Choose the API key to use in **Settings → API Key**. Inside each project, open
 
 ### MCP
 
-Open **Settings → MCP** to enable the local connection, review permissions and copy the connection details for your agent. **Check HaizFlow** tests the app's connection; verify it separately from the agent too.
+Open **Settings → MCP** to enable the local connection, review permissions and copy the connection details for your agent. **Check IcebearSub** tests the app's connection; verify it separately from the agent too.
 
 ![MCP settings with local connection switch and a step-by-step agent connection guide](docs/images/screenshots/mcp-settings-1.0.6.png)
 
@@ -102,9 +102,9 @@ Gemini, Zernio and other external services have their own terms, limits and char
 
 ## Install and get started
 
-**[Download the Windows installer](https://github.com/MachHongHai/HaizFlow/releases/download/v1.0.6/HaizFlow-1.0.6-Setup.exe).** Run this EXE only; do not download or extract Core files. Versions 1.0.2–1.0.5 can update directly in the app. The launcher/updater is safely replaced after the first normal exit from 1.0.6; the next launch uses the new bootstrap without reinstalling. Update CPU/GPU engines in Resource Packs when prompted; existing models and projects are kept. [Release and installation details](https://github.com/MachHongHai/HaizFlow/releases/latest).
+**[Download the Windows installer](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** Run this EXE only; do not download or extract Core files. Versions 1.0.2–1.0.5 can update directly in the app. The launcher/updater is safely replaced after the first normal exit from 1.0.6; the next launch uses the new bootstrap without reinstalling. Update CPU/GPU engines in Resource Packs when prompted; existing models and projects are kept. [Release and installation details](https://github.com/MachHongHai/IcebearSub/releases/latest).
 
-1. Install and open HaizFlow. Vietnamese is the default; English is available in Settings.
+1. Install and open IcebearSub. Vietnamese is the default; English is available in Settings.
 2. Choose CPU or NVIDIA GPU in **Settings → General**, then install the resource packs you need.
 3. Create an **Automatic**, **Manual** or **Batch** project and add videos.
 4. Select language, models and voice if needed. Process, review and **Export** the video.
@@ -117,22 +117,22 @@ See [Installation](docs/install.md) for CPU/GPU packs, API keys and storage. See
 
 ## Agent integration (MCP)
 
-Connect Claude, Codex, Antigravity and other stdio MCP clients from **Settings → MCP** and keep HaizFlow open. Enabling MCP grants its session permissions; turn off any permissions you do not want to grant. Authorized processing, deletion and publishing run without a second confirmation inside HaizFlow MCP; the agent host may still ask for approval. MCP resets when HaizFlow exits. See the [MCP setup and permissions guide](docs/mcp.md).
+Connect Claude, Codex, Antigravity and other stdio MCP clients from **Settings → MCP** and keep IcebearSub open. Enabling MCP grants its session permissions; turn off any permissions you do not want to grant. Authorized processing, deletion and publishing run without a second confirmation inside IcebearSub MCP; the agent host may still ask for approval. MCP resets when IcebearSub exits. See the [MCP setup and permissions guide](docs/mcp.md).
 
 ## License and commercial use
 
-HaizFlow is free to use under [HaizFlow Source-Available 1.0](LICENSE). This is not an OSI open-source license. Redistribution, repackaging and commercial software conditions are specified in LICENSE.
+IcebearSub is free to use under [IcebearSub Source-Available 1.0](LICENSE). This is not an OSI open-source license. Redistribution, repackaging and commercial software conditions are specified in LICENSE.
 
-**The current OmniVoice model is licensed for noncommercial use only.** Do not assume it can be used for advertising, monetized videos or client work without appropriate permission. HaizFlow's license does not replace the model license.
+**The current OmniVoice model is licensed for noncommercial use only.** Do not assume it can be used for advertising, monetized videos or client work without appropriate permission. IcebearSub's license does not replace the model license.
 
 You need permission to use imported video, music and voice samples. See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md). The [licensing review](docs/licensing-review.md) and [inactive draft terms](legal/LICENSE-SOURCE-AVAILABLE-DRAFT.md) are retained separately.
 
-HaizFlow uses Qt/PySide under LGPL and FFmpeg under GPL/LGPL, depending on the component. [Bundled library sources](https://github.com/MachHongHai/HaizFlow/releases/download/v1.0.0/HaizFlow-1.0.0-ThirdPartySources.zip) and [library replacement instructions](docs/third-party-library-replacement.md) are provided separately. Independent library-license rights remain available.
+IcebearSub uses Qt/PySide under LGPL and FFmpeg under GPL/LGPL, depending on the component. [Bundled library sources](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) and [library replacement instructions](docs/third-party-library-replacement.md) are provided separately. Independent library-license rights remain available.
 
 ## Support and contributions
 
-See [Help](docs/support.md) for resources, API keys and data management. You can also [send feedback or request support](https://github.com/MachHongHai/HaizFlow/issues). Never include keys or private data.
+See [Help](docs/support.md) for resources, API keys and data management. You can also [send feedback or request support](https://github.com/MachHongHai/IcebearSub/issues). Never include keys or private data.
 
 Source installation, testing and packaging are covered in the [development guide](docs/development.md). See the [technical documentation](docs/README.md) to contribute code.
 
-Created by **Mạch Hồng Hải (Mach Hong Hai)**. [Star the repository](https://github.com/MachHongHai/HaizFlow) to follow the project.
+Created by **Mạch Hồng Hải (Mach Hong Hai)**. [Star the repository](https://github.com/MachHongHai/IcebearSub) to follow the project.

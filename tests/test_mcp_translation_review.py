@@ -6,8 +6,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.desktop.project_commands_controller import ProjectCommandsController
-from haizflow.mcp.translation_review import context_rows, patch
+from icebearsub.desktop.project_commands_controller import ProjectCommandsController
+from icebearsub.mcp.translation_review import context_rows, patch
 
 
 @pytest.fixture
@@ -52,7 +52,7 @@ def test_bad_patch_does_not_mutate_any_cue(state, edits, revision):
 
 @pytest.mark.parametrize("status", ["done", "paused"])
 def test_auto_commit_without_processing_does_not_enqueue_or_touch_original(tmp_path, monkeypatch, status):
-    from haizflow.schemas.video import VideoConfig, VideoInfo
+    from icebearsub.schemas.video import VideoConfig, VideoInfo
 
     source, translated = tmp_path / "source.json", tmp_path / "translated.json"
     source.write_text('[{"start":0,"end":2,"text":"My sister"}]', encoding="utf-8")
@@ -64,10 +64,10 @@ def test_auto_commit_without_processing_does_not_enqueue_or_touch_original(tmp_p
     host = SimpleNamespace(_selected_video_id=video.video_id, _show_app_alert=Mock(), _enqueue_video=Mock(),
                            selectedVideoChanged=Mock())
     update, deactivate = Mock(), Mock()
-    monkeypatch.setattr("haizflow.services.video_store.get_video", lambda _id: video)
-    monkeypatch.setattr("haizflow.services.video_store.update_video", update)
-    monkeypatch.setattr("haizflow.services.video_store.log_to_video", Mock())
-    monkeypatch.setattr("haizflow.services.manual_artifacts.deactivate", deactivate)
+    monkeypatch.setattr("icebearsub.services.video_store.get_video", lambda _id: video)
+    monkeypatch.setattr("icebearsub.services.video_store.update_video", update)
+    monkeypatch.setattr("icebearsub.services.video_store.log_to_video", Mock())
+    monkeypatch.setattr("icebearsub.services.manual_artifacts.deactivate", deactivate)
     command = ProjectCommandsController(host)
     assert command.approve_translation_review(json.dumps([{"start": 0, "end": 2, "text": "Chị gái tôi"}]),
                                               continue_processing=False)
@@ -80,8 +80,8 @@ def test_auto_commit_without_processing_does_not_enqueue_or_touch_original(tmp_p
 
 
 def test_auto_snapshot_reads_owned_original_and_tracks_source_changes(tmp_path, monkeypatch):
-    from haizflow.mcp.translation_review import snapshot
-    from haizflow.schemas.video import VideoConfig, VideoInfo
+    from icebearsub.mcp.translation_review import snapshot
+    from icebearsub.schemas.video import VideoConfig, VideoInfo
 
     (tmp_path / "temp").mkdir()
     source = tmp_path / "temp" / "source_segments.json"
@@ -91,7 +91,7 @@ def test_auto_snapshot_reads_owned_original_and_tracks_source_changes(tmp_path, 
     video = VideoInfo(**VideoConfig(project_type="single").model_dump(), video_id="snapshot-auto",
                       original_filename="input.mp4", status="done", created_at="now", updated_at="now",
                       files={"transcript_json": str(translated)})
-    monkeypatch.setattr("haizflow.services.video_store.get_video_dir", lambda _id: str(tmp_path))
+    monkeypatch.setattr("icebearsub.services.video_store.get_video_dir", lambda _id: str(tmp_path))
     first = snapshot(video)
     assert first["source"][0]["text"] == "Sister"
     assert context_rows(first)[0]["source_matches"][0]["text"] == "Sister"

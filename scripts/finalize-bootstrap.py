@@ -12,9 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from haizflow.update.filesystem import no_links  # noqa: E402
+from icebearsub.update.filesystem import no_links  # noqa: E402
 
-ENTRIES = {"HaizFlow.exe": "launcher", "HaizFlowUpdater.exe": "updater"}
+ENTRIES = {"IcebearSub.exe": "launcher", "IcebearSubUpdater.exe": "updater"}
 
 
 def git(*args: str) -> str:
@@ -46,7 +46,7 @@ def check_tree(artifact: Path, entrypoint: str, runtime_directory: str = "_inter
 def verify(artifact: Path, entrypoint: str, *, source_commit: str, version: str, engineering: bool) -> None:
     metadata = json.loads((artifact / "BOOTSTRAP-INFO.json").read_text(encoding="utf-8"))
     check_tree(artifact, entrypoint, metadata.get("contents_directory", "_internal"))
-    expected = dict(schema=1, application="HaizFlow", entrypoint=entrypoint,
+    expected = dict(schema=1, application="IcebearSub", entrypoint=entrypoint,
                     kind=ENTRIES[entrypoint], version=version, git_commit=source_commit,
                     engineering=engineering, packaging="PyInstaller onedir")
     if not isinstance(metadata, dict) or any(metadata.get(key) != value for key, value in expected.items()):
@@ -75,7 +75,7 @@ def finalize(artifact: Path, entrypoint: str, *, source_commit: str, engineering
     if dirty and not engineering:
         raise ValueError("Public bootstrap requires a clean source checkout.")
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    metadata = dict(schema=1, application="HaizFlow", entrypoint=entrypoint,
+    metadata = dict(schema=1, application="IcebearSub", entrypoint=entrypoint,
                     kind=ENTRIES[entrypoint], version=version, git_commit=source_commit,
                     git_dirty=dirty, engineering=engineering, packaging="PyInstaller onedir")
     if runtime_directory != "_internal":

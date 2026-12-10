@@ -3,15 +3,15 @@ from pathlib import Path
 
 import pytest
 
-from haizflow.core.subtitle_fonts import (
+from icebearsub.core.subtitle_fonts import (
     FONT_DIRECTORY,
     FONT_FILES,
     covers_text,
     font_catalog,
     subtitle_font_for_text,
 )
-from haizflow.pipeline.render import _write_positioned_ass, resolve_subtitle_preview_layout
-from haizflow.schemas.video import CropSettings, SubtitleStyle
+from icebearsub.pipeline.render import _write_positioned_ass, resolve_subtitle_preview_layout
+from icebearsub.schemas.video import CropSettings, SubtitleStyle
 
 
 @pytest.mark.parametrize("language,text,family", [
@@ -51,15 +51,15 @@ def test_wheel_and_desktop_packaging_include_fonts_and_index():
 
     root = Path(__file__).resolve().parents[1]
     metadata = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))
-    patterns = metadata["tool"]["setuptools"]["package-data"]["haizflow"]
-    package = root / "src/haizflow"
+    patterns = metadata["tool"]["setuptools"]["package-data"]["icebearsub"]
+    package = root / "src/icebearsub"
     included = {Path(path).resolve() for pattern in patterns for path in glob.glob(str(package / pattern))}
     assert (package / "assets/subtitle-fonts.json").resolve() in included
     for filename in FONT_FILES.values():
         assert (FONT_DIRECTORY / filename).resolve() in included
     desktop_script = (root / "scripts/build-exe.ps1").read_text("utf-8")
-    assert "$SubtitleFontIndex;haizflow\\assets" in desktop_script
-    assert "$SubtitleFontsPath;haizflow\\assets\\fonts" in desktop_script
+    assert "$SubtitleFontIndex;icebearsub\\assets" in desktop_script
+    assert "$SubtitleFontsPath;icebearsub\\assets\\fonts" in desktop_script
 
 
 @pytest.mark.parametrize("language,text,family", [
@@ -68,7 +68,7 @@ def test_wheel_and_desktop_packaging_include_fonts_and_index():
     ("ko", "오늘도 좋은 하루!", "Pretendard ExtraBold"),
 ])
 def test_preview_and_export_keep_the_same_regional_font(tmp_path, language, text, family):
-    from haizflow.desktop.subtitle_overlay_renderer import export_events, rasterize
+    from icebearsub.desktop.subtitle_overlay_renderer import export_events, rasterize
 
     style = SubtitleStyle(font_size=65, position_y_percent=70)
     layout = resolve_subtitle_preview_layout(None, 1080, 1920, "keep_ratio", CropSettings(), style,
@@ -91,7 +91,7 @@ def test_preview_and_export_keep_the_same_regional_font(tmp_path, language, text
     ("ko", "오늘의 大韓民國 이야기", "Noto Sans KR Black"),
 ])
 def test_rare_glyph_fallback_is_explicit_in_ass_and_renders_without_system_fonts(tmp_path, language, text, fallback):
-    from haizflow.desktop.subtitle_overlay_renderer import export_events, rasterize
+    from icebearsub.desktop.subtitle_overlay_renderer import export_events, rasterize
 
     layout = dict(outputWidth=1080, outputHeight=1920, layoutWidth=520, layoutHeight=130,
                   fontSize=65, outline=4, positionXPercent=50, positionYPercent=70,
@@ -106,7 +106,7 @@ def test_qt_uses_registered_typographic_family_and_real_weight():
     from PySide6.QtGui import QFont, QFontInfo
     from PySide6.QtWidgets import QApplication
 
-    from haizflow.desktop.subtitle_fonts import qt_subtitle_font
+    from icebearsub.desktop.subtitle_fonts import qt_subtitle_font
 
     app = QApplication.instance() or QApplication([])
     for language in ("vi", "zh", "ja", "ko"):

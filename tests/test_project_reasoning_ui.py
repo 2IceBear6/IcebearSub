@@ -22,8 +22,8 @@ def exercise(width):
     from PySide6.QtQuick import QQuickItem
     from PySide6.QtTest import QSignalSpy, QTest
 
-    from haizflow.desktop.translation_api_controller import TranslationApiController
-    from haizflow.services import translation_connections as connections
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.services import translation_connections as connections
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QGuiApplication([])
@@ -54,7 +54,7 @@ def exercise(width):
         engine.rootContext().setContextProperty("AppController", host)
         warnings = []
         engine.warnings.connect(lambda values: warnings.extend(value.toString() for value in values))
-        qml = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+        qml = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
         component = QQmlComponent(engine)
         component.setData(QByteArray('''
             import QtQuick
@@ -220,7 +220,7 @@ def exercise(width):
         snapshot.parent.mkdir(exist_ok=True)
         assert window.grabWindow().save(str(snapshot))
         translator = QTranslator()
-        assert translator.load(str(qml.parent / "translations" / "haizflow_en.qm"))
+        assert translator.load(str(qml.parent / "translations" / "icebearsub_en.qm"))
         assert app.installTranslator(translator)
         engine.retranslate()
         QTest.qWait(25)

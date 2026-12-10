@@ -99,7 +99,7 @@ import "."
 ApplicationWindow {
     visible: true; color: Theme.window
     ApiKeysPage { objectName: "page"; anchors.fill: parent; anchors.margins: 16 }
-}''', QUrl.fromLocalFile(str(root / "src/haizflow/desktop/qml/ApiKeyRowTest.qml")))
+}''', QUrl.fromLocalFile(str(root / "src/icebearsub/desktop/qml/ApiKeyRowTest.qml")))
     assert component.isReady(), [error.toString() for error in component.errors()]
     window = component.create()
     assert isinstance(window, QQuickWindow)

@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from haizflow.pipeline import subtitle_ocr
-from haizflow.pipeline.process_registry import clean_video, cancel_video
-from haizflow.utils.ffmpeg import _binary, get_video_duration
+from icebearsub.pipeline import subtitle_ocr
+from icebearsub.pipeline.process_registry import clean_video, cancel_video
+from icebearsub.utils.ffmpeg import _binary, get_video_duration
 
 
 def ffmpeg(*args):
@@ -132,7 +132,7 @@ def test_cancellation_inside_native_decoder_never_enters_fallback(media, tmp_pat
         checks[0] += 1
         if checks[0] == 5:
             cancel_video(key)
-        from haizflow.pipeline.process_registry import check_cancellation
+        from icebearsub.pipeline.process_registry import check_cancellation
         check_cancellation(key)
     monkeypatch.setattr(subtitle_ocr, "check_cancellation", checkpoint)
     monkeypatch.setattr(subtitle_ocr, "OCR_SEEK_MIN_DURATION", 0)

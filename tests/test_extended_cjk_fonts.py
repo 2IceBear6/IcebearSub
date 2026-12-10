@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from haizflow.core.subtitle_fonts import (
+from icebearsub.core.subtitle_fonts import (
     FONT_DIRECTORY,
     FONT_SAMPLES,
     covers_text,

@@ -4,9 +4,9 @@ from unittest.mock import Mock
 import pytest
 from PySide6.QtGui import QGuiApplication
 
-from haizflow.desktop.project_workspace_controller import ProjectWorkspaceController
-from haizflow.desktop.qml_controller import HaizFlowController
-from haizflow.services import editor_documents, video_store
+from icebearsub.desktop.project_workspace_controller import ProjectWorkspaceController
+from icebearsub.desktop.qml_controller import IcebearSubController
+from icebearsub.services import editor_documents, video_store
 
 
 def catalog_host(video):
@@ -47,10 +47,10 @@ def test_batch_progress_does_not_invalidate_settings_or_results(monkeypatch, cha
 
 def test_first_catalogue_is_loading_until_models_are_published_even_if_empty():
     host = catalog_host(SimpleNamespace(video_id="one", project_key="batch"))
-    assert HaizFlowController.projectCatalogState.fget(host) == "loading"
+    assert IcebearSubController.projectCatalogState.fget(host) == "loading"
     workspace = ProjectWorkspaceController(host)
     workspace._apply_catalog(7, [], [], [])
-    assert HaizFlowController.projectCatalogState.fget(host) == "ready"
+    assert IcebearSubController.projectCatalogState.fget(host) == "ready"
     host.projectCatalogChanged.emit.assert_called_once()
     host.projects.set_projects.assert_called_once_with([])
 
@@ -60,12 +60,12 @@ def test_catalogue_error_is_not_reported_as_empty():
     workspace = ProjectWorkspaceController(host)
     workspace._refresh_events.put(("error", "test"))
     workspace.drain_events()
-    assert HaizFlowController.projectCatalogState.fget(host) == "error"
+    assert IcebearSubController.projectCatalogState.fget(host) == "error"
 
 
 def test_preflight_panel_reuses_snapshot_but_real_export_forces_fresh_checks(tmp_path, monkeypatch):
-    from haizflow.pipeline import sequence_compiler
-    from haizflow.services import video_export
+    from icebearsub.pipeline import sequence_compiler
+    from icebearsub.services import video_export
     video = SimpleNamespace(video_id="one", project_type="manual")
     document = object()
     host = SimpleNamespace(_selected_video=lambda: video,
@@ -76,22 +76,22 @@ def test_preflight_panel_reuses_snapshot_but_real_export_forces_fresh_checks(tmp
     monkeypatch.setattr(video_export, "export_destination", lambda _: tmp_path / "output.mp4")
     preflight = Mock(return_value={"canExport": True, "issues": []})
     monkeypatch.setattr(sequence_compiler, "export_preflight", preflight)
-    HaizFlowController.manualExportPreflight(host)
-    second = HaizFlowController.manualExportPreflight(host)
+    IcebearSubController.manualExportPreflight(host)
+    second = IcebearSubController.manualExportPreflight(host)
     second["issues"].append("external mutation")
-    assert HaizFlowController.manualExportPreflight(host)["issues"] == []
+    assert IcebearSubController.manualExportPreflight(host)["issues"] == []
     assert preflight.call_count == 1
     ensure.assert_not_called()
     host._manual_editor_document._revision += 1
-    HaizFlowController.manualExportPreflight(host)
+    IcebearSubController.manualExportPreflight(host)
     assert preflight.call_count == 2
-    HaizFlowController.manualExportPreflight(host, True)
+    IcebearSubController.manualExportPreflight(host, True)
     assert preflight.call_count == 3 and ensure.call_count == 1
 
 
 def test_caption_projection_is_detached_and_computed_once_per_document(monkeypatch):
-    from haizflow.desktop.manual_editor_document_model import ManualEditorDocumentModel
-    from haizflow.schemas.editor import EditorClip, EditorDocument
+    from icebearsub.desktop.manual_editor_document_model import ManualEditorDocumentModel
+    from icebearsub.schemas.editor import EditorClip, EditorDocument
     app = QGuiApplication.instance() or QGuiApplication([])
     model = ManualEditorDocumentModel()
     monkeypatch.setattr(model, "_schedule_waveforms", lambda: None)

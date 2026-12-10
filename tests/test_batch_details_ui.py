@@ -39,7 +39,7 @@ def exercise(width, overrides):
     engine.rootContext().setContextProperty("AppController", backend)
     warnings = []
     engine.warnings.connect(lambda items: warnings.extend(item.toString() for item in items))
-    directory = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+    directory = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
     component = QQmlComponent(engine)
     component.setData(QByteArray(b'''
         import QtQuick

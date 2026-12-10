@@ -8,8 +8,8 @@ from urllib.error import HTTPError
 
 import pytest
 
-from haizflow.services import api_translation as api
-from haizflow.services import translation_connections as connections
+from icebearsub.services import api_translation as api
+from icebearsub.services import translation_connections as connections
 
 
 @pytest.fixture

@@ -8,8 +8,8 @@ from unittest.mock import Mock, patch
 import pytest
 import numpy as np
 
-from haizflow.core import memory
-from haizflow.pipeline import process_video, omnivoice_tts as voice, manual_tools
+from icebearsub.core import memory
+from icebearsub.pipeline import process_video, omnivoice_tts as voice, manual_tools
 
 
 @pytest.mark.parametrize("device,recovery,expected", [
@@ -140,7 +140,7 @@ def test_manual_cpu_translation_releases_rpc_warm_owners_before_dispatch(tmp_pat
           patch.object(manual_tools.manual_artifacts, "publish", return_value=record),
           patch.object(manual_tools, "_release_recognition_runtime", side_effect=lambda: order.append("asr-released")),
           patch.object(voice, "clear_runtime", side_effect=lambda: order.append("voice-released")),
-          patch("haizflow.services.external_engine.shared_external_engine_pool") as pool,
+          patch("icebearsub.services.external_engine.shared_external_engine_pool") as pool,
           patch.object(manual_tools, "translate_segments", side_effect=lambda *a, **kw: order.append("dispatch")),
           patch.object(manual_tools, "_replace_subtitles_from_translation")):
         pool.return_value.release.side_effect = lambda capabilities: order.append(capabilities)
@@ -189,7 +189,7 @@ def test_worker_reports_real_cpu_forwards_without_changing_audio_or_gpu_path(tmp
     with (patch.object(voice, "_write_status_file", side_effect=lambda _p, payload: statuses.append(payload)),
           patch.object(voice, "_cpu_voice_threads", side_effect=AssertionError("post-load resampling"))):
         assert voice._worker_main(str(path), runtime) == 0
-    from haizflow.pipeline.tts_quality import calibrate_omnivoice_level
+    from icebearsub.pipeline.tts_quality import calibrate_omnivoice_level
     # The activity hook must not change the existing output calibration.
     assert len(audio) == 1 and np.array_equal(audio[0], calibrate_omnivoice_level(expected_audio, 24000))
     assert statuses[-1]["completed"] == 1

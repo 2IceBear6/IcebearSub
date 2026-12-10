@@ -10,8 +10,8 @@ import pytest
 from pydub.exceptions import CouldntDecodeError
 from PySide6.QtGui import QGuiApplication
 
-from haizflow.desktop.manual_preview_audio_controller import ManualPreviewAudioController
-from haizflow.utils import ffmpeg
+from icebearsub.desktop.manual_preview_audio_controller import ManualPreviewAudioController
+from icebearsub.utils import ffmpeg
 
 
 _APP = None
@@ -170,8 +170,8 @@ def test_cached_voice_is_returned_for_direct_consumption_without_second_lookup(a
 
 
 def test_native_payload_copy_keeps_nested_clip_and_caption_data_detached(audio, monkeypatch):
-    from haizflow.desktop.manual_editor_document_model import ManualEditorDocumentModel, _copy_payload
-    from haizflow.schemas.editor import EditorClip, EditorDocument
+    from icebearsub.desktop.manual_editor_document_model import ManualEditorDocumentModel, _copy_payload
+    from icebearsub.schemas.editor import EditorClip, EditorDocument
 
     nested = {"words": [{"text": "你好 / 안녕 / Xin chào", "start": .123456789}],
               "position": (1, {"colors": ["red", "blue"]})}
@@ -198,16 +198,16 @@ def test_native_payload_copy_keeps_nested_clip_and_caption_data_detached(audio, 
 
 
 def test_warm_editor_requests_audio_without_repeating_cold_start_delay():
-    from haizflow.desktop.qml_controller import HaizFlowController
+    from icebearsub.desktop.qml_controller import IcebearSubController
     selected = SimpleNamespace(video_id="warm", project_type="manual")
     host = SimpleNamespace(_project_import=None, _selected_video_id="warm", _manual_voice_video_id="warm",
         _selected_video=lambda: selected, _manual_editor_warm_identity="same",
         _manual_editor_document=SimpleNamespace(video_id="warm", set_document=Mock()),
         _manual_subtitles=SimpleNamespace(video_id="warm", load=Mock()),
         refreshManualPreviewAudio=Mock(), _schedule_manual_cache_migration=Mock())
-    with patch.object(HaizFlowController, "_editor_warm_identity", return_value="same"), \
-         patch("haizflow.desktop.qml_controller.QTimer.singleShot") as schedule:
-        HaizFlowController.loadManualSubtitles(host)
+    with patch.object(IcebearSubController, "_editor_warm_identity", return_value="same"), \
+         patch("icebearsub.desktop.qml_controller.QTimer.singleShot") as schedule:
+        IcebearSubController.loadManualSubtitles(host)
     assert [call.args[0] for call in schedule.call_args_list] == [0, 950]
     host._manual_editor_document.set_document.assert_not_called()
     host._manual_subtitles.load.assert_not_called()
@@ -221,7 +221,7 @@ def test_warm_editor_requests_audio_without_repeating_cold_start_delay():
 
 @pytest.mark.parametrize("already_loaded", [False, True])
 def test_manual_reopen_reuses_only_the_transcript_actually_loaded(tmp_path, already_loaded):
-    from haizflow.desktop.qml_controller import HaizFlowController
+    from icebearsub.desktop.qml_controller import IcebearSubController
 
     old_path = str(tmp_path / "hy-mt2.json")
     new_path = tmp_path / "openrouter.json"
@@ -237,7 +237,7 @@ def test_manual_reopen_reuses_only_the_transcript_actually_loaded(tmp_path, alre
 
         @property
         def reviewSegments(self):
-            return HaizFlowController.reviewSegments.fget(self)
+            return IcebearSubController.reviewSegments.fget(self)
 
     host = Host(_project_import=None, _selected_video_id="a", _manual_voice_video_id="a",
                 _selected_video_snapshot=old, _editor_preview=Mock(), _manual_audio=Mock(),
@@ -247,10 +247,10 @@ def test_manual_reopen_reuses_only_the_transcript_actually_loaded(tmp_path, alre
                                                   has_unpublished_save=lambda: False),
                 _loaded_manual_subtitle_source=("a", str(new_path) if already_loaded else old_path))
     host._refresh_selected_video_snapshot = lambda: setattr(host, "_selected_video_snapshot", published)
-    with patch("haizflow.desktop.qml_controller.video_store.get_video", return_value=published), \
-         patch("haizflow.services.editor_documents.sync_subtitle_clips", return_value="new-document") as sync:
-        HaizFlowController.releaseEditorPreview(host)
-        HaizFlowController.loadManualSubtitles(host)
+    with patch("icebearsub.desktop.qml_controller.video_store.get_video", return_value=published), \
+         patch("icebearsub.services.editor_documents.sync_subtitle_clips", return_value="new-document") as sync:
+        IcebearSubController.releaseEditorPreview(host)
+        IcebearSubController.loadManualSubtitles(host)
 
     if already_loaded:
         host._manual_subtitles.load.assert_not_called()

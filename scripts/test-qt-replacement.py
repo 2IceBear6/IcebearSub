@@ -22,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test(core: Path) -> dict:
     core = core.resolve()
-    if not (core / "HaizFlowCore.exe").is_file():
-        raise ValueError("A frozen HaizFlowCore artifact is required.")
+    if not (core / "IcebearSubCore.exe").is_file():
+        raise ValueError("A frozen IcebearSubCore artifact is required.")
     parent = ROOT / "build/qt-replacement-tests"
     parent.mkdir(parents=True, exist_ok=True)
     # Windows startup-probe children can briefly keep the fixture cwd open
@@ -43,13 +43,13 @@ def test(core: Path) -> dict:
         if changed_hash == original_hash:
             raise ValueError("Test did not change the DLL checksum.")
         environment = os.environ.copy()
-        environment.update(HAIZFLOW_SMOKE_TEST="1", QT_QPA_PLATFORM="offscreen",
-                           HAIZFLOW_HOME=str(fixture / "runtime"),
+        environment.update(ICEBEARSUB_SMOKE_TEST="1", QT_QPA_PLATFORM="offscreen",
+                           ICEBEARSUB_HOME=str(fixture / "runtime"),
                            RUNTIME_DATA_DIR=str(fixture / "runtime/data"),
-                           HAIZFLOW_RESOURCE_ROOT=str(fixture / "resources"))
-        for name in ("HAIZFLOW_BOOTSTRAP_ROOT", "HAIZFLOW_HEALTH_TOKEN", "HAIZFLOW_HEALTH_ATTEMPT"):
+                           ICEBEARSUB_RESOURCE_ROOT=str(fixture / "resources"))
+        for name in ("ICEBEARSUB_BOOTSTRAP_ROOT", "ICEBEARSUB_HEALTH_TOKEN", "ICEBEARSUB_HEALTH_ATTEMPT"):
             environment.pop(name, None)
-        process = subprocess.run([str(copy / "HaizFlowCore.exe"), "--ui-smoke-test"],
+        process = subprocess.run([str(copy / "IcebearSubCore.exe"), "--ui-smoke-test"],
                                  cwd=copy, env=environment, capture_output=True, timeout=90,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
         if process.returncode:

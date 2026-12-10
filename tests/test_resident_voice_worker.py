@@ -5,13 +5,13 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.pipeline import process_registry as registry, vieneu_tts, omnivoice_tts
-from haizflow.services.resident_voice_worker import ResidentVoiceWorker
+from icebearsub.pipeline import process_registry as registry, vieneu_tts, omnivoice_tts
+from icebearsub.services.resident_voice_worker import ResidentVoiceWorker
 
 SERVER = r'''
 import json, os, sys, time
 from pathlib import Path
-from haizflow.utils.atomic_file import replace_with_retry
+from icebearsub.utils.atomic_file import replace_with_retry
 def write(path, value):
     path = Path(path)
     tmp = path.with_suffix('.new')
@@ -39,15 +39,15 @@ for line in sys.stdin:
 
 @pytest.fixture
 def resident(tmp_path, monkeypatch):
-    from haizflow import config
+    from icebearsub import config
 
     worker = ResidentVoiceWorker('vieneu-test-' + tmp_path.name)
     monkeypatch.setattr(vieneu_tts, '_RESIDENT_WORKER', worker)
     monkeypatch.setattr(vieneu_tts, 'verify_assets', lambda *_: tmp_path)
     monkeypatch.setattr(vieneu_tts, 'prepare_runtime', lambda *_: tmp_path)
     monkeypatch.setattr(config, 'TMP_DIR', str(tmp_path))
-    monkeypatch.setattr('haizflow.services.resident_voice_worker.can_retain_model', lambda: True)
-    monkeypatch.setattr('haizflow.services.video_store.log_to_video', Mock())
+    monkeypatch.setattr('icebearsub.services.resident_voice_worker.can_retain_model', lambda: True)
+    monkeypatch.setattr('icebearsub.services.video_store.log_to_video', Mock())
     monkeypatch.setattr(omnivoice_tts, '_synthesis_stall_timeout', lambda _: .8)
     monkeypatch.setattr(omnivoice_tts, '_encode_mp3',
                         lambda _wav, output, _id: output.write_bytes(b'ID3' + bytes(600)))
@@ -121,7 +121,7 @@ def test_stall_kills_process_and_publishes_nothing(resident, tmp_path):
 
 def test_low_memory_does_not_keep_model_resident(resident, monkeypatch):
     worker, run, _key = resident
-    monkeypatch.setattr('haizflow.services.resident_voice_worker.can_retain_model', lambda: False)
+    monkeypatch.setattr('icebearsub.services.resident_voice_worker.can_retain_model', lambda: False)
     run()
     assert worker._process is None
 
@@ -151,7 +151,7 @@ def test_worker_reuses_exact_model_across_presets_without_keeping_old_reference(
     monkeypatch.setattr(vieneu_tts, 'verify_assets', lambda *_: tmp_path)
     monkeypatch.setattr(vieneu_tts, 'prepare_runtime', lambda *_: tmp_path)
     monkeypatch.setattr(vieneu_tts, '_load_model', loader)
-    monkeypatch.setattr('haizflow.pipeline.tts_quality.validate_speech_waveform', Mock())
+    monkeypatch.setattr('icebearsub.pipeline.tts_quality.validate_speech_waveform', Mock())
     state = {}
     for index, voice in enumerate(['vieneu:Trúc Ly', 'vieneu:Hải Đăng']):
         vieneu_tts._worker(dict(root=str(tmp_path), device='cpu', status=str(tmp_path / 'status.json'),
@@ -165,12 +165,12 @@ def test_worker_reuses_exact_model_across_presets_without_keeping_old_reference(
 
 
 def test_retention_uses_live_free_memory_not_installed_capacity(monkeypatch):
-    from haizflow.core.memory import GIB, MemorySnapshot
-    from haizflow.services.resident_voice_worker import can_retain_model
+    from icebearsub.core.memory import GIB, MemorySnapshot
+    from icebearsub.services.resident_voice_worker import can_retain_model
 
     for available, commit, expected in [(4, 5, True), (1, 5, False), (4, 1, False), (None, None, False)]:
         snapshot = MemorySnapshot(usable_bytes=16 * GIB,
             available_bytes=available * GIB if available is not None else None,
             process_commit_available_bytes=commit * GIB if commit is not None else None)
-        monkeypatch.setattr('haizflow.core.memory.memory_snapshot', lambda: snapshot)
+        monkeypatch.setattr('icebearsub.core.memory.memory_snapshot', lambda: snapshot)
         assert can_retain_model() is expected

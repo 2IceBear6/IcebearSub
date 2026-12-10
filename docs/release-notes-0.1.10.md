@@ -1,6 +1,6 @@
-# HaizFlow 0.1.10
+# IcebearSub 0.1.10
 
-[Tải bộ cài Windows](https://github.com/MachHongHai/HaizFlow/releases/download/v0.1.10/HaizFlow-0.1.10-Setup.exe)
+[Tải bộ cài Windows](https://github.com/MachHongHai/IcebearSub/releases/download/v0.1.10/IcebearSub-0.1.10-Setup.exe)
 
 ## Thay đổi
 

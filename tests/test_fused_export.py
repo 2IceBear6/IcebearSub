@@ -7,11 +7,11 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-from haizflow.pipeline import render, sequence_compiler
-from haizflow.schemas.editor import EditorAsset, EditorClip, EditorDocument, EditorSequence, EditorTrack
-from haizflow.schemas.video import CropSettings, SubtitleStyle
-from haizflow.utils.ffmpeg import _binary, get_video_dimensions, get_video_duration
-from haizflow.schemas.editor import SourceEditDecision
+from icebearsub.pipeline import render, sequence_compiler
+from icebearsub.schemas.editor import EditorAsset, EditorClip, EditorDocument, EditorSequence, EditorTrack
+from icebearsub.schemas.video import CropSettings, SubtitleStyle
+from icebearsub.utils.ffmpeg import _binary, get_video_dimensions, get_video_duration
+from icebearsub.schemas.editor import SourceEditDecision
 
 
 def ffmpeg(*args):
@@ -240,7 +240,7 @@ def test_overlay_pass_fuses_speed_and_keeps_audio(media, tmp_path, monkeypatch, 
 def test_manual_and_auto_do_not_call_extra_finishing_encoder():
     # Guard the production entry points, not just the isolated renderer API.
     import inspect
-    from haizflow.pipeline import manual_tools, process_video, segment_export
+    from icebearsub.pipeline import manual_tools, process_video, segment_export
 
     for function in (manual_tools._run_export, segment_export.render_segment):
         assert "finish_export_resolution(" not in inspect.getsource(function)

@@ -10,8 +10,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from haizflow.update.bootstrap_refresh import ENTRIES, verify_payload  # noqa: E402
-from haizflow.update.filesystem import no_links  # noqa: E402
+from icebearsub.update.bootstrap_refresh import ENTRIES, verify_payload  # noqa: E402
+from icebearsub.update.filesystem import no_links  # noqa: E402
 
 
 def main():
@@ -21,7 +21,7 @@ def main():
     args = parser.parse_args()
     no_links(args.bootstrap)
     no_links(args.core)
-    if not (args.core / "HaizFlowCore.exe").is_file():
+    if not (args.core / "IcebearSubCore.exe").is_file():
         raise ValueError("Expected a raw Core build, not an installed app.")
     value = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()

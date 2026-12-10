@@ -7,10 +7,10 @@ import pytest
 import srt
 from PySide6.QtGui import QGuiApplication
 
-from haizflow.desktop.subtitle_overlay_renderer import SubtitleOverlayRenderer, export_events, timestamp
-from haizflow.pipeline import render
-from haizflow.schemas.video import SubtitleStyle
-from haizflow.utils.ffmpeg import _binary
+from icebearsub.desktop.subtitle_overlay_renderer import SubtitleOverlayRenderer, export_events, timestamp
+from icebearsub.pipeline import render
+from icebearsub.schemas.video import SubtitleStyle
+from icebearsub.utils.ffmpeg import _binary
 
 _APP = None
 

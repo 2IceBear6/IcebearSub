@@ -8,8 +8,8 @@ from types import SimpleNamespace
 import pytest
 import srt
 
-pytestmark = pytest.mark.skipif(os.getenv("HAIZFLOW_RUN_LANGUAGE_NATIVE") != "1",
-                                reason="Opt-in inference/network test; set HAIZFLOW_RUN_LANGUAGE_NATIVE=1")
+pytestmark = pytest.mark.skipif(os.getenv("ICEBEARSUB_RUN_LANGUAGE_NATIVE") != "1",
+                                reason="Opt-in inference/network test; set ICEBEARSUB_RUN_LANGUAGE_NATIVE=1")
 
 
 @pytest.mark.parametrize("language,text,voice", [
@@ -18,10 +18,10 @@ pytestmark = pytest.mark.skipif(os.getenv("HAIZFLOW_RUN_LANGUAGE_NATIVE") != "1"
     ("es", "Hola, buenos días. Hoy hace muy buen tiempo. Muchas gracias y hasta mañana.", "es-ES-ElviraNeural"),
 ])
 def test_real_speech_detection_and_no_captions_in_silent_outro(tmp_path, monkeypatch, language, text, voice):
-    from haizflow.pipeline import edge_tts_backend, subtitle, transcribe
-    from haizflow.utils.ffmpeg import _binary, get_video_duration
+    from icebearsub.pipeline import edge_tts_backend, subtitle, transcribe
+    from icebearsub.utils.ffmpeg import _binary, get_video_duration
 
-    model_root = Path(os.environ["HAIZFLOW_LANGUAGE_MODELS"]).resolve(strict=True)
+    model_root = Path(os.environ["ICEBEARSUB_LANGUAGE_MODELS"]).resolve(strict=True)
     monkeypatch.setattr(transcribe, "MODELS_DIR", str(model_root))
     monkeypatch.setattr(transcribe, "runtime_profile", lambda: SimpleNamespace(
         cuda_available=True, total_vram_bytes=8 * 1024**3, cpu_threads=2, whisper_batch_size=2))

@@ -6,11 +6,11 @@ import threading
 import pytest
 from PySide6.QtGui import QGuiApplication
 
-from haizflow.desktop.channel_import import ChannelImportCoordinator
-from haizflow.desktop.media_download_controller import MediaDownloadController
-from haizflow.schemas.channel_import import ChannelImportRequest
-from haizflow.services import project_store
-from haizflow.services.channel_import import new_session, save_session
+from icebearsub.desktop.channel_import import ChannelImportCoordinator
+from icebearsub.desktop.media_download_controller import MediaDownloadController
+from icebearsub.schemas.channel_import import ChannelImportRequest
+from icebearsub.services import project_store
+from icebearsub.services.channel_import import new_session, save_session
 
 
 _APP = None
@@ -57,7 +57,7 @@ def test_checkpoint_after_detach_commit_cannot_leave_sibling_ghost(workspace):
     root = Path(project["project_root"])
     assert project_store.delete_project_by_key(project["key"], on_detached=controller.flush_checkpoint)
     assert not root.exists()
-    assert not list(root.parent.glob(".haizflow-project-delete-*"))
+    assert not list(root.parent.glob(".icebearsub-project-delete-*"))
 
 
 def test_late_channel_save_does_not_recreate_deleted_project(workspace):
@@ -85,7 +85,7 @@ def test_checkpoint_does_not_overwrite_another_owner(workspace):
 
 
 def test_checkpoint_rejects_redirected_child_directory(workspace, monkeypatch):
-    from haizflow.core import storage_ownership
+    from icebearsub.core import storage_ownership
 
     project, controller = workspace
     root = Path(project["project_root"])

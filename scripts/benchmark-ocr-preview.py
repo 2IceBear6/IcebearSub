@@ -33,15 +33,15 @@ def main():
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     runpy.run_path(str(root / "tests/conftest.py"))
-    from haizflow.desktop import editor_preview_controller as preview
-    from haizflow.pipeline import render
-    from haizflow.schemas.editor import EditorDocument
-    from haizflow.schemas.video import VideoInfo
-    from haizflow.services import editor_documents, ocr_layers, video_store
-    from haizflow.utils.ffmpeg import _binary
+    from icebearsub.desktop import editor_preview_controller as preview
+    from icebearsub.pipeline import render
+    from icebearsub.schemas.editor import EditorDocument
+    from icebearsub.schemas.video import VideoInfo
+    from icebearsub.services import editor_documents, ocr_layers, video_store
+    from icebearsub.utils.ffmpeg import _binary
 
-    old_render = baseline_module("preview_baseline_render", "src/haizflow/pipeline/render.py")
-    old_preview = baseline_module("preview_baseline_controller", "src/haizflow/desktop/editor_preview_controller.py")
+    old_render = baseline_module("preview_baseline_render", "src/icebearsub/pipeline/render.py")
+    old_preview = baseline_module("preview_baseline_controller", "src/icebearsub/desktop/editor_preview_controller.py")
     old_preview.render_video = old_render.render_video
     video = VideoInfo.model_validate_json((args.workspace / "video.json").read_text("utf-8"))
     document = EditorDocument.model_validate_json((args.workspace / "editor/document.json").read_text("utf-8"))

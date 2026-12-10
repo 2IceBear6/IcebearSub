@@ -1,4 +1,4 @@
-# Use HaizFlow
+# Use IcebearSub
 
 [Home](../README.md) · [Installation](install.md) · [Tiếng Việt](user-guide.vi.md)
 
@@ -17,7 +17,7 @@ You do not need to run every tool. Caption-only or audio-only edits can also be 
 - **Video:** MP4, MOV, MKV, WebM, M4V, AVI, MPEG/MPG, TS/MTS/M2TS, and WMV.
 - **Audio:** M4A, MP3, WAV, FLAC, AAC, OGG, Opus, and WMA.
 
-Select, drop, or replace a source with any of these files. For audio-only input, HaizFlow creates a working copy with a black background and leaves the original file unchanged. In **Manual**, you can recognize and translate speech and export SRT without exporting a video.
+Select, drop, or replace a source with any of these files. For audio-only input, IcebearSub creates a working copy with a black background and leaves the original file unchanged. In **Manual**, you can recognize and translate speech and export SRT without exporting a video.
 
 ## Choose a project type
 
@@ -33,7 +33,7 @@ Back/Forward navigate pages. Undo/Redo in the editor apply to supported edits, n
 
 Install **Douyin browser (Chromium)** in **Settings → Resource Packs**, then choose **Create Douyin session** on the Downloads page. Complete any verification yourself in the window that opens. The browser closes when the session is ready; Video, Channel and Audio share that session.
 
-No login or personal browser profile is required. If the pack is missing, HaizFlow shows a notification and does not download it automatically. Use **Refresh session** when a new session is needed.
+No login or personal browser profile is required. If the pack is missing, IcebearSub shows a notification and does not download it automatically. Use **Refresh session** when a new session is needed.
 
 ## Recognition and translation
 
@@ -119,7 +119,7 @@ Seek using the timeline or preview controls. Use **Compare** to view the source 
 
 Review the first caption, speaker changes, music sections and the end of the video. Check fonts, caption placement, watermark and audio levels.
 
-Choose **Export**, quality and destination. Existing files require overwrite confirmation. Save exports outside HaizFlow's managed project folders to keep an independent copy. Export does not automatically run additional AI tools you did not select.
+Choose **Export**, quality and destination. Existing files require overwrite confirmation. Save exports outside IcebearSub's managed project folders to keep an independent copy. Export does not automatically run additional AI tools you did not select.
 
 ## Social publishing
 
@@ -131,7 +131,7 @@ Platforms and Zernio have their own limits, charges and rules. Ensure you have c
 
 ## Connect an AI agent
 
-Use **Settings → MCP** to connect a compatible agent and keep HaizFlow open. Review permissions before asking it to process, delete or publish. See the [illustrated MCP guide](mcp.md).
+Use **Settings → MCP** to connect a compatible agent and keep IcebearSub open. Review permissions before asking it to process, delete or publish. See the [illustrated MCP guide](mcp.md).
 
 ## Errors and technical logs
 

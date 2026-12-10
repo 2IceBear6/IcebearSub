@@ -8,14 +8,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from haizflow.desktop import localization
-from haizflow.desktop.mcp_commands import McpCommands
-from haizflow.desktop.project_import_controller import ProjectImportController
-from haizflow.schemas.video import VideoConfig
-from haizflow.services import editor_documents, project_store, video_store
-from haizflow.services.desktop_videos import create_desktop_video
-from haizflow.services.source_media import SOURCE_MEDIA_EXTENSIONS, SOURCE_MEDIA_FILTER, make_audio_source_video
-from haizflow.utils.ffmpeg import _binary, get_video_duration, get_media_stream_types, validate_video_integrity
+from icebearsub.desktop import localization
+from icebearsub.desktop.mcp_commands import McpCommands
+from icebearsub.desktop.project_import_controller import ProjectImportController
+from icebearsub.schemas.video import VideoConfig
+from icebearsub.services import editor_documents, project_store, video_store
+from icebearsub.services.desktop_videos import create_desktop_video
+from icebearsub.services.source_media import SOURCE_MEDIA_EXTENSIONS, SOURCE_MEDIA_FILTER, make_audio_source_video
+from icebearsub.utils.ffmpeg import _binary, get_video_duration, get_media_stream_types, validate_video_integrity
 
 
 @pytest.fixture

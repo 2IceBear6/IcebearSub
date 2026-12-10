@@ -30,7 +30,7 @@ def main():
     args = parser.parse_args()
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=True)
-    os.environ.update(MODELS_DIR=str(args.models.resolve()), HAIZFLOW_SMOKE_TEST="1",
+    os.environ.update(MODELS_DIR=str(args.models.resolve()), ICEBEARSUB_SMOKE_TEST="1",
                       RUNTIME_DATA_DIR=str(root / "runtime"), TMP_DIR=str(root / "tmp"),
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     if args.verify:
@@ -40,8 +40,8 @@ def main():
         import numpy as np
         from faster_whisper import WhisperModel
 
-        from haizflow.pipeline.tts_quality import active_speech_rms
-        from haizflow.utils.ffmpeg import _binary
+        from icebearsub.pipeline.tts_quality import active_speech_rms
+        from icebearsub.utils.ffmpeg import _binary
 
         spec = importlib.util.spec_from_file_location(
             "reference_builder", Path(__file__).with_name("prepare-omnivoice-references.py"))
@@ -69,15 +69,15 @@ def main():
             report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), "utf-8")
             print(f"{entry['path']} CER={entry['character_error_rate']} {transcript}", flush=True)
         return 0
-    from haizflow.core.memory import GIB, memory_snapshot
-    from haizflow.pipeline import omnivoice_tts as voice
+    from icebearsub.core.memory import GIB, memory_snapshot
+    from icebearsub.pipeline import omnivoice_tts as voice
 
     memory = memory_snapshot()
     if ((memory.available_bytes or 0) < 2.5 * GIB or (memory.commit_available_bytes or 0) < 8 * GIB):
         raise RuntimeError(f"Insufficient headroom: {memory.diagnostic()}")
     candidates = json.loads((args.bank / "candidates.json").read_text("utf-8"))
     verified = json.loads((args.bank / "verification.json").read_text("utf-8"))
-    samples = ROOT / "src/haizflow/desktop/assets/voice_samples"
+    samples = ROOT / "src/icebearsub/desktop/assets/voice_samples"
     previews = json.loads((samples / "samples.json").read_text("utf-8"))
     report = []
     try:

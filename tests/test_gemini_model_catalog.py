@@ -6,10 +6,10 @@ import json
 from unittest.mock import Mock
 from urllib.error import HTTPError
 
-from haizflow.core.gemini_models import FREE_TIER_MODELS, MODEL_LABELS, PAID_ONLY_MODELS, THINKING_LEVELS, model_options
-from haizflow.core.translation_models import GEMINI_MODELS, is_cloud_model, translation_provider
-from haizflow.schemas.video import VideoConfig, VideoInfo
-from haizflow.services import batch_settings, gemini_translation, translation_api_policy, video_store
+from icebearsub.core.gemini_models import FREE_TIER_MODELS, MODEL_LABELS, PAID_ONLY_MODELS, THINKING_LEVELS, model_options
+from icebearsub.core.translation_models import GEMINI_MODELS, is_cloud_model, translation_provider
+from icebearsub.schemas.video import VideoConfig, VideoInfo
+from icebearsub.services import batch_settings, gemini_translation, translation_api_policy, video_store
 
 
 def test_current_catalog_is_shared_and_excludes_media_redirects_and_legacy():
@@ -60,7 +60,7 @@ def test_documented_efforts_are_exact_and_lowest_is_default(model):
 
 
 def test_mcp_discovery_includes_models_and_reasoning_without_network(monkeypatch):
-    from haizflow.mcp.options import model_page
+    from icebearsub.mcp.options import model_page
 
     monkeypatch.setattr(gemini_translation, "active_key", lambda: pytest.fail("Discovery must not read keys"))
     result = model_page("gemini", "", "", 0, 50, False, True)

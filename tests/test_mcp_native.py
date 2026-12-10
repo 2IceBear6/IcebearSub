@@ -16,8 +16,8 @@ def check_native():
     from PySide6.QtQml import QQmlComponent, QQmlEngine
     from PySide6.QtQuick import QQuickWindow
 
-    from haizflow.desktop.qml_controller import HaizFlowController
-    from haizflow.services import api_translation, desktop_settings, project_store, translation_connections
+    from icebearsub.desktop.qml_controller import IcebearSubController
+    from icebearsub.services import api_translation, desktop_settings, project_store, translation_connections
 
     app = QGuiApplication.instance() or QGuiApplication([])
 
@@ -48,8 +48,8 @@ def check_native():
         return {"data": [{"id": "Vendor/MixedCase"}]}
     api_translation._json_request = metadata_only
     desktop_settings.save_settings({"keep_models_warm": False})
-    HaizFlowController._start_startup_maintenance = lambda self: None
-    host = HaizFlowController()
+    IcebearSubController._start_startup_maintenance = lambda self: None
+    host = IcebearSubController()
     bridge = host.mcpBridge
     assert not bridge.enabled
     assert bridge.setEnabled(True)
@@ -86,45 +86,45 @@ def check_native():
 
             async def read():
                 params = StdioServerParameters(command=sys.executable,
-                                              args=["-m", "haizflow.mcp", "--endpoint", bridge.endpoint])
+                                              args=["-m", "icebearsub.mcp", "--endpoint", bridge.endpoint])
                 async with Client(params, raise_exceptions=False) as session:
-                    result = await session.call_tool("haizflow_status", {})
+                    result = await session.call_tool("icebearsub_status", {})
                     assert not result.is_error
-                    result = await session.call_tool("haizflow_execute", {
+                    result = await session.call_tool("icebearsub_execute", {
                         "command": "translation_models", "arguments": {"provider": "gemini", "query": "3.5", "details": True}})
                     assert not result.is_error and "minimal" in str(result.content)
-                    result = await session.call_tool("haizflow_execute", {"command": "capabilities", "arguments": {}})
+                    result = await session.call_tool("icebearsub_execute", {"command": "capabilities", "arguments": {}})
                     assert not result.is_error and "subtitle_fonts" in str(result.content)
                     assert "input_schema" not in str(result.content)
                     def decoded(response):
                         assert not response.is_error
                         return json.loads(next(item.text for item in response.content if item.type == "text"))
-                    result = decoded(await session.call_tool("haizflow_execute", {
+                    result = decoded(await session.call_tool("icebearsub_execute", {
                         "command": "translation_api", "arguments": {}}))
                     assert result["items"][0]["id"] == connection_id
-                    result = decoded(await session.call_tool("haizflow_execute", {
+                    result = decoded(await session.call_tool("icebearsub_execute", {
                         "command": "translation_choice", "arguments": {"connection_id": connection_id,
                             "model": "Vendor/MixedCase", "output_format": "prompt"}}))
                     assert result["value"] == "api:custom:Vendor/MixedCase#prompt" and not result["applied"]
                     for action, field, final in (("verify", "verification", "verified"),
                                                   ("refresh_models", "catalogue", "ready")):
-                        result = decoded(await session.call_tool("haizflow_execute", {
+                        result = decoded(await session.call_tool("icebearsub_execute", {
                             "command": "translation_api", "arguments": {"connection_id": connection_id, "action": action}}))
                         assert result["accepted"] and result["metadata_only"]
                         for _ in range(50):
-                            result = decoded(await session.call_tool("haizflow_execute", {
+                            result = decoded(await session.call_tool("icebearsub_execute", {
                                 "command": "translation_api", "arguments": {"connection_id": connection_id, "action": "status"}}))
                             if not result["busy"]:
                                 break
                             await asyncio.sleep(.02)
                         assert result[field] == final
-                    result = decoded(await session.call_tool("haizflow_execute", {
+                    result = decoded(await session.call_tool("icebearsub_execute", {
                         "command": "translation_models", "arguments": {"connection_id": connection_id}}))
                     # A successfully refreshed custom catalogue is available without another GET.
                     assert result["items"][0]["model"] == "Vendor/MixedCase"
-                    result = await session.call_tool("haizflow_list_projects", {})
+                    result = await session.call_tool("icebearsub_list_projects", {})
                     assert not result.is_error and project_id in str(result.content)
-                    result = await session.call_tool("haizflow_list_projects", {"limit": -1})
+                    result = await session.call_tool("icebearsub_list_projects", {"limit": -1})
                     assert result.is_error and "limit must be between 1 and 200" in str(result.content)
 
             try:
@@ -146,7 +146,7 @@ def check_native():
         qml_warnings = []
         engine.warnings.connect(lambda warnings: qml_warnings.extend(error.toString() for error in warnings))
         component = QQmlComponent(engine)
-        qml_dir = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+        qml_dir = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
         engine.rootContext().setContextProperty("testBridge", bridge)
         component.setData(
             (
@@ -191,7 +191,7 @@ def check_native():
             app.processEvents()
             time.sleep(.01)
         assert bridge.connectionState == "success", bridge.connectionMessage
-        assert "HaizFlow sẵn sàng" in bridge.connectionMessage
+        assert "IcebearSub sẵn sàng" in bridge.connectionMessage
         assert window.findChild(object, "mcpLaunchCommand").property("text") == bridge.launchDetails["command"]
         assert not guide.property("troubleshootingExpanded")
         assert window.findChild(object, "mcpCopyArgumentsButton") is None
@@ -223,16 +223,16 @@ def check_native():
                 assert QMetaObject.invokeMethod(setup_copy, "clicked")
                 expected = bridge.setupPromptFor(guide.property("clientKey"))
                 assert app.clipboard().text() == expected
-                assert "haizflow" in json.loads(expected[expected.index("{"):])["mcpServers"]
+                assert "icebearsub" in json.loads(expected[expected.index("{"):])["mcpServers"]
             if index in (0, 1, 3, 4, 5):
                 assert advanced.property("visible")
                 assert QMetaObject.invokeMethod(advanced, "clicked")
                 app.processEvents()
             text = configuration.property("text")
             if index == 0:
-                assert "haizflow" in tomllib.loads(text)["mcp_servers"]
+                assert "icebearsub" in tomllib.loads(text)["mcp_servers"]
             else:
-                assert "haizflow" in json.loads(text)["mcpServers"]
+                assert "icebearsub" in json.loads(text)["mcpServers"]
             assert QMetaObject.invokeMethod(copy_button, "clicked")
             assert app.clipboard().text() == text
             assert guide.property("copied")
@@ -297,7 +297,7 @@ def check_native():
         from PySide6.QtCore import QTranslator
 
         translator = QTranslator()
-        assert translator.load(str(qml_dir.parent / "translations/haizflow_en.qm"))
+        assert translator.load(str(qml_dir.parent / "translations/icebearsub_en.qm"))
         app.installTranslator(translator)
         engine.retranslate()
         host.languageOptionsChanged.emit()
@@ -306,8 +306,8 @@ def check_native():
         assert "Open Codex" in guide.property("setupInstructions"), (
             client.property("currentIndex"), guide.property("setupInstructions"))
         assert "Server missing" in window.findChild(object, "mcpGuideTroubleshooting").property("text")
-        assert bridge.testPrompt.startswith("Call haizflow_status")
-        assert bridge.setupPrompt.startswith("Add the local haizflow MCP server to Claude Code")
+        assert bridge.testPrompt.startswith("Call icebearsub_status")
+        assert bridge.setupPrompt.startswith("Add the local icebearsub MCP server to Claude Code")
         window.setWidth(760)
         for _ in range(6):
             app.processEvents()
@@ -346,7 +346,7 @@ def check_native():
 
 
 def test_mcp_dedicated_routes_menu_and_page_ownership():
-    qml = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+    qml = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
     main = (qml / "Main.qml").read_text(encoding="utf-8")
     menu = (qml / "AppMenuBar.qml").read_text(encoding="utf-8")
     workspace = (qml / "SettingsWorkspace.qml").read_text(encoding="utf-8")
@@ -383,8 +383,8 @@ def test_mcp_guide_strings_have_english_translations():
     import re
     import xml.etree.ElementTree as ET
 
-    desktop = Path(__file__).parents[1] / "src/haizflow/desktop"
-    catalog = ET.parse(desktop / "translations/haizflow_en.ts").getroot()
+    desktop = Path(__file__).parents[1] / "src/icebearsub/desktop"
+    catalog = ET.parse(desktop / "translations/icebearsub_en.ts").getroot()
     for context_name in ("McpConnectionGuide", "SettingsMcpGroup", "McpLaunchFields"):
         context = next(item for item in catalog.findall("context") if item.findtext("name") == context_name)
         translations = {item.findtext("source"): item.findtext("translation") for item in context.findall("message")}

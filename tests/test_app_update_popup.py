@@ -9,7 +9,7 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
-QML = Path(__file__).resolve().parents[1] / "src/haizflow/desktop/qml"
+QML = Path(__file__).resolve().parents[1] / "src/icebearsub/desktop/qml"
 
 
 def test_background_update_notification_never_opens_popup():
@@ -93,8 +93,8 @@ ApplicationWindow {
         app.processEvents()
         details = window.findChild(QObject, "appUpdateDetailsLink")
         assert details is not None and details.property("visible")
-        assert details.property("text") == "haizflow.pages.dev"
-        assert details.property("destination").toString() == "https://haizflow.pages.dev/"
+        assert details.property("text") == "icebearsub.pages.dev"
+        assert details.property("destination").toString() == "https://icebearsub.pages.dev/"
         for checking_state in ("idle", "checking", "error", "no_release", "available"):
             state.setProperty("appUpdateState", checking_state)
             app.processEvents()

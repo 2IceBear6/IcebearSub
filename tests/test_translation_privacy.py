@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.services import translation_privacy as privacy
+from icebearsub.services import translation_privacy as privacy
 
 
 @pytest.fixture(autouse=True)

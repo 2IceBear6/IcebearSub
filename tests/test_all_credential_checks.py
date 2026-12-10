@@ -7,9 +7,9 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from haizflow.services import gemini_credentials as checks
-from haizflow.services import gemini_translation as gemini
-from haizflow.services import zernio
+from icebearsub.services import gemini_credentials as checks
+from icebearsub.services import gemini_translation as gemini
+from icebearsub.services import zernio
 
 
 @pytest.mark.parametrize("payload,expected", [({"models": [{"name": "models/gemini-model"}]}, "verified"),
@@ -60,7 +60,7 @@ def test_gemini_verification_uses_named_keys_without_changing_active_key(tmp_pat
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtTest import QTest
 
-    from haizflow.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
 
     app = QGuiApplication.instance() or QGuiApplication([])
     monkeypatch.setattr(gemini, "_KEYS_PATH", tmp_path / "keys.json")

@@ -1,8 +1,8 @@
-# HaizFlow 0.1.7
+# IcebearSub 0.1.7
 
-**[Tải bộ cài Windows — HaizFlow-0.1.7-Setup.exe](https://github.com/MachHongHai/HaizFlow/releases/download/v0.1.7/HaizFlow-0.1.7-Setup.exe)**
+**[Tải bộ cài Windows — IcebearSub-0.1.7-Setup.exe](https://github.com/MachHongHai/IcebearSub/releases/download/v0.1.7/IcebearSub-0.1.7-Setup.exe)**
 
-HaizFlow là ứng dụng miễn phí để **tải video hàng loạt, dịch video, tạo phụ đề và lồng tiếng** trên Windows. Chọn xử lý tự động, chỉnh từng bước trong chế độ Thủ công hoặc xử lý nhiều video theo hàng đợi.
+IcebearSub là ứng dụng miễn phí để **tải video hàng loạt, dịch video, tạo phụ đề và lồng tiếng** trên Windows. Chọn xử lý tự động, chỉnh từng bước trong chế độ Thủ công hoặc xử lý nhiều video theo hàng đợi.
 
 ## Chức năng chính
 
@@ -15,15 +15,15 @@ HaizFlow là ứng dụng miễn phí để **tải video hàng loạt, dịch v
 
 ## Cài đặt và sử dụng
 
-1. **[Bấm để tải bộ cài EXE](https://github.com/MachHongHai/HaizFlow/releases/download/v0.1.7/HaizFlow-0.1.7-Setup.exe)**, mở tệp và làm theo hướng dẫn. Cài mới chỉ cần Setup.exe, không cần tải các tệp Core.
+1. **[Bấm để tải bộ cài EXE](https://github.com/MachHongHai/IcebearSub/releases/download/v0.1.7/IcebearSub-0.1.7-Setup.exe)**, mở tệp và làm theo hướng dẫn. Cài mới chỉ cần Setup.exe, không cần tải các tệp Core.
 2. Mở **Cài đặt → Chung**, chọn CPU/GPU; vào **Gói tài nguyên** để cài công cụ cần dùng. Không cần cài Python hoặc CUDA Toolkit riêng.
 3. Tạo dự án **Thủ công**, **Tự động** hoặc **Hàng loạt**, thêm video từ tệp hoặc liên kết.
 4. Chọn model, ngôn ngữ và giọng đọc. Gemini cần key của bạn; HY-MT2 dịch trên máy, không cần key.
 5. Chạy xử lý, xem lại kết quả rồi bấm **Xuất**. Có thể đăng video qua Zernio.
 
-Đã cài HaizFlow **0.1.6**? Bấm **Phiên bản mới → Kiểm tra lại → Cập nhật**, rồi xác nhận **Khởi động lại**. Có thể nâng trực tiếp lên **0.1.7**, không cần cài từng bản trung gian. Dự án, cài đặt và gói tài nguyên được giữ nguyên. Bạn cũng có thể dùng bộ cài EXE và chọn đúng thư mục HaizFlow đang dùng để nâng cấp.
+Đã cài IcebearSub **0.1.6**? Bấm **Phiên bản mới → Kiểm tra lại → Cập nhật**, rồi xác nhận **Khởi động lại**. Có thể nâng trực tiếp lên **0.1.7**, không cần cài từng bản trung gian. Dự án, cài đặt và gói tài nguyên được giữ nguyên. Bạn cũng có thể dùng bộ cài EXE và chọn đúng thư mục IcebearSub đang dùng để nâng cấp.
 
-[Hướng dẫn cài đặt](https://github.com/MachHongHai/HaizFlow/blob/main/docs/install.vi.md) · [Hướng dẫn sử dụng](https://github.com/MachHongHai/HaizFlow/blob/main/docs/user-guide.vi.md) · [Website](https://haizflow.pages.dev/) · [English guide](https://github.com/MachHongHai/HaizFlow/blob/main/docs/user-guide.md)
+[Hướng dẫn cài đặt](https://github.com/MachHongHai/IcebearSub/blob/main/docs/install.vi.md) · [Hướng dẫn sử dụng](https://github.com/MachHongHai/IcebearSub/blob/main/docs/user-guide.vi.md) · [Website](https://icebearsub.pages.dev/) · [English guide](https://github.com/MachHongHai/IcebearSub/blob/main/docs/user-guide.md)
 
 ## Cập nhật trong 0.1.7
 

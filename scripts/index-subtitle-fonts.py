@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
-ROOT = Path(__file__).resolve().parents[1] / "src/haizflow/assets/fonts"
+ROOT = Path(__file__).resolve().parents[1] / "src/icebearsub/assets/fonts"
 FONTS = {
     "Archivo Black": ("ArchivoBlack-Regular.ttf", "Archivo Black", 900),
     "Barlow": ("Barlow-Bold.ttf", "Barlow", 700),

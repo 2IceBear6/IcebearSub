@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-from haizflow.pipeline import ocr_runtime, subtitle_ocr
+from icebearsub.pipeline import ocr_runtime, subtitle_ocr
 
 
 def main():

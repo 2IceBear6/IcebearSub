@@ -1,7 +1,7 @@
 # OmniVoice synthesis references
 
 Runtime synthesis now prefers the short, lossless reference bank under
-`src/haizflow/desktop/assets/voice_samples/references/omnivoice/manifest.json`.
+`src/icebearsub/desktop/assets/voice_samples/references/omnivoice/manifest.json`.
 This is separate from the UI preview MP3 catalog; preview playback stays cheap.
 
 The first bank contains the approved `omnivoice:male` and `omnivoice:female`
@@ -25,8 +25,8 @@ stronger recognizer; do not add production retries merely to satisfy Small.
 To rebuild a candidate bank (not during user processing):
 
 ```powershell
-python scripts/prepare-omnivoice-references.py --stage synthesize --models D:/HaizFlowData/models --voices omnivoice:male,omnivoice:female
-python scripts/prepare-omnivoice-references.py --stage verify --models D:/HaizFlowData/models --voices omnivoice:male,omnivoice:female --asr-model large-v3-turbo --asr-device cuda --publish
+python scripts/prepare-omnivoice-references.py --stage synthesize --models D:/IcebearSubData/models --voices omnivoice:male,omnivoice:female
+python scripts/prepare-omnivoice-references.py --stage verify --models D:/IcebearSubData/models --voices omnivoice:male,omnivoice:female --asr-model large-v3-turbo --asr-device cuda --publish
 ```
 
 Synthesis and verification run in separate processes so TTS and ASR models do

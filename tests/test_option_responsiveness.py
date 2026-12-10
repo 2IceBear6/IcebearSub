@@ -8,12 +8,12 @@ from PySide6.QtCore import QObject, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QSignalSpy, QTest
 
-from haizflow.desktop.audio_preview_controller import AudioPreviewController
-from haizflow.desktop.manual_editor_document_model import ManualEditorDocumentModel
-from haizflow.desktop.manual_tool_state_controller import ManualToolStateController
-from haizflow.desktop.qml_controller import HaizFlowController
-from haizflow.desktop.resource_pack_controller import ResourcePackController
-from haizflow.desktop.translation_api_controller import TranslationApiController
+from icebearsub.desktop.audio_preview_controller import AudioPreviewController
+from icebearsub.desktop.manual_editor_document_model import ManualEditorDocumentModel
+from icebearsub.desktop.manual_tool_state_controller import ManualToolStateController
+from icebearsub.desktop.qml_controller import IcebearSubController
+from icebearsub.desktop.resource_pack_controller import ResourcePackController
+from icebearsub.desktop.translation_api_controller import TranslationApiController
 
 _APP = None
 
@@ -40,7 +40,7 @@ def test_recognition_option_does_not_verify_large_models_on_ui_thread():
         _resource_packs=SimpleNamespace(status_for_ui=Mock(return_value="installed"),
             manager=SimpleNamespace(status=Mock(side_effect=AssertionError("GUI integrity verification")))),
         _show_app_alert=Mock(), speechRecognitionModelChanged=Mock())
-    HaizFlowController.speechRecognitionModel.fset(host, "small-cpu")
+    IcebearSubController.speechRecognitionModel.fset(host, "small-cpu")
     assert host._speech_recognition_model == "small-cpu"
     host.speechRecognitionModelChanged.emit.assert_called_once()
     host._show_app_alert.assert_not_called()
@@ -54,13 +54,13 @@ def test_known_manual_language_never_copies_all_subtitle_rows():
 
     host = SimpleNamespace(_project_type="manual", _target_language="zh", _manual_subtitles=Subtitles(),
         _selected_video=lambda: SimpleNamespace(video_id="manual", subtitle_language="vi"))
-    assert HaizFlowController._selected_voice_language(host) == "vi"
+    assert IcebearSubController._selected_voice_language(host) == "vi"
 
 
 def test_unavailable_library_sample_never_rereads_project_per_voice(monkeypatch):
     preview = AudioPreviewController(SimpleNamespace())
     monkeypatch.setattr(preview, "_packaged_sample_path", lambda *args: "")
-    monkeypatch.setattr("haizflow.desktop.audio_preview_controller.video_store.get_video",
+    monkeypatch.setattr("icebearsub.desktop.audio_preview_controller.video_store.get_video",
         Mock(side_effect=AssertionError("Per-library-voice project disk read")))
     for index in range(100):
         assert not preview.has_voice_sample("omnivoice", f"voice-{index}", "ja", selected_video_id="project")
@@ -73,10 +73,10 @@ def test_metadata_refresh_updates_ocr_without_resetting_document_or_timeline(mon
     full_changes, clip_changes = QSignalSpy(editor.changed), QSignalSpy(editor.clipsChanged)
     ocr_changes = QSignalSpy(editor.ocrLayersChanged)
     host = SimpleNamespace(_selected_video_id="manual", _manual_editor_document=editor)
-    monkeypatch.setattr("haizflow.desktop.qml_controller.video_store.get_video",
+    monkeypatch.setattr("icebearsub.desktop.qml_controller.video_store.get_video",
         lambda _: SimpleNamespace(video_id="manual"))
     for _ in range(100):
-        HaizFlowController._refresh_selected_video_snapshot(host)
+        IcebearSubController._refresh_selected_video_snapshot(host)
     assert full_changes.count() == clip_changes.count() == 0
     assert ocr_changes.count() == 100
     editor.changed.emit()
@@ -89,7 +89,7 @@ def test_reasoning_reuses_metadata_but_invalidates_after_changes(monkeypatch):
     host = QObject()
     api = TranslationApiController(host)
     calculate = Mock(return_value={"values": ["low", "high"], "default": "low"})
-    monkeypatch.setattr("haizflow.services.translation_api_policy.project_configuration", calculate)
+    monkeypatch.setattr("icebearsub.services.translation_api_policy.project_configuration", calculate)
     for _ in range(100):
         assert api.reasoningConfiguration("model", "", False)["default"] == "low"
     assert calculate.call_count == 1
@@ -115,7 +115,7 @@ def test_slow_tool_state_refresh_keeps_event_loop_live_and_coalesces_old_request
             assert release.wait(5)
         return [{"label": video.video_id, "state": language}]
 
-    monkeypatch.setattr("haizflow.pipeline.manual_tools.tool_states", calculate)
+    monkeypatch.setattr("icebearsub.pipeline.manual_tools.tool_states", calculate)
     model = ManualToolStateController()
     ticks = []
     timer = QTimer()
@@ -146,7 +146,7 @@ def test_slow_tool_state_refresh_keeps_event_loop_live_and_coalesces_old_request
 def test_tool_state_errors_and_close_do_not_leave_queue_stuck(monkeypatch):
     app()
     calculate = Mock(side_effect=ValueError("missing artifact"))
-    monkeypatch.setattr("haizflow.pipeline.manual_tools.tool_states", calculate)
+    monkeypatch.setattr("icebearsub.pipeline.manual_tools.tool_states", calculate)
     model = ManualToolStateController()
     model.request(SimpleNamespace(video_id="bad", project_type="manual", status="manual_ready"), "vi")
     deadline = time.monotonic() + 5
@@ -170,7 +170,7 @@ def test_close_drops_pending_state_without_waiting_for_disk_worker(monkeypatch):
         finally:
             finished.set()
 
-    monkeypatch.setattr("haizflow.pipeline.manual_tools.tool_states", calculate)
+    monkeypatch.setattr("icebearsub.pipeline.manual_tools.tool_states", calculate)
     model = ManualToolStateController()
     spy = QSignalSpy(model.changed)
     model.request(SimpleNamespace(video_id="first", project_type="manual", status="manual_ready"), "vi")
@@ -187,12 +187,12 @@ def test_close_drops_pending_state_without_waiting_for_disk_worker(monkeypatch):
 
 
 def test_tool_state_preserves_real_queue_and_corrects_only_phantom_running_snapshot(monkeypatch):
-    from haizflow.schemas.video import VideoInfo
+    from icebearsub.schemas.video import VideoInfo
 
     app()
     video = VideoInfo.model_construct(video_id="manual", project_type="manual", status="processing",
                                       manual_target_tool="voice")
-    monkeypatch.setattr("haizflow.pipeline.manual_tools.tool_states",
+    monkeypatch.setattr("icebearsub.pipeline.manual_tools.tool_states",
         lambda item, **kwargs: [{"state": item.status, "tool": item.manual_target_tool}])
     model = ManualToolStateController()
     try:

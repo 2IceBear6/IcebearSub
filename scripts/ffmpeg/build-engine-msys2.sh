@@ -13,9 +13,9 @@ cd "$work/ffmpeg-8.1.2"
 pacman -Q > "$work/toolchain-packages.txt"
 gcc --version > "$work/compiler-version.txt"
 ./configure --prefix="$work/output" --arch=x86_64 --cpu=x86-64 --target-os=mingw32 \
-  --extra-version=haizflow-engine --disable-autodetect --disable-debug --disable-doc \
+  --extra-version=icebearsub-engine --disable-autodetect --disable-debug --disable-doc \
   --disable-programs --disable-static --enable-shared --disable-gpl --disable-nonfree \
   --disable-version3 --enable-zlib --enable-schannel
-make -j "${HAIZFLOW_BUILD_JOBS:-4}"
+make -j "${ICEBEARSUB_BUILD_JOBS:-4}"
 make install
 cp ffbuild/config.log config.h ffbuild/config.mak "$work/"

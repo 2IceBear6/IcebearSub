@@ -13,32 +13,32 @@ from types import SimpleNamespace
 
 import pytest
 
-from haizflow.mcp import __main__ as mcp_entry
-from haizflow.mcp.__main__ import _run_stdio
+from icebearsub.mcp import __main__ as mcp_entry
+from icebearsub.mcp.__main__ import _run_stdio
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWED_BOOTLOADER = (
     "import runpy, sys, types\n"
     "import mcp.server.stdio\n"  # Load venv DLLs before imitating PyInstaller's stream state.
-    "sys.modules['haizflow.config'] = types.ModuleType('haizflow.config')\n"
+    "sys.modules['icebearsub.config'] = types.ModuleType('icebearsub.config')\n"
     "sys.frozen = True\n"
     "sys.stdin = sys.stdout = sys.stderr = None\n"
     "sys.argv.insert(1, '--mcp-server')\n"
-    "runpy.run_path('haizflow_desktop.py', run_name='__main__')\n"
+    "runpy.run_path('icebearsub_desktop.py', run_name='__main__')\n"
 )
 
 
 @pytest.mark.parametrize("launch", [
-    pytest.param(("-m", "haizflow.mcp"), id="module"),
-    pytest.param(("haizflow_desktop.py", "--mcp-server"), id="desktop-entry"),
+    pytest.param(("-m", "icebearsub.mcp"), id="module"),
+    pytest.param(("icebearsub_desktop.py", "--mcp-server"), id="desktop-entry"),
     pytest.param(("-c", WINDOWED_BOOTLOADER), id="windowed-stream-restore",
                  marks=pytest.mark.skipif(sys.platform != "win32", reason="Windows bootloader")),
 ])
 def test_stdio_exit_when_client_stops_reading(launch, tmp_path):
-    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "HAIZFLOW_SMOKE_TEST": "1",
-           "HAIZFLOW_HOME": str(tmp_path), "RUNTIME_DATA_DIR": str(tmp_path / "data"),
-           "HAIZFLOW_RESOURCE_ROOT": str(tmp_path / "resources")}
-    endpoint = "HaizFlow-MCP-" + uuid.uuid4().hex
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "ICEBEARSUB_SMOKE_TEST": "1",
+           "ICEBEARSUB_HOME": str(tmp_path), "RUNTIME_DATA_DIR": str(tmp_path / "data"),
+           "ICEBEARSUB_RESOURCE_ROOT": str(tmp_path / "resources")}
+    endpoint = "IcebearSub-MCP-" + uuid.uuid4().hex
     error_log = tmp_path / "stderr.log"
     with error_log.open("wb") as errors, subprocess.Popen(
         [sys.executable, *launch, "--endpoint", endpoint, "--tool-profile", "compact"],
@@ -66,7 +66,7 @@ def test_stdio_exit_when_client_stops_reading(launch, tmp_path):
                                   "clientInfo": {"name": "shutdown-test", "version": "1"}})
             hello = responses.get(timeout=15)
             assert hello, error_log.read_text("utf-8", errors="replace")
-            assert json.loads(hello)["result"]["serverInfo"]["name"] == "HaizFlow"
+            assert json.loads(hello)["result"]["serverInfo"]["name"] == "IcebearSub"
             send("notifications/initialized")
             send("ping", 2)
             assert json.loads(responses.get(timeout=5))["result"] == {}

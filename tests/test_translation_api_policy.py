@@ -1,8 +1,8 @@
 """Cost controls never rename models or assume a custom server's capabilities."""
 import pytest
 
-from haizflow.core.translation_models import normalize_translation_model
-from haizflow.services.translation_api_policy import capabilities, request_limits, request_options
+from icebearsub.core.translation_models import normalize_translation_model
+from icebearsub.services.translation_api_policy import capabilities, request_limits, request_options
 
 
 @pytest.mark.parametrize("model,effort", [
@@ -26,7 +26,7 @@ def test_current_deepseek_models_do_not_default_to_high_thinking(model):
     ("deepseek/deepseek-v4.1-flash", "none"), ("deepseek/deepseek-v4.1-flash-1017", "none"),
     ("deepseek/deepseek-v4-pro", "none")])
 def test_openrouter_uses_compatible_reasoning_control_not_exclusion_alone(model, effort, monkeypatch):
-    from haizflow.services import translation_catalog_cache, translation_reasoning_catalog
+    from icebearsub.services import translation_catalog_cache, translation_reasoning_catalog
 
     # Exercise curated fallback, independently of cached/bundled public metadata.
     monkeypatch.setattr(translation_reasoning_catalog, "get", lambda _model: None)
@@ -95,7 +95,7 @@ def test_only_builtin_translation_enums_are_case_normalized():
 
 @pytest.mark.parametrize("maximum,context", [(2048, 8192), (4096, 8192), (None, 4096)])
 def test_router_small_limits_bound_requests_and_shrink_batches_before_sending(monkeypatch, maximum, context):
-    from haizflow.services import translation_catalog_cache
+    from icebearsub.services import translation_catalog_cache
 
     metadata = {"context_length": context, **({"max_completion_tokens": maximum} if maximum else {})}
     monkeypatch.setattr(translation_catalog_cache, "protocol_for", lambda _model: metadata)
@@ -106,8 +106,8 @@ def test_router_small_limits_bound_requests_and_shrink_batches_before_sending(mo
 
 
 def test_bundled_free_models_keep_advertised_reasoning_and_use_provider_output_defaults(tmp_path, monkeypatch):
-    from haizflow.services import translation_catalog_cache as cache
-    from haizflow.services import translation_reasoning_catalog as reasoning
+    from icebearsub.services import translation_catalog_cache as cache
+    from icebearsub.services import translation_reasoning_catalog as reasoning
 
     monkeypatch.setattr(cache, "_PATH", tmp_path / "absent-models.json")
     monkeypatch.setattr(reasoning, "_PATH", tmp_path / "absent-reasoning.json")
@@ -167,7 +167,7 @@ def test_official_provider_reasoning_limits_match_effective_request(provider, mo
 
 
 def test_unknown_reasoning_support_reserves_headroom_without_inventing_controls(monkeypatch):
-    from haizflow.services import translation_catalog_cache, translation_reasoning_catalog
+    from icebearsub.services import translation_catalog_cache, translation_reasoning_catalog
 
     monkeypatch.setattr(translation_reasoning_catalog, "get", lambda _: None)
     monkeypatch.setattr(translation_catalog_cache, "protocol_for", lambda _: {"reasoning_supported": True})
@@ -187,8 +187,8 @@ def test_selecting_reasoning_effort_does_not_reintroduce_output_caps():
 def test_batch_application_preserves_project_api_model_case(monkeypatch):
     from types import SimpleNamespace
 
-    from haizflow.core import model_choices
-    from haizflow.desktop.project_commands_controller import ProjectCommandsController
+    from icebearsub.core import model_choices
+    from icebearsub.desktop.project_commands_controller import ProjectCommandsController
 
     choice = "api:" + "a" * 32 + ":Vendor/MixedCase"
     host = SimpleNamespace(_settings_processing_device="cpu", _speech_recognition_model="small-cpu")

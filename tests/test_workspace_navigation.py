@@ -27,17 +27,17 @@ def exercise():
     from PySide6.QtQuick import QQuickWindow
     from PySide6.QtTest import QTest
 
-    from haizflow.desktop.qml_controller import HaizFlowController
-    from haizflow.services import desktop_settings, project_store
+    from icebearsub.desktop.qml_controller import IcebearSubController
+    from icebearsub.services import desktop_settings, project_store
 
     faulthandler.dump_traceback_later(20, repeat=True)
     app = QGuiApplication([])
     for name in ("SegUIVar.ttf", "segoeui.ttf", "SegoeIcons.ttf"):
         QFontDatabase.addApplicationFont("C:/Windows/Fonts/" + name)
     desktop_settings.save_settings({"keep_models_warm": False})
-    HaizFlowController._start_startup_maintenance = lambda self: None
-    host = HaizFlowController()
-    qml = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+    IcebearSubController._start_startup_maintenance = lambda self: None
+    host = IcebearSubController()
+    qml = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
     main = (qml / "Main.qml").read_text("utf-8")
     handlers = main.split("onSectionRequested:", 1)[1].split("ColumnLayout", 1)[0]
     refresh_on_navigation = "AppController.refreshVideos()" in handlers

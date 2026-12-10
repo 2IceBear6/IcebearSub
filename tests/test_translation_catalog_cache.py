@@ -5,8 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.services import translation_catalog_cache as cache
-from haizflow.services import translation_model_catalog as catalog
+from icebearsub.services import translation_catalog_cache as cache
+from icebearsub.services import translation_model_catalog as catalog
 
 
 @pytest.fixture
@@ -112,8 +112,8 @@ def test_old_public_cache_is_enriched_with_new_protocol_hints_without_network(is
 
 
 def test_live_capabilities_replace_stale_reasoning_and_prompt_hints(isolated, monkeypatch):
-    from haizflow.services import translation_reasoning_catalog as reasoning
-    from haizflow.services.translation_api_policy import capabilities, request_options
+    from icebearsub.services import translation_reasoning_catalog as reasoning
+    from icebearsub.services.translation_api_policy import capabilities, request_options
 
     model = "openai/gpt-6.1-sol"  # A known fallback must not override explicit current metadata.
     monkeypatch.setattr(reasoning, "_PATH", cache._PATH.parent / "reasoning.json")
@@ -200,8 +200,8 @@ def auto_controller(isolated, tmp_path, monkeypatch):
     from PySide6.QtCore import QObject
     from PySide6.QtGui import QGuiApplication
 
-    from haizflow.desktop.translation_api_controller import TranslationApiController
-    from haizflow.services import translation_connections as connections
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.services import translation_connections as connections
 
     app = QGuiApplication.instance() or QGuiApplication([])
     monkeypatch.setattr(connections, "_PATH", tmp_path / "profiles.json")
@@ -253,7 +253,7 @@ def test_auto_refresh_is_public_async_deduplicated_and_survives_popup_close(auto
 def test_auto_refresh_failure_preserves_cache_and_backs_off(auto_controller, monkeypatch):
     app, host, controller, router, other = auto_controller
     clock = [500.0]
-    monkeypatch.setattr("haizflow.desktop.translation_api_controller.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("icebearsub.desktop.translation_api_controller.time.monotonic", lambda: clock[0])
     request = Mock(return_value=([], "error"))
     monkeypatch.setattr(catalog, "fetch_models", request)
     controller.ensureConnectionModels(router)
@@ -327,8 +327,8 @@ def test_controller_uses_cached_openrouter_only_and_keeps_it_during_refresh(isol
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtTest import QTest
 
-    from haizflow.desktop.translation_api_controller import TranslationApiController
-    from haizflow.services import translation_connections as connections
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.services import translation_connections as connections
 
     app = QGuiApplication.instance() or QGuiApplication([])
     monkeypatch.setattr(connections, "_PATH", tmp_path / "profiles.json")

@@ -7,11 +7,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.pipeline import manual_tools, process_video
-from haizflow.core.gemini_models import THINKING_LEVELS
-from haizflow.schemas.video import VideoConfig, VideoInfo
-from haizflow.services import batch_settings, gemini_context, gemini_translation, translation, video_export
-from haizflow.services.processing_resume import configuration_snapshot
+from icebearsub.pipeline import manual_tools, process_video
+from icebearsub.core.gemini_models import THINKING_LEVELS
+from icebearsub.schemas.video import VideoConfig, VideoInfo
+from icebearsub.services import batch_settings, gemini_context, gemini_translation, translation, video_export
+from icebearsub.services.processing_resume import configuration_snapshot
 
 
 @pytest.mark.parametrize("model", list(gemini_translation.MODELS))

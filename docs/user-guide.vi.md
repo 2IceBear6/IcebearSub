@@ -1,4 +1,4 @@
-# Sử dụng HaizFlow
+# Sử dụng IcebearSub
 
 [Trang chính](../README.vi.md) · [Cài đặt](install.vi.md) · [English](user-guide.md)
 
@@ -17,7 +17,7 @@ Bạn không phải chạy đủ các công cụ. Chỉ chỉnh phụ đề ho�
 - **Video:** MP4, MOV, MKV, WebM, M4V, AVI, MPEG/MPG, TS/MTS/M2TS và WMV.
 - **Âm thanh:** M4A, MP3, WAV, FLAC, AAC, OGG, Opus và WMA.
 
-Bạn có thể chọn, kéo thả hoặc thay nguồn bằng các tệp này. Với tệp chỉ có âm thanh, HaizFlow tạo bản làm việc có nền đen và giữ nguyên tệp gốc. Trong **Thủ công**, bạn có thể nhận dạng, dịch và **Xuất SRT** mà không cần xuất video.
+Bạn có thể chọn, kéo thả hoặc thay nguồn bằng các tệp này. Với tệp chỉ có âm thanh, IcebearSub tạo bản làm việc có nền đen và giữ nguyên tệp gốc. Trong **Thủ công**, bạn có thể nhận dạng, dịch và **Xuất SRT** mà không cần xuất video.
 
 ## Chọn cách làm việc
 
@@ -123,7 +123,7 @@ Dùng nút kính lúp hoặc con lăn chuột để phóng to/thu nhỏ. Khi ph�
 
 Nghe và xem ít nhất vài đoạn: câu đầu, lúc chuyển người nói, chỗ có nhạc và cuối video. Kiểm tra font, vùng phụ đề, watermark và âm lượng.
 
-Chọn **Xuất**, chọn chất lượng và nơi lưu. Nếu tệp đã có, ứng dụng yêu cầu xác nhận ghi đè. Lưu bản xuất ngoài các thư mục dữ liệu dự án do HaizFlow quản lý để giữ bản sao độc lập. Xuất không tự chạy thêm các công cụ AI bạn chưa chọn.
+Chọn **Xuất**, chọn chất lượng và nơi lưu. Nếu tệp đã có, ứng dụng yêu cầu xác nhận ghi đè. Lưu bản xuất ngoài các thư mục dữ liệu dự án do IcebearSub quản lý để giữ bản sao độc lập. Xuất không tự chạy thêm các công cụ AI bạn chưa chọn.
 
 ## Đăng mạng xã hội
 
@@ -135,7 +135,7 @@ Nền tảng và dịch vụ Zernio có hạn mức, chi phí và quy định ri
 
 ## Kết nối AI agent
 
-Mở **Cài đặt → MCP** để kết nối agent tương thích và giữ HaizFlow mở. Xem lại quyền trước khi yêu cầu xử lý, xóa hoặc đăng bài. Xem [hướng dẫn MCP có ảnh](mcp.vi.md).
+Mở **Cài đặt → MCP** để kết nối agent tương thích và giữ IcebearSub mở. Xem lại quyền trước khi yêu cầu xử lý, xóa hoặc đăng bài. Xem [hướng dẫn MCP có ảnh](mcp.vi.md).
 
 ## Thông báo lỗi và log kỹ thuật
 

@@ -11,9 +11,9 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from haizflow.desktop.activity_log import ActivityLogBuffer
-from haizflow.desktop.models import ActivityEventModel
-from haizflow.services import video_store
+from icebearsub.desktop.activity_log import ActivityLogBuffer
+from icebearsub.desktop.models import ActivityEventModel
+from icebearsub.services import video_store
 
 
 class ActivityLogBufferTests(unittest.TestCase):

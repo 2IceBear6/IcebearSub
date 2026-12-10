@@ -1,4 +1,4 @@
-# Trợ giúp HaizFlow
+# Trợ giúp IcebearSub
 
 [Trang chính](../README.vi.md) · [Cài đặt](install.vi.md) · [Sử dụng](user-guide.vi.md) · [English](support.md)
 
@@ -39,7 +39,7 @@ Chuyển tài nguyên bằng **Chuyển vị trí** trong Gói tài nguyên. Đ�
 
 ## Kết nối MCP
 
-Giữ HaizFlow mở và bật **Cài đặt → MCP**. **Kiểm tra HaizFlow** kiểm tra phía app; sau đó gửi câu lệnh thử từ agent. Nếu vừa di chuyển hoặc cập nhật app, sao chép lại thông tin kết nối hiện tại. Không dùng lệnh mở giao diện thông thường làm lệnh máy chủ MCP. Xem [hướng dẫn MCP](mcp.vi.md).
+Giữ IcebearSub mở và bật **Cài đặt → MCP**. **Kiểm tra IcebearSub** kiểm tra phía app; sau đó gửi câu lệnh thử từ agent. Nếu vừa di chuyển hoặc cập nhật app, sao chép lại thông tin kết nối hiện tại. Không dùng lệnh mở giao diện thông thường làm lệnh máy chủ MCP. Xem [hướng dẫn MCP](mcp.vi.md).
 
 ## Thông báo lỗi
 
@@ -51,9 +51,9 @@ Bộ cài hiện không ký số. Windows có thể hiển thị nhà phát hàn
 
 ## Liên hệ hỗ trợ
 
-Tạo yêu cầu tại [GitHub Issues](https://github.com/MachHongHai/HaizFlow/issues), kèm:
+Tạo yêu cầu tại [GitHub Issues](https://github.com/MachHongHai/IcebearSub/issues), kèm:
 
-1. Phiên bản HaizFlow và Windows.
+1. Phiên bản IcebearSub và Windows.
 2. Các bước thực hiện và tên công cụ/model.
 3. Ảnh thông báo hoặc log liên quan đã che thông tin riêng tư.
 4. Chế độ CPU/GPU và tình trạng gói tài nguyên.

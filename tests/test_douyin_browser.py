@@ -8,14 +8,14 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
-from haizflow.services.douyin_browser import (
+from icebearsub.services.douyin_browser import (
     DouyinBrowserSession, create_anonymous_state,
 )
-from haizflow.services.douyin_classification import DouyinError, Outcome
-from haizflow.services.douyin_signing import DETAIL_PATH
-from haizflow.services.douyin_transport import BrowserProfile
-from haizflow.services.video_download import DownloadCancelled
-from haizflow.vendor.douyin_browser_sdk import FINGERPRINT_READ
+from icebearsub.services.douyin_classification import DouyinError, Outcome
+from icebearsub.services.douyin_signing import DETAIL_PATH
+from icebearsub.services.douyin_transport import BrowserProfile
+from icebearsub.services.video_download import DownloadCancelled
+from icebearsub.vendor.douyin_browser_sdk import FINGERPRINT_READ
 
 
 def guest(*, cookies=None, challenge=False):
@@ -48,13 +48,13 @@ def guest(*, cookies=None, challenge=False):
 
 @pytest.fixture(autouse=True)
 def component_in_test_directory(tmp_path):
-    with patch("haizflow.services.douyin_browser.component_directory", return_value=tmp_path):
+    with patch("icebearsub.services.douyin_browser.component_directory", return_value=tmp_path):
         yield
 
 
 def test_owned_profile_sdk_and_browser_are_reused_without_personal_profile():
     driver, context, page = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         backend = state["backend"]
         try:
@@ -66,7 +66,7 @@ def test_owned_profile_sdk_and_browser_are_reused_without_personal_profile():
             assert Path(options["executable_path"]).name == "chrome.exe"
             assert "1714059" in Path(options["executable_path"]).parts
             assert options["timezone_id"] == "Asia/Shanghai"
-            assert "--test-type=haizflow-douyin" in options["args"]
+            assert "--test-type=icebearsub-douyin" in options["args"]
             assert not any("fingerprint" in arg for arg in options["args"])
             assert not any("no-sandbox" in arg or "disable-web-security" in arg for arg in options["args"])
             profile = Path(options["user_data_dir"])
@@ -89,7 +89,7 @@ def test_captcha_waits_for_human_and_does_not_close_immediately():
         context.close.assert_not_awaited()
         page.evaluate.assert_not_awaited()  # no signature attempts while challenged
         page.frames = [page.main_frame]  # simulate human completing verification
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state(status_callback=progress)
         state["backend"].close()
     assert statuses == ["Complete verification in the Douyin window.", "Checking the Douyin session"]
@@ -97,8 +97,8 @@ def test_captcha_waits_for_human_and_does_not_close_immediately():
 
 def test_human_wait_is_bounded_and_timeout_closes_owned_context():
     driver, context, _ = guest(challenge=True)
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
-         patch("haizflow.services.douyin_browser.HUMAN_WAIT_SECONDS", 0), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
+         patch("icebearsub.services.douyin_browser.HUMAN_WAIT_SECONDS", 0), \
          pytest.raises(RuntimeError, match="timed out"):
         create_anonymous_state()
     context.close.assert_awaited_once()
@@ -107,7 +107,7 @@ def test_human_wait_is_bounded_and_timeout_closes_owned_context():
 def test_cancel_during_human_wait_closes_and_restores_environment():
     driver, context, _ = guest(challenge=True)
     cancel = threading.Event()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          patch.dict(os.environ, {"CLOAKBROWSER_LICENSE_KEY": "ambient-not-used"}):
         with pytest.raises(DownloadCancelled):
             create_anonymous_state(cancel, status_callback=lambda value: cancel.set())
@@ -122,7 +122,7 @@ def test_cancel_navigation_closes_partial_context():
         cancel.set()
         await asyncio.sleep(60)
     page.goto.side_effect = navigating
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          pytest.raises(DownloadCancelled):
         create_anonymous_state(cancel)
     context.close.assert_awaited_once()
@@ -130,7 +130,7 @@ def test_cancel_navigation_closes_partial_context():
 
 def test_authenticated_context_is_rejected_not_imported():
     driver, context, _ = guest(cookies=[{"name": "sessionid", "value": "not-used"}])
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          pytest.raises(RuntimeError, match="anonymous"):
         create_anonymous_state()
     context.close.assert_awaited_once()
@@ -138,7 +138,7 @@ def test_authenticated_context_is_rejected_not_imported():
 
 def test_idle_close_reopens_same_owned_profile_and_browser_options():
     driver, context, page = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         backend = state["backend"]
         try:
@@ -161,8 +161,8 @@ def test_unusable_sdk_url_never_leaves_browser(corrupt):
     async def evaluate(script, args=None):
         return await original(script, args) if script == FINGERPRINT_READ else corrupt
     page.evaluate.side_effect = evaluate
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
-         patch("haizflow.services.douyin_browser.SDK_WAIT_SECONDS", 0), pytest.raises(DouyinError) as error:
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
+         patch("icebearsub.services.douyin_browser.SDK_WAIT_SECONDS", 0), pytest.raises(DouyinError) as error:
         create_anonymous_state()
     assert error.value.outcome == Outcome.SIGNATURE
     context.close.assert_awaited_once()
@@ -170,7 +170,7 @@ def test_unusable_sdk_url_never_leaves_browser(corrupt):
 
 def test_standard_backend_does_not_import_cloak_or_change_security_environment():
     import inspect
-    from haizflow.services import douyin_browser
+    from icebearsub.services import douyin_browser
     source = inspect.getsource(douyin_browser)
     assert "cloakbrowser" not in source.lower()
     assert "CLOAKBROWSER_" not in source
@@ -180,7 +180,7 @@ def test_standard_backend_does_not_import_cloak_or_change_security_environment()
 def test_failed_browser_launch_stops_playwright_and_removes_temporary_profile():
     driver, context, _ = guest()
     driver.launch_persistent_context_async.side_effect = RuntimeError("launch failed")
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), pytest.raises(RuntimeError, match="launch failed"):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), pytest.raises(RuntimeError, match="launch failed"):
         create_anonymous_state()
     context.close.assert_not_awaited()
     driver.stop.assert_awaited_once()
@@ -236,8 +236,8 @@ def test_captcha_has_priority_over_login_prompt_dismissal():
     panel, close = login_prompt()
     body = page.locator("body")
     page.locator = Mock(side_effect=lambda selector: body if selector == "body" else panel)
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
-         patch("haizflow.services.douyin_browser.HUMAN_WAIT_SECONDS", 0), pytest.raises(RuntimeError, match="timed out"):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
+         patch("icebearsub.services.douyin_browser.HUMAN_WAIT_SECONDS", 0), pytest.raises(RuntimeError, match="timed out"):
         create_anonymous_state()
     close.click.assert_not_awaited()
     context.close.assert_awaited_once()
@@ -248,9 +248,9 @@ def test_recurring_invitation_waits_without_reloading_after_two_close_attempts()
     panel, close = login_prompt()
     body = page.locator("body")
     page.locator = Mock(side_effect=lambda selector: body if selector == "body" else panel)
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          patch.object(DouyinBrowserSession, "_capture", AsyncMock(side_effect=DouyinError(Outcome.SIGNATURE))), \
-         patch("haizflow.services.douyin_browser.HUMAN_WAIT_SECONDS", 0.8), pytest.raises(RuntimeError, match="timed out"):
+         patch("icebearsub.services.douyin_browser.HUMAN_WAIT_SECONDS", 0.8), pytest.raises(RuntimeError, match="timed out"):
         create_anonymous_state()
     assert close.click.await_count == 2
     page.reload.assert_not_awaited()
@@ -277,7 +277,7 @@ def test_popup_close_failures_wait_for_user_without_signing_or_reloading():
              patch.object(backend, "_dismiss_optional_login", AsyncMock(return_value=False)) as dismiss, \
              patch.object(backend, "_optional_login_panel", visible_panel), \
              patch.object(backend, "_capture", side_effect=capture) as sign, \
-             patch("haizflow.services.douyin_browser.SDK_WAIT_SECONDS", 0):
+             patch("icebearsub.services.douyin_browser.SDK_WAIT_SECONDS", 0):
             result = backend._submit(backend._ready(DETAIL_PATH, {"aweme_id": "0"},
                 status_callback=statuses.append, human=True), timeout=5)
         assert result[0] == "signed"
@@ -314,7 +314,7 @@ def test_popup_closed_then_captcha_is_rechecked_before_signing():
         with patch.object(backend, "_challenge", AsyncMock(side_effect=[False, True])), \
              patch.object(backend, "_dismiss_optional_login", AsyncMock(return_value=True)), \
              patch.object(backend, "_capture", AsyncMock()) as sign, \
-             patch("haizflow.services.douyin_browser.HUMAN_WAIT_SECONDS", 0), \
+             patch("icebearsub.services.douyin_browser.HUMAN_WAIT_SECONDS", 0), \
              pytest.raises(RuntimeError, match="timed out"):
             backend._submit(backend._ready(DETAIL_PATH, {"aweme_id": "0"}, human=True), timeout=3)
         sign.assert_not_awaited()
@@ -344,7 +344,7 @@ def test_loading_document_timeout_is_unknown_not_absence_of_captcha():
 
 def test_readiness_waits_for_document_before_dismissing_or_signing():
     driver, _, _ = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          patch.object(DouyinBrowserSession, "_challenge", AsyncMock(side_effect=[None, False])) as challenge, \
          patch.object(DouyinBrowserSession, "_dismiss_optional_login", AsyncMock(return_value=None)) as dismiss:
         state = create_anonymous_state()
@@ -355,9 +355,9 @@ def test_readiness_waits_for_document_before_dismissing_or_signing():
 
 def test_loading_document_wait_has_a_deadline_and_cleans_up_browser():
     driver, context, page = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          patch.object(DouyinBrowserSession, "_challenge", AsyncMock(return_value=None)), \
-         patch("haizflow.services.douyin_browser.SDK_WAIT_SECONDS", 0), pytest.raises(DouyinError) as failure:
+         patch("icebearsub.services.douyin_browser.SDK_WAIT_SECONDS", 0), pytest.raises(DouyinError) as failure:
         create_anonymous_state()
     assert failure.value.outcome == Outcome.NETWORK
     page.evaluate.assert_not_awaited()
@@ -370,7 +370,7 @@ def test_loading_document_wait_remains_cancellable_without_clicking():
     async def loading(self):
         cancel.set()
         return None
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          patch.object(DouyinBrowserSession, "_challenge", loading), \
          patch.object(DouyinBrowserSession, "_dismiss_optional_login", AsyncMock()) as dismiss, pytest.raises(DownloadCancelled):
         create_anonymous_state(cancel)
@@ -380,10 +380,10 @@ def test_loading_document_wait_remains_cancellable_without_clicking():
 def test_document_reload_after_human_verification_keeps_human_deadline():
     driver, _, _ = guest()
     statuses = []
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          patch.object(DouyinBrowserSession, "_challenge", AsyncMock(side_effect=[True, None, False])), \
-         patch("haizflow.services.douyin_browser.SDK_WAIT_SECONDS", 0), \
-         patch("haizflow.services.douyin_browser.HUMAN_WAIT_SECONDS", 5):
+         patch("icebearsub.services.douyin_browser.SDK_WAIT_SECONDS", 0), \
+         patch("icebearsub.services.douyin_browser.HUMAN_WAIT_SECONDS", 5):
         state = create_anonymous_state(status_callback=statuses.append)
         state["backend"].close()
     assert statuses == ["Complete verification in the Douyin window.", "Checking the Douyin session"]
@@ -399,7 +399,7 @@ def test_closed_backend_cannot_restart_a_browser():
 def test_hidden_verification_iframe_is_not_a_visible_captcha():
     driver, _, page = guest(challenge=True)
     page.frames[-1].frame_element.return_value.bounding_box.return_value = None
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         state["backend"].close()
 
@@ -412,7 +412,7 @@ def test_sdk_sign_can_wait_for_manual_verification_after_session_creation():
         if value == "Complete verification in the Douyin window.":
             context.close.assert_not_awaited()
             page.frames = [page.main_frame]
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state(status_callback=progress)
         element = SimpleNamespace(bounding_box=AsyncMock(return_value={"width": 300, "height": 200}))
         page.frames.append(SimpleNamespace(url="https://verify.example/captcha/",
@@ -435,7 +435,7 @@ def test_shutdown_interrupts_active_human_wait_before_closing_browser():
             backend.open(status_callback=lambda value: waiting.set())
         except DownloadCancelled:
             results.append("cancelled")
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         worker = threading.Thread(target=run)
         worker.start()
         try:
@@ -449,7 +449,7 @@ def test_shutdown_interrupts_active_human_wait_before_closing_browser():
 
 def test_transient_signing_failure_preserves_context_for_same_click_retry():
     driver, context, page = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         backend = state["backend"]
         try:
@@ -467,12 +467,12 @@ def test_transient_signing_failure_preserves_context_for_same_click_retry():
 
 def test_signature_timeout_does_not_destroy_reusable_browser():
     driver, context, _ = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         backend = state["backend"]
         try:
             with patch.object(backend, "_capture", AsyncMock(side_effect=DouyinError(Outcome.SIGNATURE))), \
-                 patch("haizflow.services.douyin_browser.SDK_WAIT_SECONDS", 0), pytest.raises(DouyinError):
+                 patch("icebearsub.services.douyin_browser.SDK_WAIT_SECONDS", 0), pytest.raises(DouyinError):
                 backend.sign(DETAIL_PATH, {"aweme_id": "42"}, state["cookies"])
             context.close.assert_not_awaited()
             backend.sign(DETAIL_PATH, {"aweme_id": "42"}, state["cookies"], refresh=True)
@@ -483,7 +483,7 @@ def test_signature_timeout_does_not_destroy_reusable_browser():
 
 def test_old_native_export_cannot_overwrite_live_browser_rotation():
     driver, context, page = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         backend = state["backend"]
         try:
@@ -498,7 +498,7 @@ def test_old_native_export_cannot_overwrite_live_browser_rotation():
 
 def test_native_rotation_is_merged_only_if_browser_has_not_changed_it():
     driver, context, page = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         backend = state["backend"]
         try:
@@ -512,7 +512,7 @@ def test_native_rotation_is_merged_only_if_browser_has_not_changed_it():
 
 def test_idle_reopen_restores_latest_browser_cookies_not_old_native_jar():
     driver, context, _ = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         backend = state["backend"]
         try:
@@ -528,7 +528,7 @@ def test_idle_reopen_restores_latest_browser_cookies_not_old_native_jar():
 def test_plain_sdk_sign_does_not_publish_ready_status():
     driver, _, _ = guest()
     statuses = []
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state(status_callback=statuses.append)
         try:
             state["backend"].sign(DETAIL_PATH, {"aweme_id": "42"}, state["cookies"])
@@ -548,7 +548,7 @@ def test_first_creation_recovers_before_returning_without_second_user_click(outc
         if calls == 1:
             raise DouyinError(outcome)
         return await original(self, *args, **kwargs)
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver), \
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver), \
          patch.object(DouyinBrowserSession, "_ready", initial_error):
         state = create_anonymous_state()
         try:
@@ -562,12 +562,12 @@ def test_first_creation_recovers_before_returning_without_second_user_click(outc
 
 def test_park_closes_window_and_driver_but_keeps_owned_profile_for_explicit_refresh(caplog):
     driver, context, page = guest()
-    with patch("haizflow.services.douyin_browser._driver", return_value=driver):
+    with patch("icebearsub.services.douyin_browser._driver", return_value=driver):
         state = create_anonymous_state()
         backend = state["backend"]
         profile = backend._profile_dir.name
         try:
-            with caplog.at_level("INFO", logger="haizflow.services.douyin_browser"):
+            with caplog.at_level("INFO", logger="icebearsub.services.douyin_browser"):
                 backend.park()
             messages = [record.message for record in caplog.records]
             assert messages.index("douyin browser close_requested reason=native_session_verified") < messages.index(
@@ -576,7 +576,7 @@ def test_park_closes_window_and_driver_but_keeps_owned_profile_for_explicit_refr
             driver.stop.assert_awaited_once()
             assert backend._context is None and backend._driver_instance is None
             assert backend._idle is None and not backend._closed
-            assert "--test-type=haizflow-douyin" in driver.launch_persistent_context_async.call_args.kwargs["args"]
+            assert "--test-type=icebearsub-douyin" in driver.launch_persistent_context_async.call_args.kwargs["args"]
             assert Path(profile).is_dir()
             updated = [{**state["cookies"][0], "value": "native-new-visitor"}]
             backend.sign(DETAIL_PATH, {"aweme_id": "0"}, updated, refresh=True)

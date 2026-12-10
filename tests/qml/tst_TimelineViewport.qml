@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import "../../src/haizflow/desktop/qml/TimelineViewport.js" as TimelineViewport
+import "../../src/icebearsub/desktop/qml/TimelineViewport.js" as TimelineViewport
 
 TestCase {
     name: "TimelineViewportIndex"

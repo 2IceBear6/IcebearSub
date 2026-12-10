@@ -6,7 +6,7 @@ Reviewed 2026-11-15 against Google's [model catalogue](https://aistudio.google.c
 Image, TTS, audio, robotics, custom-tools variants, floating `latest` aliases and deprecated
 redirects (`gemini-3.5-flash`, `gemini-3.7-flash`) are not added.
 
-The single source is `haizflow.core.gemini_models`, shared by schemas, persisted projects,
+The single source is `icebearsub.core.gemini_models`, shared by schemas, persisted projects,
 batch settings, the project picker, translation requests and MCP discovery. No extra model
 picker is added to API-key settings. Preview names are explicit. No model is substituted
 automatically. Lowest supported reasoning is the app default; style does not raise it.

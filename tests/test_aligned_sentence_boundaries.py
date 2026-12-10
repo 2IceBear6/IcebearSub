@@ -6,7 +6,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from haizflow.pipeline import transcribe as timing
+from icebearsub.pipeline import transcribe as timing
 
 
 def mixed_sentence():

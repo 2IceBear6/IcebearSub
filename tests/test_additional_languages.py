@@ -6,15 +6,15 @@ import queue
 import numpy as np
 import pytest
 
-from haizflow.core.edge_voices import EDGE_VOICES, edge_voice
-from haizflow.core.vieneu_voices import unsupported_language_notice, unsupported_text_notice
-from haizflow.desktop.catalog import TARGET_LANGUAGE_CODES
-from haizflow.desktop.presenters import language_label, voice_options_for_language
-from haizflow.desktop.qml_controller import HaizFlowController
-from haizflow.desktop.processing_lifecycle_controller import ProcessingLifecycleController
-from haizflow.pipeline import transcribe, tts, vieneu_tts
-from haizflow.services import batch_settings, subtitle_import, translation
-from haizflow.services.subtitle_language import compatible_manual_voice, manual_subtitle_language
+from icebearsub.core.edge_voices import EDGE_VOICES, edge_voice
+from icebearsub.core.vieneu_voices import unsupported_language_notice, unsupported_text_notice
+from icebearsub.desktop.catalog import TARGET_LANGUAGE_CODES
+from icebearsub.desktop.presenters import language_label, voice_options_for_language
+from icebearsub.desktop.qml_controller import IcebearSubController
+from icebearsub.desktop.processing_lifecycle_controller import ProcessingLifecycleController
+from icebearsub.pipeline import transcribe, tts, vieneu_tts
+from icebearsub.services import batch_settings, subtitle_import, translation
+from icebearsub.services.subtitle_language import compatible_manual_voice, manual_subtitle_language
 
 
 SAMPLES = {
@@ -52,7 +52,7 @@ def test_batch_accepts_each_supported_backend(language, provider):
 def test_vieneu_blocks_language_in_ui_batch_and_backend(language, provider):
     host = SimpleNamespace(_selected_video=lambda: None, _settings_language="vi", appAlertRequested=Mock())
     for _ in range(2):
-        assert not HaizFlowController.validateTtsProviderForLanguage(host, language, provider)
+        assert not IcebearSubController.validateTtsProviderForLanguage(host, language, provider)
     assert host.appAlertRequested.emit.call_count == 2
     with pytest.raises(ValueError, match="không hỗ trợ"):
         batch_settings.config_for({"targetLanguage": language, "ttsProvider": provider})
@@ -189,8 +189,8 @@ def test_translation_completion_syncs_vieneu_fallback_to_ui(language, ui, monkey
         ttsProviderChanged=Mock(), ttsVoiceChanged=Mock(), ttsProviderOptionsChanged=Mock(),
         ttsVoiceOptionsChanged=Mock(), appAlertRequested=Mock())
     host._log_queue.put("__QUEUE_FINISHED__:" + video.video_id)
-    monkeypatch.setattr("haizflow.desktop.processing_lifecycle_controller.video_store.get_video", lambda _: video)
-    monkeypatch.setattr("haizflow.desktop.processing_lifecycle_controller.video_store.get_video_logs_path", lambda _: str(tmp_path / "missing.log"))
+    monkeypatch.setattr("icebearsub.desktop.processing_lifecycle_controller.video_store.get_video", lambda _: video)
+    monkeypatch.setattr("icebearsub.desktop.processing_lifecycle_controller.video_store.get_video_logs_path", lambda _: str(tmp_path / "missing.log"))
     ProcessingLifecycleController(host).drain_log_queue()
     assert host._tts_provider == "omnivoice-gpu" and host._tts_voice == video.tts_voice
     host.appAlertRequested.emit.assert_called_once()

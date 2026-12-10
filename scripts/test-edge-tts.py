@@ -1,4 +1,4 @@
-"""Opt-in real service smoke test, isolated from installed HaizFlow projects."""
+"""Opt-in real service smoke test, isolated from installed IcebearSub projects."""
 
 import argparse
 import json
@@ -22,17 +22,17 @@ def main():
     sys.path.insert(0, str(ROOT / "src"))
     (ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="edge-live-", dir=ROOT / "build") as temporary:
-        os.environ["HAIZFLOW_HOME"] = temporary
+        os.environ["ICEBEARSUB_HOME"] = temporary
         os.environ["RUNTIME_DATA_DIR"] = str(Path(temporary) / "data")
-        from haizflow.core.edge_voices import EDGE_VOICES
-        from haizflow.pipeline.edge_tts_backend import synthesize_to_mp3, valid_audio
-        from haizflow.utils.ffmpeg import get_video_duration
+        from icebearsub.core.edge_voices import EDGE_VOICES
+        from icebearsub.pipeline.edge_tts_backend import synthesize_to_mp3, valid_audio
+        from icebearsub.utils.ffmpeg import get_video_duration
 
-        texts = {"vi": "Xin chào. Đây là kiểm tra giọng đọc HaizFlow.",
-                 "en": "Hello. This is a HaizFlow voice test.",
+        texts = {"vi": "Xin chào. Đây là kiểm tra giọng đọc IcebearSub.",
+                 "en": "Hello. This is a IcebearSub voice test.",
                  "zh": "你好。这是语音测试。"}
         if args.batch:
-            from haizflow.pipeline.tts import generate_voice_parts
+            from icebearsub.pipeline.tts import generate_voice_parts
 
             subtitles = Path(temporary) / "segments.json"
             subtitles.write_text(json.dumps([{"text": text} for text in (

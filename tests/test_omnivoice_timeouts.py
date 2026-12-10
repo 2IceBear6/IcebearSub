@@ -8,8 +8,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.pipeline import omnivoice_tts as voice
-from haizflow.pipeline import process_registry as registry
+from icebearsub.pipeline import omnivoice_tts as voice
+from icebearsub.pipeline import process_registry as registry
 
 
 def resident_fixture(tmp_path, monkeypatch, *, device="cuda:0"):

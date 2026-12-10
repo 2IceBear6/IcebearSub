@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from omegaconf import OmegaConf
 
-from haizflow.pipeline import ocr_runtime as runtime
+from icebearsub.pipeline import ocr_runtime as runtime
 
 
 @pytest.mark.parametrize(
@@ -171,7 +171,7 @@ def test_vision_dependency_does_not_install_two_ort_variants():
 
 
 def test_valid_region_cache_does_not_initialise_cpu_or_gpu(tmp_path):
-    from haizflow.pipeline import subtitle_ocr
+    from icebearsub.pipeline import subtitle_ocr
 
     source = tmp_path / "source.mp4"
     source.write_bytes(b"source")
@@ -192,7 +192,7 @@ def test_valid_region_cache_does_not_initialise_cpu_or_gpu(tmp_path):
 
 
 def test_model_integrity_failure_is_not_hidden_as_gpu_fallback():
-    from haizflow.pipeline import subtitle_ocr
+    from icebearsub.pipeline import subtitle_ocr
 
     subtitle_ocr._ocr_engine.cache_clear()
     with (

@@ -21,14 +21,14 @@ def main():
     (ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="edge-samples-", dir=ROOT / "build") as temporary:
         # No installed projects, model caches or user subtitle text are read.
-        os.environ["HAIZFLOW_SMOKE_TEST"] = "1"
-        os.environ["HAIZFLOW_HOME"] = temporary
+        os.environ["ICEBEARSUB_SMOKE_TEST"] = "1"
+        os.environ["ICEBEARSUB_HOME"] = temporary
         os.environ["RUNTIME_DATA_DIR"] = str(Path(temporary) / "data")
-        from haizflow.core.edge_voices import EDGE_VOICES
-        from haizflow.pipeline.edge_tts_backend import synthesize_to_mp3, valid_audio
-        from haizflow.utils.ffmpeg import get_video_duration
+        from icebearsub.core.edge_voices import EDGE_VOICES
+        from icebearsub.pipeline.edge_tts_backend import synthesize_to_mp3, valid_audio
+        from icebearsub.utils.ffmpeg import get_video_duration
 
-        samples = ROOT / "src/haizflow/desktop/assets/voice_samples"
+        samples = ROOT / "src/icebearsub/desktop/assets/voice_samples"
         manifest = json.loads((samples / "samples.json").read_text(encoding="utf-8"))
         entries = []
         for language, voices in EDGE_VOICES.items():

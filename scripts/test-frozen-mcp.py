@@ -13,23 +13,23 @@ from pathlib import Path
 
 
 def smoke(artifact: Path) -> None:
-    executable = artifact.resolve(strict=True) / "HaizFlowCore.exe"
+    executable = artifact.resolve(strict=True) / "IcebearSubCore.exe"
     if not executable.is_file():
         raise ValueError("A frozen Core artifact is required.")
     info = json.loads((artifact / "BUILD-INFO.json").read_text("utf-8"))
     for profile in ("compact", "full"):
-        with tempfile.TemporaryDirectory(prefix="haizflow-frozen-mcp-") as directory:
+        with tempfile.TemporaryDirectory(prefix="icebearsub-frozen-mcp-") as directory:
             root = Path(directory)
             environment = os.environ.copy()
-            for name in ("PYTHONPATH", "HAIZFLOW_INSTALL_ROOT", "APP_DATA_DIR", "MODELS_DIR"):
+            for name in ("PYTHONPATH", "ICEBEARSUB_INSTALL_ROOT", "APP_DATA_DIR", "MODELS_DIR"):
                 environment.pop(name, None)
-            environment.update(HAIZFLOW_SMOKE_TEST="1", HAIZFLOW_HOME=str(root),
+            environment.update(ICEBEARSUB_SMOKE_TEST="1", ICEBEARSUB_HOME=str(root),
                                RUNTIME_DATA_DIR=str(root / "data"),
-                               HAIZFLOW_RESOURCE_ROOT=str(root / "resources"),
+                               ICEBEARSUB_RESOURCE_ROOT=str(root / "resources"),
                                PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
             with (root / "stderr.log").open("wb") as errors:
                 process = subprocess.Popen(
-                    [str(executable), "--mcp-server", "--endpoint", "HaizFlow-MCP-" + uuid.uuid4().hex,
+                    [str(executable), "--mcp-server", "--endpoint", "IcebearSub-MCP-" + uuid.uuid4().hex,
                      "--tool-profile", profile],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, cwd=root,
                     env=environment, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -73,20 +73,20 @@ def smoke(artifact: Path) -> None:
 
                 try:
                     initialized = send("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
-                        "clientInfo": {"name": "HaizFlow release acceptance", "version": "1"}})
-                    assert initialized["serverInfo"]["name"] == "HaizFlow"
+                        "clientInfo": {"name": "IcebearSub release acceptance", "version": "1"}})
+                    assert initialized["serverInfo"]["name"] == "IcebearSub"
                     assert initialized["serverInfo"]["version"] == info["version"]
                     send("notifications/initialized", notification=True)
                     tools = send("tools/list")["tools"]
                     names = {tool["name"] for tool in tools}
-                    assert "haizflow_capabilities" in names and "haizflow_execute" in names
+                    assert "icebearsub_capabilities" in names and "icebearsub_execute" in names
                     assert (len(tools) == 9) if profile == "compact" else (len(tools) > 9)
                     assert send("ping") == {}
                     # A missing isolated desktop must produce a bounded tool
                     # error, not crash, leak a traceback, or connect to user data.
                     if profile == "compact":
                         stop_after_response.set()
-                    failure = send("tools/call", {"name": "haizflow_capabilities", "arguments": {}})
+                    failure = send("tools/call", {"name": "icebearsub_capabilities", "arguments": {}})
                     assert failure.get("isError") is True
                     contents = json.dumps(failure, ensure_ascii=False)
                     assert "enable MCP" in contents and "Traceback" not in contents

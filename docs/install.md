@@ -1,4 +1,4 @@
-# Install HaizFlow
+# Install IcebearSub
 
 [Home](../README.md) · [User guide](user-guide.md) · [Tiếng Việt](install.vi.md)
 
@@ -6,19 +6,19 @@
 
 Use Windows 10 version 1809 or later, or Windows 11 x64, with at least 16 GB system RAM. An NVIDIA GPU is optional. GPU mode supports compatible 4 GB-class NVIDIA cards when CUDA reports at least 3.5 GiB dedicated VRAM. Shared graphics memory does not count toward this requirement. Internet access is needed to download the app and selected resource packs.
 
-The 16 GB minimum means installed RAM (16 GiB DIMM capacity). Windows may reserve some RAM for hardware. HaizFlow measures installed and OS-usable RAM separately: a 16 GB installation is not rejected merely because Windows exposes about 13–14 GiB. If less than 8 GiB is OS-usable, check the hardware reservation before processing.
+The 16 GB minimum means installed RAM (16 GiB DIMM capacity). Windows may reserve some RAM for hardware. IcebearSub measures installed and OS-usable RAM separately: a 16 GB installation is not rejected merely because Windows exposes about 13–14 GiB. If less than 8 GiB is OS-usable, check the hardware reservation before processing.
 
-For a 16 GB CPU system, choose Whisper Small CPU, HY-MT2 CPU Q4 and OmniVoice CPU. Heavy models run sequentially to reduce memory use; voice generation retains the original model quality and may be slow. Close unnecessary apps, allow Windows to manage the page file and leave enough free disk space on its drive. HaizFlow checks available RAM and Windows commit headroom before each heavy stage. Installed capacity alone does not guarantee that every stage can run under current memory pressure. Saved results remain available when additional memory is needed.
+For a 16 GB CPU system, choose Whisper Small CPU, HY-MT2 CPU Q4 and OmniVoice CPU. Heavy models run sequentially to reduce memory use; voice generation retains the original model quality and may be slow. Close unnecessary apps, allow Windows to manage the page file and leave enough free disk space on its drive. IcebearSub checks available RAM and Windows commit headroom before each heavy stage. Installed capacity alone does not guarantee that every stage can run under current memory pressure. Saved results remain available when additional memory is needed.
 
 Allow space for the app, packs, source videos and exports. Setup shows the requirement for its application build. Packs have separate requirements and may need temporary space for downloads, extraction or repair.
 
 ## 2. Install the app
 
-**[Download HaizFlow-1.0.6-Setup.exe](https://github.com/MachHongHai/HaizFlow/releases/download/v1.0.6/HaizFlow-1.0.6-Setup.exe).** This is the only file you need to install the app. Core files on the [release page](https://github.com/MachHongHai/HaizFlow/releases/latest) are for in-app updates; do not download or extract them for installation.
+**[Download IcebearSub-1.0.6-Setup.exe](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** This is the only file you need to install the app. Core files on the [release page](https://github.com/MachHongHai/IcebearSub/releases/latest) are for in-app updates; do not download or extract them for installation.
 
 1. Open **Setup.exe**, select the language and read the terms.
 2. Choose an installation folder on a drive with enough free space.
-3. Finish setup and open **HaizFlow** using its shortcut or **HaizFlow.exe**.
+3. Finish setup and open **IcebearSub** using its shortcut or **IcebearSub.exe**.
 
 Python is not required. Do not open resource-pack executables directly or rearrange the application folders.
 
@@ -39,7 +39,7 @@ On a 4 GB GPU, start with Whisper Small GPU and HY-MT2 CPU Q4 or a translation A
 
 Open **Settings → Resource packs** and choose **Install**:
 
-For Douyin downloads, also install **Douyin browser (Chromium)** in the **Downloads** group. HaizFlow downloads it from the official Chromium source when you choose to install it; video, channel and audio use the same pack.
+For Douyin downloads, also install **Douyin browser (Chromium)** in the **Downloads** group. IcebearSub downloads it from the official Chromium source when you choose to install it; video, channel and audio use the same pack.
 
 | Task | Resource |
 | --- | --- |
@@ -78,9 +78,9 @@ Update the **CPU 19 / GPU CUDA 21** engines in Resource packs when needed. Exist
 
 ## 7. Connect an AI agent (optional)
 
-Open **Settings → MCP** and follow the guide for your agent. Review the enabled permissions and keep HaizFlow open while using it. See the [MCP guide](mcp.md).
+Open **Settings → MCP** and follow the guide for your agent. Review the enabled permissions and keep IcebearSub open while using it. See the [MCP guide](mcp.md).
 
-## Start using HaizFlow
+## Start using IcebearSub
 
 Follow the [User guide](user-guide.md) to create your first project, edit captions, dub and publish videos. [Help](support.md) covers resource management and contacting support.
 

@@ -12,9 +12,9 @@ from pathlib import Path
 
 import numpy as np
 
-from haizflow.pipeline.speaker_identity import _cluster, _features, model_root, verify_model
-from haizflow.pipeline.speaker_runtime import SpeakerSession
-from haizflow.utils.ffmpeg import _binary
+from icebearsub.pipeline.speaker_identity import _cluster, _features, model_root, verify_model
+from icebearsub.pipeline.speaker_runtime import SpeakerSession
+from icebearsub.utils.ffmpeg import _binary
 
 
 def benchmark_session(model, device):

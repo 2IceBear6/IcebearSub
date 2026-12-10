@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.pipeline import render
-from haizflow.schemas.video import CropSettings, SubtitleStyle
-from haizflow.utils import ffmpeg
+from icebearsub.pipeline import render
+from icebearsub.schemas.video import CropSettings, SubtitleStyle
+from icebearsub.utils import ffmpeg
 
 
 def test_real_gpu_render_retains_subtitles_audio_and_output_speed(tmp_path, monkeypatch):

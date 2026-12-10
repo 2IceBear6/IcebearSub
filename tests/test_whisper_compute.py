@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from haizflow.core.whisper_compute import whisper_compute_type
+from icebearsub.core.whisper_compute import whisper_compute_type
 
 
 @pytest.mark.parametrize("device,supported,expected", [
@@ -42,7 +42,7 @@ def test_known_unusable_backend_is_not_accepted():
 
 
 def test_clone_reference_uses_same_legacy_gpu_policy():
-    from haizflow.pipeline.voice_reference import recognize_reference
+    from icebearsub.pipeline.voice_reference import recognize_reference
 
     model = Mock()
     model.transcribe.return_value = ([SimpleNamespace(text="voice")], None)
@@ -63,14 +63,14 @@ def test_clone_reference_uses_same_legacy_gpu_policy():
 ])
 @pytest.mark.parametrize("warm", [False, True])
 def test_warm_and_cold_whisper_load_select_same_capability_mode(supported, expected, warm):
-    from haizflow.pipeline import transcribe
+    from icebearsub.pipeline import transcribe
 
     profile = SimpleNamespace(cuda_available=True, cpu_threads=4, whisper_batch_size=8)
     with (
         patch.dict(sys.modules, {"ctranslate2": SimpleNamespace(
             get_supported_compute_types=lambda *a, **k: supported)}),
         patch.object(transcribe, "runtime_profile", return_value=profile),
-        patch("haizflow.core.hardware.cpu_runtime_profile", return_value=profile),
+        patch("icebearsub.core.hardware.cpu_runtime_profile", return_value=profile),
         patch.object(transcribe, "_WARM_ASR_MODEL", None),
         patch.object(transcribe, "_WARM_DEVICE", None),
         patch.object(transcribe, "_WARM_MODEL_NAME", None),
@@ -90,7 +90,7 @@ def test_warm_and_cold_whisper_load_select_same_capability_mode(supported, expec
 
 @pytest.mark.parametrize("warm", [False, True])
 def test_four_gb_turbo_warm_and_cold_loading_use_int8_and_cpu_vad(warm):
-    from haizflow.pipeline import transcribe
+    from icebearsub.pipeline import transcribe
 
     profile = SimpleNamespace(cuda_available=True, total_vram_bytes=4 * 1024**3,
                               cpu_threads=4, whisper_batch_size=1)
@@ -98,7 +98,7 @@ def test_four_gb_turbo_warm_and_cold_loading_use_int8_and_cpu_vad(warm):
         patch.dict(sys.modules, {"ctranslate2": SimpleNamespace(get_supported_compute_types=lambda *a, **k:
                                                                {"float16", "int8_float16", "float32"})}),
         patch.object(transcribe, "runtime_profile", return_value=profile),
-        patch("haizflow.core.hardware.cpu_runtime_profile", return_value=profile),
+        patch("icebearsub.core.hardware.cpu_runtime_profile", return_value=profile),
         patch.object(transcribe, "_WARM_ASR_MODEL", None),
         patch.object(transcribe, "_WARM_DEVICE", None),
         patch.object(transcribe, "_WARM_MODEL_NAME", None),
@@ -117,7 +117,7 @@ def test_four_gb_turbo_warm_and_cold_loading_use_int8_and_cpu_vad(warm):
 
 
 def test_low_memory_load_constructs_vad_on_cpu_before_loading_asr():
-    from haizflow.pipeline import transcribe
+    from icebearsub.pipeline import transcribe
 
     vad, model = object(), SimpleNamespace()
     factory = Mock(return_value=vad)
@@ -132,4 +132,4 @@ def test_low_memory_load_constructs_vad_on_cpu_before_loading_asr():
     assert factory.call_args.kwargs["model_fp"] == "verified-vad.bin"
     assert load.call_args.kwargs["vad_model"] is vad
     assert load.call_args.args == ("verified-turbo", "cuda")
-    assert result._haizflow_vad_cpu is True
+    assert result._icebearsub_vad_cpu is True

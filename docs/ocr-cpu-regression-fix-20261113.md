@@ -31,7 +31,7 @@ unchanged.
 Command:
 
 ```powershell
-.venv/Scripts/python.exe scripts/benchmark-ocr-runtime.py <testocrdev/input/video.mp4> --model-directory E:/HaizFlow-App/HaizFlowResources/models/subtitle-ocr --paired
+.venv/Scripts/python.exe scripts/benchmark-ocr-runtime.py <testocrdev/input/video.mp4> --model-directory E:/IcebearSub-App/IcebearSubResources/models/subtitle-ocr --paired
 ```
 
 The script samples once into a private temporary directory, warms both CPU

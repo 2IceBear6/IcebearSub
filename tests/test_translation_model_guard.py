@@ -7,10 +7,10 @@ from urllib.error import HTTPError
 
 import pytest
 
-from haizflow.services import api_translation as api
-from haizflow.services import translation_catalog_cache as cache
-from haizflow.services import translation_connections as connections
-from haizflow.services import translation_model_guard as guard
+from icebearsub.services import api_translation as api
+from icebearsub.services import translation_catalog_cache as cache
+from icebearsub.services import translation_connections as connections
+from icebearsub.services import translation_model_guard as guard
 
 _real_check_endpoints = guard._check_endpoints
 
@@ -36,7 +36,7 @@ def endpoint(**changes):
 
 @pytest.fixture(autouse=True)
 def isolate(tmp_path, monkeypatch):
-    from haizflow.services import translation_privacy, translation_reasoning_catalog
+    from icebearsub.services import translation_privacy, translation_reasoning_catalog
 
     monkeypatch.setattr(cache, "_PATH", tmp_path / "cache.json")
     monkeypatch.setattr(cache, "_BUNDLED", tmp_path / "absent.json")
@@ -45,7 +45,7 @@ def isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(connections, "_PATH", tmp_path / "profiles.json")
     monkeypatch.setattr(connections.secure_credentials, "write_secret", lambda *_a, **_k: None)
     monkeypatch.setattr(connections.secure_credentials, "read_secret", lambda *_a: "SYNTHETIC-PRIVATE-KEY")
-    monkeypatch.setattr("haizflow.pipeline.process_registry.check_cancellation", lambda *_args: None)
+    monkeypatch.setattr("icebearsub.pipeline.process_registry.check_cancellation", lambda *_args: None)
     monkeypatch.setattr(api, "check_cancellation", lambda *_args: None)
     monkeypatch.setattr(api, "log_to_video", Mock())
     monkeypatch.setattr(api.gemini_translation, "check_cancellation", lambda *_args: None)
@@ -125,7 +125,7 @@ def test_malformed_or_http200_error_metadata_is_never_used(monkeypatch, answer):
 
 def test_cancelled_preflight_never_sends_a_request(monkeypatch):
     stopped = RuntimeError("TEST CANCELLED")
-    monkeypatch.setattr("haizflow.pipeline.process_registry.check_cancellation", Mock(side_effect=stopped))
+    monkeypatch.setattr("icebearsub.pipeline.process_registry.check_cancellation", Mock(side_effect=stopped))
     send = Mock()
     monkeypatch.setattr(api, "_json_request", send)
     with pytest.raises(RuntimeError) as caught:
@@ -182,7 +182,7 @@ def test_translation_pins_live_protocol_for_all_chunks_despite_background_cache_
     [endpoint(pricing={"prompt": "0.01", "completion": "0"})], [endpoint(pricing={})],
 ])
 def test_no_matching_serving_endpoint_stops_before_inference(monkeypatch, endpoints):
-    from haizflow.services.translation_model_catalog import _option
+    from icebearsub.services.translation_model_catalog import _option
 
     send = Mock(return_value={"data": {"endpoints": endpoints}})
     monkeypatch.setattr(api, "_json_request", send)
@@ -193,7 +193,7 @@ def test_no_matching_serving_endpoint_stops_before_inference(monkeypatch, endpoi
 
 
 def test_endpoint_validation_includes_selected_reasoning_parameters(monkeypatch):
-    from haizflow.services.translation_model_catalog import _option
+    from icebearsub.services.translation_model_catalog import _option
 
     option = _option("openrouter", row(supported_parameters=["max_tokens", "response_format", "reasoning"],
                                        reasoning={"mandatory": False}))
@@ -222,7 +222,7 @@ def test_provider_default_needs_json_support_but_not_output_cap_support(monkeypa
 
 
 def test_capacity_metadata_is_safe_for_every_matching_serving_provider(monkeypatch):
-    from haizflow.services.translation_model_catalog import _option
+    from icebearsub.services.translation_model_catalog import _option
 
     send = Mock(return_value={"data": {"endpoints": [endpoint(), endpoint(context_length=8192,
         max_completion_tokens=2048), endpoint(status=-1, max_completion_tokens=64)]}})
@@ -255,8 +255,8 @@ def test_removed_reasoning_control_stops_before_post_and_keeps_project_choice(mo
 
 
 def test_mandatory_internal_reasoning_without_a_supported_control_is_not_sent_as_a_parameter():
-    from haizflow.services.translation_api_policy import capabilities, request_limits, request_options
-    from haizflow.services.translation_model_catalog import _option
+    from icebearsub.services.translation_api_policy import capabilities, request_limits, request_options
+    from icebearsub.services.translation_model_catalog import _option
 
     protocol = _option("openrouter", row(reasoning={"mandatory": True}))
     assert capabilities("openrouter", "vendor/new:free", protocol=protocol)["mandatory"]

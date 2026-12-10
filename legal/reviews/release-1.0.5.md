@@ -1,4 +1,4 @@
-# HaizFlow 1.0.5 — scoped technical packaging review
+# IcebearSub 1.0.5 — scoped technical packaging review
 
 Reviewer: Codex. Date: 2026-11-15 (Asia/Saigon). Technical provenance and packaging
 review only; not independent legal certification or ownership verification.

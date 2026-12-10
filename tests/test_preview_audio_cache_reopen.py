@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from PySide6.QtGui import QGuiApplication
 
-from haizflow.desktop.manual_preview_audio_controller import ManualPreviewAudioController
+from icebearsub.desktop.manual_preview_audio_controller import ManualPreviewAudioController
 
 
 @pytest.fixture
@@ -78,7 +78,7 @@ def test_pruning_under_budget_does_not_restat_paths(audio):
 
 
 def test_pruning_keeps_recent_files_and_ignores_obsolete_generation(audio, monkeypatch):
-    from haizflow.desktop import manual_preview_audio_controller as module
+    from icebearsub.desktop import manual_preview_audio_controller as module
 
     monkeypatch.setattr(module, "PCM_CACHE_BUDGET_BYTES", 8)
     directory = audio._pcm_cache_directory

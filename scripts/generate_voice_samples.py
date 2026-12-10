@@ -12,11 +12,11 @@ import json
 import re
 from pathlib import Path
 
-from haizflow.desktop.catalog import OMNIVOICE_TTS_VOICES
-from haizflow.pipeline.omnivoice_tts import clear_runtime, synthesize_to_mp3
+from icebearsub.desktop.catalog import OMNIVOICE_TTS_VOICES
+from icebearsub.pipeline.omnivoice_tts import clear_runtime, synthesize_to_mp3
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE_ROOT = ROOT / "src" / "haizflow" / "desktop" / "assets" / "voice_samples"
+SAMPLE_ROOT = ROOT / "src" / "icebearsub" / "desktop" / "assets" / "voice_samples"
 MANIFEST_PATH = SAMPLE_ROOT / "samples.json"
 
 
@@ -36,7 +36,7 @@ def main() -> int:
     parser.add_argument("--reference-language", default="",
                         help="Use this same preset's existing sample as the authorised reference")
     args = parser.parse_args()
-    from haizflow.core.hardware import configure_processing_device
+    from icebearsub.core.hardware import configure_processing_device
     configure_processing_device(args.device)
 
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))

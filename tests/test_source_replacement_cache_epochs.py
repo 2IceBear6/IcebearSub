@@ -8,10 +8,10 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from haizflow.desktop.editor_preview_controller import EditorPreviewController
-from haizflow.pipeline import manual_tools
-from haizflow.schemas.video import VideoConfig
-from haizflow.services import editor_documents, manual_artifacts, project_store, video_store
+from icebearsub.desktop.editor_preview_controller import EditorPreviewController
+from icebearsub.pipeline import manual_tools
+from icebearsub.schemas.video import VideoConfig
+from icebearsub.services import editor_documents, manual_artifacts, project_store, video_store
 
 
 @pytest.fixture
@@ -130,7 +130,7 @@ def test_other_processing_keys_change_with_source_epoch_even_if_all_content_is_e
 
 def test_reimported_same_srt_cannot_recover_recognition_from_previous_source(replacement, monkeypatch):
     video, _source = replacement
-    monkeypatch.setattr("haizflow.services.subtitle_import.has_import", lambda *_: True)
+    monkeypatch.setattr("icebearsub.services.subtitle_import.has_import", lambda *_: True)
     assert manual_tools.recognition_signature(video) != manual_tools.recognition_signature(
         video.model_copy(update={"manual_tool_generations": {"source": 1}}))
 
@@ -149,10 +149,10 @@ def test_preview_key_changes_even_if_file_identity_is_identical(replacement, tmp
               patch.object(controller, "_source_subtitle_intervals", return_value=[]),
               patch.object(controller, "_manual_voice_artifact", return_value=None),
               patch.object(controller, "_restore_manual_disk_cache"),
-              patch("haizflow.services.video_store.get_video_dir", return_value=str(tmp_path)),
-              patch("haizflow.services.ocr_layers.render_region", return_value={}),
-              patch("haizflow.services.editor_documents.load", return_value=None),
-              patch("haizflow.desktop.editor_preview_controller.threading.Thread") as worker):
+              patch("icebearsub.services.video_store.get_video_dir", return_value=str(tmp_path)),
+              patch("icebearsub.services.ocr_layers.render_region", return_value={}),
+              patch("icebearsub.services.editor_documents.load", return_value=None),
+              patch("icebearsub.desktop.editor_preview_controller.threading.Thread") as worker):
             assert controller.request("[]", 0)
         captured = worker.call_args.kwargs["args"][3]
         fingerprints.append(captured["request_fingerprint"])
@@ -173,7 +173,7 @@ def test_same_video_source_waveform_cannot_reuse_previous_source_epoch(replaceme
 
 
 def test_srt_import_cannot_commit_to_a_replaced_identical_source(replacement, tmp_path, monkeypatch):
-    from haizflow.services import subtitle_import
+    from icebearsub.services import subtitle_import
 
     video, source = replacement
     path = tmp_path / "captions.srt"

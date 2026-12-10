@@ -5,11 +5,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from haizflow.desktop.editor_preview_controller import EditorPreviewController
-from haizflow.desktop.qml_controller import HaizFlowController
-from haizflow.pipeline import manual_tools, render
-from haizflow.schemas.video import VideoConfig, VideoInfo, WatermarkPosition
-from haizflow.services import batch_settings, processing_resume, video_export, video_store
+from icebearsub.desktop.editor_preview_controller import EditorPreviewController
+from icebearsub.desktop.qml_controller import IcebearSubController
+from icebearsub.pipeline import manual_tools, render
+from icebearsub.schemas.video import VideoConfig, VideoInfo, WatermarkPosition
+from icebearsub.services import batch_settings, processing_resume, video_export, video_store
 
 
 def video_for(**changes):
@@ -70,7 +70,7 @@ def test_static_watermark_ignores_export_range_clock(factory, args):
 
 def test_toggle_notifier_is_lightweight_and_idempotent():
     host = SimpleNamespace(_watermark_moving=True, watermarkStyleChanged=Mock())
-    setter = HaizFlowController.watermarkMoving.fset
+    setter = IcebearSubController.watermarkMoving.fset
     setter(host, False)
     setter(host, False)
     assert host._watermark_moving is False
@@ -84,8 +84,8 @@ def test_manual_toggle_deactivates_visual_exports_not_voice_or_ocr():
     with (patch.object(video_store, "update_video") as update,
           patch.object(video_store, "get_video", return_value=video.model_copy(update={"watermark_moving": False})),
           patch.object(manual_tools.manual_artifacts, "deactivate") as deactivate,
-          patch.object(HaizFlowController, "_sync_legacy_editor_visual_settings") as sync):
-        HaizFlowController._apply_config_to_video(host, video, config)
+          patch.object(IcebearSubController, "_sync_legacy_editor_visual_settings") as sync):
+        IcebearSubController._apply_config_to_video(host, video, config)
     assert update.call_args.kwargs == {"watermark_moving": False}
     assert deactivate.call_args.args[1] == {"visual_proxy", "export"}
     assert sync.call_args.args[-1] == {"watermark"}
@@ -147,8 +147,8 @@ def test_dragged_position_is_fixed_and_ignored_when_automatic_motion_is_enabled(
 def test_manual_position_commit_saves_once_and_rolls_back_failed_save():
     class Host:
         watermarkPosition = property(
-            HaizFlowController.watermarkPosition.fget, HaizFlowController.watermarkPosition.fset)
-        watermarkMoving = property(HaizFlowController.watermarkMoving.fget, HaizFlowController.watermarkMoving.fset)
+            IcebearSubController.watermarkPosition.fget, IcebearSubController.watermarkPosition.fset)
+        watermarkMoving = property(IcebearSubController.watermarkMoving.fget, IcebearSubController.watermarkMoving.fset)
 
     host = Host()
     host._watermark_position = {}
@@ -158,38 +158,38 @@ def test_manual_position_commit_saves_once_and_rolls_back_failed_save():
     host._selected_video = lambda: video_for(project_type="manual")
     host.saveSelectedVideoSettings = Mock(return_value=True)
     point = {"x_percent": 20, "y_percent": 30}
-    assert HaizFlowController.commitManualWatermarkPosition(host, point)
+    assert IcebearSubController.commitManualWatermarkPosition(host, point)
     host.saveSelectedVideoSettings.assert_called_once_with()
     assert host.watermarkPosition == point and host.watermarkMoving is False
     host.saveSelectedVideoSettings.return_value = False
-    assert not HaizFlowController.commitManualWatermarkPosition(host, {"x_percent": 50, "y_percent": 60})
+    assert not IcebearSubController.commitManualWatermarkPosition(host, {"x_percent": 50, "y_percent": 60})
     assert host.watermarkPosition == point and host.watermarkMoving is False
     host.canEditSelectedVideo = False
     host.saveSelectedVideoSettings.reset_mock()
-    assert not HaizFlowController.commitManualWatermarkPosition(host, {"x_percent": 0, "y_percent": 0})
+    assert not IcebearSubController.commitManualWatermarkPosition(host, {"x_percent": 0, "y_percent": 0})
     host.saveSelectedVideoSettings.assert_not_called()
 
 
 def test_position_and_motion_are_one_atomic_settings_undo():
-    from haizflow.desktop.manual_edit_history import AppEditHistory
+    from icebearsub.desktop.manual_edit_history import AppEditHistory
 
     old = video_for(project_type="manual")
     point = WatermarkPosition(x_percent=20, y_percent=30)
     new = old.model_copy(update={"watermark_position": point, "watermark_moving": False})
-    snapshot = HaizFlowController._video_settings_snapshot
+    snapshot = IcebearSubController._video_settings_snapshot
     state = [new]
     history = AppEditHistory()
     history.select_video(old.video_id)
 
     def apply(_id, values):
-        config = HaizFlowController._video_config_from_snapshot(state[0], values)
+        config = IcebearSubController._video_config_from_snapshot(state[0], values)
         state[0] = state[0].model_copy(update={"watermark_position": config.watermark_position,
                                             "watermark_moving": config.watermark_moving})
         return True
 
     host = SimpleNamespace(_edit_history_recording_suspended=False, _manual_edit_history=history,
                            _apply_video_settings_snapshot=apply)
-    HaizFlowController._record_video_settings_change(host, old.video_id, snapshot(old), snapshot(new))
+    IcebearSubController._record_video_settings_change(host, old.video_id, snapshot(old), snapshot(new))
     assert len(history._undo) == 1
     assert history.undo() and state[0].watermark_position is None and state[0].watermark_moving is True
     assert history.redo() and state[0].watermark_position == point and state[0].watermark_moving is False

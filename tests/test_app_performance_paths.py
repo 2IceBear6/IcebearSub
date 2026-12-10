@@ -6,10 +6,10 @@ from unittest.mock import Mock
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtTest import QSignalSpy
 
-from haizflow.desktop.project_workspace_controller import ProjectWorkspaceController
-from haizflow.desktop.video_export_controller import ExportJobModel, export_job_summary
-from haizflow.services import video_store
-from haizflow.services import manual_artifacts
+from icebearsub.desktop.project_workspace_controller import ProjectWorkspaceController
+from icebearsub.desktop.video_export_controller import ExportJobModel, export_job_summary
+from icebearsub.services import video_store
+from icebearsub.services import manual_artifacts
 
 
 def test_catalog_io_is_off_thread_and_stale_results_are_discarded(monkeypatch):
@@ -113,9 +113,9 @@ def test_fresh_artifact_digest_is_not_read_again(tmp_path, monkeypatch):
 
 
 def test_overlay_static_payloads_are_not_serialized_on_every_tick(monkeypatch):
-    from haizflow.desktop.manual_editor_document_model import ManualEditorDocumentModel
-    from haizflow.desktop.manual_preview_composition_controller import ManualPreviewCompositionController
-    from haizflow.schemas.editor import EditorClip, EditorDocument, EditorTrack
+    from icebearsub.desktop.manual_editor_document_model import ManualEditorDocumentModel
+    from icebearsub.desktop.manual_preview_composition_controller import ManualPreviewCompositionController
+    from icebearsub.schemas.editor import EditorClip, EditorDocument, EditorTrack
     app = QGuiApplication.instance() or QGuiApplication([])
     document = EditorDocument(video_id="overlay-perf", tracks=[
         EditorTrack(track_id="overlays", name="Overlay", kind="overlay")], clips=[

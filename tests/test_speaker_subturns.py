@@ -6,8 +6,8 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
-from haizflow.pipeline import speaker_identity as identity, tts
-from haizflow.pipeline.tts_quality import validate_speech_waveform
+from icebearsub.pipeline import speaker_identity as identity, tts
+from icebearsub.pipeline.tts_quality import validate_speech_waveform
 
 
 def test_clause_candidates_follow_a_quiet_gap_not_equal_halves():
@@ -30,7 +30,7 @@ def test_name_abbreviation_never_becomes_a_second_speaker(title):
 
 
 def test_name_abbreviation_keeps_true_next_sentence_boundary():
-    from haizflow.core.speaker_sentences import split_speaker_sentences
+    from icebearsub.core.speaker_sentences import split_speaker_sentences
     assert split_speaker_sentences("Don't worry, Mrs. Lime. No!") == ["Don't worry, Mrs. Lime.", "No!"]
     assert split_speaker_sentences('Giá là 3.14 đô. Không!') == ['Giá là 3.14 đô.', 'Không!']
 
@@ -155,7 +155,7 @@ def test_composite_counts_one_caption_and_never_uses_default_female(tmp_path, la
         Path(destination).write_bytes(b'ID3'+bytes(600))
     with (patch.object(tts,'get_video',return_value=video),patch.object(tts,'log_to_video'),
           patch.object(identity,'prepare_speakers',return_value=[mixed_source()]),
-          patch('haizflow.pipeline.omnivoice_tts.synthesize_batch_to_mp3',side_effect=synthesize),
+          patch('icebearsub.pipeline.omnivoice_tts.synthesize_batch_to_mp3',side_effect=synthesize),
           patch.object(tts,'_compose_speaker_utterances',side_effect=compose)):
         tts.generate_voice_parts(str(transcript),str(tmp_path/'parts'),'omnivoice:female','fixture',
                                  target_language=language,

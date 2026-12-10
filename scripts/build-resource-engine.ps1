@@ -22,11 +22,11 @@ $PackId = switch ($Profile) {
 $BuildRoot = [System.IO.Path]::GetFullPath((Join-Path $Root "build\resource-engines\$PackId"))
 $Environment = Join-Path $BuildRoot "venv"
 $Python = Join-Path $Environment "Scripts\python.exe"
-$Artifact = Join-Path $BuildRoot "dist\HaizFlowEngine"
+$Artifact = Join-Path $BuildRoot "dist\IcebearSubEngine"
 $Compliance = Join-Path $BuildRoot "compliance"
 $Archive = Join-Path $BuildRoot "$PackId-$Version.zip"
 $Lock = Join-Path $Root "requirements-lock-engine-$Profile-py313-win64.txt"
-$EntryPoint = Join-Path $Root "src\haizflow\engine\main.py"
+$EntryPoint = Join-Path $Root "src\icebearsub\engine\main.py"
 $VerifierPython = if (Test-Path -LiteralPath (Join-Path $Root ".venv\Scripts\python.exe")) {
   Join-Path $Root ".venv\Scripts\python.exe"
 } else {
@@ -119,7 +119,7 @@ try {
     "--clean",
     "--console",
     "--onedir",
-    "--name", "HaizFlowEngine",
+    "--name", "IcebearSubEngine",
     "--distpath", (Join-Path $BuildRoot "dist"),
     "--workpath", (Join-Path $BuildRoot "work"),
     "--specpath", (Join-Path $BuildRoot "spec"),
@@ -139,12 +139,12 @@ try {
       $Arguments += @("--collect-binaries", $Module)
     }
     foreach ($Module in @(
-      "haizflow.pipeline.transcribe",
-      "haizflow.pipeline.audio_separation",
-      "haizflow.pipeline.omnivoice_tts",
-      "haizflow.pipeline.vieneu_tts",
-      "haizflow.services.translation",
-      "haizflow.services.hymt2_worker"
+      "icebearsub.pipeline.transcribe",
+      "icebearsub.pipeline.audio_separation",
+      "icebearsub.pipeline.omnivoice_tts",
+      "icebearsub.pipeline.vieneu_tts",
+      "icebearsub.services.translation",
+      "icebearsub.services.hymt2_worker"
       "pydub"
       "pydub.silence"
       "audioop"
@@ -156,11 +156,11 @@ try {
     $Arguments += @("--exclude-module", "rapidocr")
   }
   else {
-    # Do not collect RapidOCR's mutable default model payload. HaizFlow loads
+    # Do not collect RapidOCR's mutable default model payload. IcebearSub loads
     # only the separately checksum-pinned subtitle OCR assets.
     $Arguments += @("--collect-binaries", "onnxruntime")
     $Arguments += @("--copy-metadata", "onnxruntime-directml")
-    $Arguments += @("--hidden-import", "rapidocr", "--hidden-import", "haizflow.pipeline.subtitle_ocr")
+    $Arguments += @("--hidden-import", "rapidocr", "--hidden-import", "icebearsub.pipeline.subtitle_ocr")
     foreach ($Module in @("torch", "torchaudio", "torchvision", "whisperx", "transformers", "demucs")) {
       $Arguments += @("--exclude-module", $Module)
     }
@@ -191,19 +191,19 @@ try {
   Copy-Item -LiteralPath (Join-Path $Compliance "licenses") -Destination $Artifact -Recurse -Force
   & $VerifierPython (Join-Path $PSScriptRoot "verify-legal-state.py") --artifact $Artifact
   if ($LASTEXITCODE -ne 0) { throw "Packaged engine legal documents differ from source." }
-  Sign-EngineExecutable (Join-Path $Artifact "HaizFlowEngine.exe")
+  Sign-EngineExecutable (Join-Path $Artifact "IcebearSubEngine.exe")
   $SmokeRoot = Join-Path $BuildRoot ("smoke-" + [guid]::NewGuid().ToString("N"))
   $SmokeEnvironment = @{}
-  foreach ($Name in @("HAIZFLOW_HOME", "RUNTIME_DATA_DIR", "MODELS_DIR", "HAIZFLOW_TMP_DIR", "HAIZFLOW_SMOKE_TEST")) {
+  foreach ($Name in @("ICEBEARSUB_HOME", "RUNTIME_DATA_DIR", "MODELS_DIR", "ICEBEARSUB_TMP_DIR", "ICEBEARSUB_SMOKE_TEST")) {
     $SmokeEnvironment[$Name] = [Environment]::GetEnvironmentVariable($Name, "Process")
   }
   try {
-    $env:HAIZFLOW_HOME = $SmokeRoot
+    $env:ICEBEARSUB_HOME = $SmokeRoot
     $env:RUNTIME_DATA_DIR = Join-Path $SmokeRoot "data"
     $env:MODELS_DIR = Join-Path $SmokeRoot "models"
-    $env:HAIZFLOW_TMP_DIR = Join-Path $SmokeRoot "tmp"
-    $env:HAIZFLOW_SMOKE_TEST = "1"
-    & (Join-Path $Artifact "HaizFlowEngine.exe") --smoke --profile $Profile
+    $env:ICEBEARSUB_TMP_DIR = Join-Path $SmokeRoot "tmp"
+    $env:ICEBEARSUB_SMOKE_TEST = "1"
+    & (Join-Path $Artifact "IcebearSubEngine.exe") --smoke --profile $Profile
     if ($LASTEXITCODE -ne 0) { throw "Frozen engine smoke test failed." }
   } finally {
     foreach ($Name in $SmokeEnvironment.Keys) {

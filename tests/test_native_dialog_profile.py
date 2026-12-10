@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from haizflow.desktop import localization, native_file_picker
+from icebearsub.desktop import localization, native_file_picker
 
 
 @pytest.mark.parametrize("method,kind,result,expected", [
@@ -79,9 +79,9 @@ def test_token_profile_ignores_every_portable_environment_variable(tmp_path):
 
 def test_frozen_picker_reuses_core_not_launcher(monkeypatch, tmp_path):
     monkeypatch.setattr(native_file_picker.sys, "frozen", True, raising=False)
-    monkeypatch.setattr(native_file_picker.sys, "executable", "D:/App/versions/1.0.5/HaizFlowCore.exe")
+    monkeypatch.setattr(native_file_picker.sys, "executable", "D:/App/versions/1.0.5/IcebearSubCore.exe")
     assert native_file_picker.command(tmp_path / "request.json") == [
-        "D:/App/versions/1.0.5/HaizFlowCore.exe", "--native-file-dialog", str(tmp_path / "request.json")]
+        "D:/App/versions/1.0.5/IcebearSubCore.exe", "--native-file-dialog", str(tmp_path / "request.json")]
 
 
 def test_dev_picker_skips_profile_redirecting_python_startup(monkeypatch, tmp_path):
@@ -115,12 +115,12 @@ def test_isolated_script_dispatch_needs_no_qt_or_editable_site_hook(tmp_path):
 
 
 def test_helper_dispatch_precedes_profile_and_splash():
-    entry = (Path(__file__).parents[1] / "haizflow_desktop.py").read_text("utf-8")
-    assert entry.index('sys.argv[1] == "--native-file-dialog"') < entry.index("import haizflow.config")
+    entry = (Path(__file__).parents[1] / "icebearsub_desktop.py").read_text("utf-8")
+    assert entry.index('sys.argv[1] == "--native-file-dialog"') < entry.index("import icebearsub.config")
     source = inspect.getsource(native_file_picker.main)
     assert "windows_file_dialog import show" in source
     assert "QWidget" not in source and "QApplication" not in source
-    from haizflow.desktop import windows_file_dialog
+    from icebearsub.desktop import windows_file_dialog
     native = inspect.getsource(windows_file_dialog._show_dialog)
     assert "CoCreateInstance" in native and "SHGetKnownFolderPath" in native
     assert "_call(dialog, 21," not in native  # No application-specific places group.

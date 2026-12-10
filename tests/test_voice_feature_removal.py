@@ -1,17 +1,17 @@
 """Retired studios must not load, while normal project voices remain available."""
 from pathlib import Path
 
-from haizflow.desktop import presenters
-from haizflow.services.project_store import PROJECT_TYPES
+from icebearsub.desktop import presenters
+from icebearsub.services.project_store import PROJECT_TYPES
 
-QML = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+QML = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
 
 
 def test_navigation_and_settings_have_no_studio_or_library():
     assert "voice" not in PROJECT_TYPES
     for name in ("Main", "RouteHost", "SettingsWorkspace", "NavigationRail", "AppMenuBar",
-                 "ProjectSetupDialog", "ProjectsHubPage", "VoicePicker", "haizflow.qmltypes", "qmldir"):
-        path = QML / (name if name in {"haizflow.qmltypes", "qmldir"} else name + ".qml")
+                 "ProjectSetupDialog", "ProjectsHubPage", "VoicePicker", "icebearsub.qmltypes", "qmldir"):
+        path = QML / (name if name in {"icebearsub.qmltypes", "qmldir"} else name + ".qml")
         source = path.read_text("utf-8")
         for retired in ("voice-design", "voice-library", "voice-workspace", "voiceDesigner",
                         "vieneuVoiceStudio", "Kho giọng", "Thiết kế giọng"):

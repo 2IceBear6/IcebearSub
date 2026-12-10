@@ -24,10 +24,10 @@ def exercise(width, large):
     from PySide6.QtQuick import QQuickItem
     from PySide6.QtTest import QTest
 
-    from haizflow.desktop.translation_api_controller import TranslationApiController
-    from haizflow.services import translation_catalog_cache, translation_privacy
-    from haizflow.services import translation_connections as connections
-    from haizflow.services import translation_model_catalog as catalog
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.services import translation_catalog_cache, translation_privacy
+    from icebearsub.services import translation_connections as connections
+    from icebearsub.services import translation_model_catalog as catalog
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     app = QGuiApplication([])
@@ -90,7 +90,7 @@ def exercise(width, large):
         engine.rootContext().setContextProperty("AppController", host)
         messages = []
         engine.warnings.connect(lambda values: messages.extend(value.toString() for value in values))
-        qml = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+        qml = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
         component = QQmlComponent(engine)
         component.setData(QByteArray(b'''
             import QtQuick

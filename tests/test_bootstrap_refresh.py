@@ -8,10 +8,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.update import bootstrap_refresh as refresh
-from haizflow.update.filesystem import UpdateError, atomic_json, file_lock, sha256
-from haizflow.update.packages import generate, reconstruct
-from haizflow.update.state import Layout, provision
+from icebearsub.update import bootstrap_refresh as refresh
+from icebearsub.update.filesystem import UpdateError, atomic_json, file_lock, sha256
+from icebearsub.update.packages import generate, reconstruct
+from icebearsub.update.state import Layout, provision
 
 VERSION = "1.0.6"
 COMMIT = "a" * 40
@@ -21,8 +21,8 @@ COMMIT = "a" * 40
 def installation(tmp_path):
     raw = tmp_path / "raw"
     raw.mkdir()
-    (raw / "HaizFlowCore.exe").write_bytes(b"NEW CORE")
-    atomic_json(raw / "BUILD-INFO.json", {"application": "HaizFlow", "version": VERSION, "git_commit": COMMIT})
+    (raw / "IcebearSubCore.exe").write_bytes(b"NEW CORE")
+    atomic_json(raw / "BUILD-INFO.json", {"application": "IcebearSub", "version": VERSION, "git_commit": COMMIT})
     for directory, executable, _ in refresh.ENTRIES:
         source = raw / "bootstrap-update" / directory
         (source / ("_bootstrap-" + VERSION)).mkdir(parents=True)
@@ -32,7 +32,7 @@ def installation(tmp_path):
             source / "BOOTSTRAP-INFO.json",
             dict(
                 schema=1,
-                application="HaizFlow",
+                application="IcebearSub",
                 entrypoint=executable,
                 version=VERSION,
                 git_commit=COMMIT,
@@ -73,7 +73,7 @@ def test_launcher_and_updater_receive_new_binary_but_old_runtime_and_data_stay(i
         assert (target / "_internal/python313.dll").read_bytes() == b"OLD LOADED RUNTIME"
         assert (target / ("_bootstrap-" + VERSION) / "python313.dll").read_bytes() == b"NEW RUNTIME"
     state = json.loads((layout.state / "bootstrap-version.json").read_text())
-    assert (layout.state / "bootstrap-backups" / state["backup"] / "HaizFlow.exe").read_bytes() == b"OLD HaizFlow.exe"
+    assert (layout.state / "bootstrap-backups" / state["backup"] / "IcebearSub.exe").read_bytes() == b"OLD IcebearSub.exe"
     assert (layout.runtime / "data/project.json").read_bytes() == b"USER PROJECT DATA"
     assert layout.active_path.read_bytes() == before_pointer
     assert {row["path"]: row["sha256"] for row in refresh.inventory(layout.core(VERSION))} == before_core
@@ -85,7 +85,7 @@ def test_partial_replacement_failure_restores_both_original_executables(installa
     replace = os.replace
 
     def fail_second(source, target):
-        if Path(source).name == "HaizFlowUpdater.exe.new":
+        if Path(source).name == "IcebearSubUpdater.exe.new":
             raise PermissionError("Still locked")
         return replace(source, target)
 
@@ -99,10 +99,10 @@ def test_partial_replacement_failure_restores_both_original_executables(installa
 
 def test_bad_payload_is_rejected_without_modifying_the_root(installation):
     layout = installation
-    (layout.core(VERSION) / "bootstrap-update/HaizFlow/HaizFlow.exe").write_bytes(b"TAMPERED")
+    (layout.core(VERSION) / "bootstrap-update/IcebearSub/IcebearSub.exe").write_bytes(b"TAMPERED")
     with pytest.raises(UpdateError):
         refresh.install(layout, layout.core(VERSION))
-    assert (layout.root / "HaizFlow.exe").read_bytes() == b"OLD HaizFlow.exe"
+    assert (layout.root / "IcebearSub.exe").read_bytes() == b"OLD IcebearSub.exe"
 
 
 def test_versioned_runtime_collision_is_not_overwritten(installation):
@@ -113,7 +113,7 @@ def test_versioned_runtime_collision_is_not_overwritten(installation):
     with pytest.raises(UpdateError, match="không khớp"):
         refresh.install(layout, layout.core(VERSION))
     assert (conflict / "foreign.txt").read_bytes() == b"KEEP"
-    assert (layout.root / "HaizFlow.exe").read_bytes() == b"OLD HaizFlow.exe"
+    assert (layout.root / "IcebearSub.exe").read_bytes() == b"OLD IcebearSub.exe"
 
 
 def test_unconfirmed_or_superseded_core_cannot_change_the_launcher(installation):
@@ -122,7 +122,7 @@ def test_unconfirmed_or_superseded_core_cannot_change_the_launcher(installation)
     pointer["known_good"] = ["1.0.2"]
     atomic_json(layout.active_path, pointer)
     assert not refresh.install(layout, layout.core(VERSION))
-    assert (layout.root / "HaizFlow.exe").read_bytes() == b"OLD HaizFlow.exe"
+    assert (layout.root / "IcebearSub.exe").read_bytes() == b"OLD IcebearSub.exe"
 
 
 @pytest.mark.parametrize("lock", ["launcher.lock", "updater.lock", "update.lock"])
@@ -131,7 +131,7 @@ def test_live_launcher_or_updater_is_never_replaced(installation, lock):
     with file_lock(layout.state / lock):
         with pytest.raises(UpdateError, match="chưa đóng"):
             refresh.run(layout.core(VERSION), timeout=0.12)
-    assert (layout.root / "HaizFlow.exe").read_bytes() == b"OLD HaizFlow.exe"
+    assert (layout.root / "IcebearSub.exe").read_bytes() == b"OLD IcebearSub.exe"
 
 
 def test_source_mode_does_not_schedule_or_touch_user_installations(monkeypatch):
@@ -146,7 +146,7 @@ def test_already_installed_bootstrap_does_not_spawn_another_worker(installation,
     layout = installation
     assert refresh.install(layout, layout.core(VERSION))
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", str(layout.core(VERSION) / "HaizFlowCore.exe"))
+    monkeypatch.setattr(sys, "executable", str(layout.core(VERSION) / "IcebearSubCore.exe"))
     launch = Mock()
     monkeypatch.setattr(refresh.subprocess, "Popen", launch)
     assert not refresh.schedule()
@@ -155,8 +155,8 @@ def test_already_installed_bootstrap_does_not_spawn_another_worker(installation,
 
 def test_running_only_after_desktop_shutdown_and_validated_entrypoint():
     root = Path(__file__).parents[1]
-    main = (root / "src/haizflow/desktop/main.py").read_text("utf-8")
+    main = (root / "src/icebearsub/desktop/main.py").read_text("utf-8")
     assert main.index("controller.shutdown()") < main.index("schedule()")
     assert "if not smoke_test and exit_code == 0:" in main
-    entry = (root / "haizflow_desktop.py").read_text("utf-8")
+    entry = (root / "icebearsub_desktop.py").read_text("utf-8")
     assert 'if sys.argv[1:] == ["--refresh-bootstrap"]:' in entry

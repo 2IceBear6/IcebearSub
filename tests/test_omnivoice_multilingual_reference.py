@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from haizflow.pipeline import omnivoice_tts as voice
-from haizflow.pipeline import tts_quality
+from icebearsub.pipeline import omnivoice_tts as voice
+from icebearsub.pipeline import tts_quality
 from test_omnivoice_batching import fake_speech_wave, fake_torch
 
 

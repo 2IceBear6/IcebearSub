@@ -72,7 +72,7 @@ def build(output: Path) -> dict:
             raise ValueError("Source asset ZIP verification failed.")
     result = dict(schema=1, release_version=release_version, file=output.name,
                   sha256=digest(output), size=output.stat().st_size,
-                  url=f"https://github.com/MachHongHai/HaizFlow/releases/download/v{release_version}/" + output.name,
+                  url=f"https://github.com/MachHongHai/IcebearSub/releases/download/v{release_version}/" + output.name,
                   files=rows)
     manifest = output.with_suffix(".json")
     manifest.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
@@ -83,5 +83,5 @@ def build(output: Path) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    parser.add_argument("--output", type=Path, default=ROOT / f"dist/release-sources/HaizFlow-{version}-ThirdPartySources.zip")
+    parser.add_argument("--output", type=Path, default=ROOT / f"dist/release-sources/IcebearSub-{version}-ThirdPartySources.zip")
     build(parser.parse_args().output)

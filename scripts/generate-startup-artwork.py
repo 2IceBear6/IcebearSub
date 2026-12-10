@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QGuiApplication, QImage,
 from PySide6.QtSvg import QSvgRenderer
 
 ROOT = Path(__file__).resolve().parents[1]
-BRANDING = ROOT / "src/haizflow/desktop/assets/branding"
+BRANDING = ROOT / "src/icebearsub/desktop/assets/branding"
 
 
 def render(*, preview: Path | None = None) -> None:
@@ -28,7 +28,7 @@ def render(*, preview: Path | None = None) -> None:
         if installed_font.is_file():
             QFontDatabase.addApplicationFont(str(installed_font))
     image = QImage(1200, 676, QImage.Format.Format_RGB32)
-    image.fill(QColor("#100c09"))
+    image.fill(QColor("#0b1117"))
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
@@ -41,15 +41,15 @@ def render(*, preview: Path | None = None) -> None:
     clip.addRoundedRect(logo_rectangle, 38, 38)
     painter.save()
     painter.setClipPath(clip)
-    logo = QImage(str(BRANDING / "haizflow-mark.png"))
+    logo = QImage(str(BRANDING / "icebearsub-mark.png"))
     # The supplied mark has an opaque margin outside its rounded tile. Crop
     # the source tile and clip its corners while composing, not by editing it.
     painter.drawImage(logo_rectangle, logo, QRectF(96, 92, 1062, 1068))
     painter.restore()
     outline = QLinearGradient(502, 142, 698, 338)
-    outline.setColorAt(0, QColor("#7e5745"))
-    outline.setColorAt(.5, QColor("#ffd5a1"))
-    outline.setColorAt(1, QColor("#78451f"))
+    outline.setColorAt(0, QColor("#2f5870"))
+    outline.setColorAt(.5, QColor("#beebf7"))
+    outline.setColorAt(1, QColor("#21455c"))
     painter.setPen(QPen(outline, 1.6))
     painter.drawPath(clip)
     painter.end()
@@ -62,21 +62,21 @@ def render(*, preview: Path | None = None) -> None:
         font.setPixelSize(80)
         font.setWeight(QFont.Weight.DemiBold)
         painter.setFont(font)
-        widths = [painter.fontMetrics().horizontalAdvance(part) for part in ("Haiz", "Flow")]
+        widths = [painter.fontMetrics().horizontalAdvance(part) for part in ("Icebear", "Sub")]
         x = (image.width() - sum(widths)) / 2
-        for part, width, color in zip(("Haiz", "Flow"), widths, ("#f6f4ef", "#ffb65d")):
+        for part, width, color in zip(("Icebear", "Sub"), widths, ("#f2f6fa", "#7ccce4")):
             painter.setPen(QColor(color))
             painter.drawText(QRectF(x, 348, width, 100), part)
             x += width
         font.setPixelSize(32)
         font.setWeight(QFont.Weight.Normal)
         painter.setFont(font)
-        painter.setPen(QColor("#ded2c4"))
+        painter.setPen(QColor("#b8cdd9"))
         from PySide6.QtCore import Qt
         painter.drawText(QRectF(40, 443, 1120, 65), Qt.AlignmentFlag.AlignCenter, "Đang khởi động…")
         gradient = QLinearGradient(337, 0, 586, 0)
-        gradient.setColorAt(0, QColor("#ff6c26"))
-        gradient.setColorAt(1, QColor("#ffe0a0"))
+        gradient.setColorAt(0, QColor("#3fa7d6"))
+        gradient.setColorAt(1, QColor("#beebf7"))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(gradient)
         painter.drawRoundedRect(QRectF(337, 521, 249, 9), 4.5, 4.5)

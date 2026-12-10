@@ -6,12 +6,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from haizflow.desktop.presenters import build_project_summaries
-from haizflow.desktop.processing_lifecycle_controller import ProcessingLifecycleController
-from haizflow.desktop.qml_controller import HaizFlowController
-from haizflow.pipeline import process_video
-from haizflow.pipeline.process_video import _complete_manual_stage
-from haizflow.schemas.video import VideoConfig
+from icebearsub.desktop.presenters import build_project_summaries
+from icebearsub.desktop.processing_lifecycle_controller import ProcessingLifecycleController
+from icebearsub.desktop.qml_controller import IcebearSubController
+from icebearsub.pipeline import process_video
+from icebearsub.pipeline.process_video import _complete_manual_stage
+from icebearsub.schemas.video import VideoConfig
 
 
 class ManualWorkflowTests(unittest.TestCase):
@@ -29,10 +29,10 @@ class ManualWorkflowTests(unittest.TestCase):
         requested = current.model_copy(update={"target_language": "en"})
 
         with (
-            patch("haizflow.desktop.qml_controller.video_store.update_video"),
-            patch("haizflow.desktop.qml_controller.manual_artifacts.deactivate") as deactivate,
+            patch("icebearsub.desktop.qml_controller.video_store.update_video"),
+            patch("icebearsub.desktop.qml_controller.manual_artifacts.deactivate") as deactivate,
         ):
-            HaizFlowController._apply_config_to_video(SimpleNamespace(), video, requested)
+            IcebearSubController._apply_config_to_video(SimpleNamespace(), video, requested)
 
         deactivate.assert_called_once_with(
             video.video_id,
@@ -64,12 +64,12 @@ class ManualWorkflowTests(unittest.TestCase):
         )
         with (
             patch(
-                "haizflow.desktop.processing_lifecycle_controller.video_store.get_video",
+                "icebearsub.desktop.processing_lifecycle_controller.video_store.get_video",
                 return_value=video,
             ),
-            patch("haizflow.desktop.processing_lifecycle_controller.video_store.update_video") as update,
-            patch("haizflow.desktop.processing_lifecycle_controller.video_store.log_to_video"),
-            patch("haizflow.desktop.processing_lifecycle_controller.project_store.touch_project_by_key"),
+            patch("icebearsub.desktop.processing_lifecycle_controller.video_store.update_video") as update,
+            patch("icebearsub.desktop.processing_lifecycle_controller.video_store.log_to_video"),
+            patch("icebearsub.desktop.processing_lifecycle_controller.project_store.touch_project_by_key"),
         ):
             started = ProcessingLifecycleController(host).enqueue_video(video.video_id)
 
@@ -100,10 +100,10 @@ class ManualWorkflowTests(unittest.TestCase):
             refreshVideos=Mock(),
         )
         with (
-            patch("haizflow.desktop.qml_controller.video_store.update_video") as update,
-            patch("haizflow.desktop.qml_controller.video_store.log_to_video"),
+            patch("icebearsub.desktop.qml_controller.video_store.update_video") as update,
+            patch("icebearsub.desktop.qml_controller.video_store.log_to_video"),
         ):
-            cancelled = HaizFlowController.cancelManualTool(host, "voice")
+            cancelled = IcebearSubController.cancelManualTool(host, "voice")
 
         self.assertTrue(cancelled)
         queue_state.discard.assert_called_once_with(video.video_id)
@@ -136,7 +136,7 @@ class ManualWorkflowTests(unittest.TestCase):
             host._log_queue.put(f"__QUEUE_FINISHED__:{video.video_id}")
 
             with patch(
-                "haizflow.desktop.processing_lifecycle_controller.video_store.get_video",
+                "icebearsub.desktop.processing_lifecycle_controller.video_store.get_video",
                 return_value=video,
             ):
                 ProcessingLifecycleController(host).drain_log_queue()
@@ -160,8 +160,8 @@ class ManualWorkflowTests(unittest.TestCase):
         )
         host._log_queue.put(f"__QUEUE_FINISHED__:{video.video_id}")
         with (
-            patch("haizflow.desktop.processing_lifecycle_controller.video_store.get_video", return_value=video),
-            patch("haizflow.services.editor_documents.ensure", return_value="repaired-document") as ensure,
+            patch("icebearsub.desktop.processing_lifecycle_controller.video_store.get_video", return_value=video),
+            patch("icebearsub.services.editor_documents.ensure", return_value="repaired-document") as ensure,
         ):
             ProcessingLifecycleController(host).drain_log_queue()
         ensure.assert_called_once_with(video)
@@ -186,8 +186,8 @@ class ManualWorkflowTests(unittest.TestCase):
         )
         host._log_queue.put(f"__QUEUE_FINISHED__:{video.video_id}")
         with (
-            patch("haizflow.desktop.processing_lifecycle_controller.video_store.get_video", return_value=video),
-            patch("haizflow.services.editor_documents.sync_subtitle_clips", return_value="updated") as sync,
+            patch("icebearsub.desktop.processing_lifecycle_controller.video_store.get_video", return_value=video),
+            patch("icebearsub.services.editor_documents.sync_subtitle_clips", return_value="updated") as sync,
         ):
             ProcessingLifecycleController(host).drain_log_queue()
         host._refresh_selected_video_snapshot.assert_called_once()
@@ -211,8 +211,8 @@ class ManualWorkflowTests(unittest.TestCase):
                     _build_config=lambda: SimpleNamespace(tts_provider=provider, translation_model=model),
                     _resource_packs=SimpleNamespace(manager=manager,
                         _hardware_compatibility=lambda _pack: (True, "")))
-                with patch("haizflow.desktop.qml_controller.video_store.update_video") as update:
-                    self.assertFalse(HaizFlowController.runManualTool(host, tool))
+                with patch("icebearsub.desktop.qml_controller.video_store.update_video") as update:
+                    self.assertFalse(IcebearSubController.runManualTool(host, tool))
                 self.assertEqual(manager.required_packs.call_args.args[1]["provider"], provider)
                 self.assertEqual(manager.required_packs.call_args.args[1]["translation_model"], model)
                 host.appAlertRequested.emit.assert_called_once()
@@ -235,13 +235,13 @@ class ManualWorkflowTests(unittest.TestCase):
 
         with (
             patch(
-                "haizflow.pipeline.manual_tools.tool_readiness",
+                "icebearsub.pipeline.manual_tools.tool_readiness",
                 return_value={"toolId": "translation", "canRun": True, "blockedReason": ""},
             ),
-            patch("haizflow.desktop.qml_controller.manual_artifacts.peek_active", return_value={"artifact_id": "voice"}),
-            patch("haizflow.desktop.qml_controller.QMessageBox.question", return_value=0) as question,
+            patch("icebearsub.desktop.qml_controller.manual_artifacts.peek_active", return_value={"artifact_id": "voice"}),
+            patch("icebearsub.desktop.qml_controller.QMessageBox.question", return_value=0) as question,
         ):
-            started = HaizFlowController.runManualTool(host, "translation")
+            started = IcebearSubController.runManualTool(host, "translation")
 
         self.assertFalse(started)
         question.assert_called_once_with(
@@ -265,14 +265,14 @@ class ManualWorkflowTests(unittest.TestCase):
             _processing_queue=SimpleNamespace(contains=lambda _video_id: False), appAlertRequested=Mock(),
         )
         with (
-            patch("haizflow.pipeline.manual_tools.tool_readiness",
+            patch("icebearsub.pipeline.manual_tools.tool_readiness",
                   return_value={"canRun": True, "blockedReason": ""}),
-            patch("haizflow.desktop.qml_controller.manual_artifacts.peek_active", return_value={"artifact_id": "voice"}),
-            patch("haizflow.desktop.qml_controller.QMessageBox.question") as question,
-            patch("haizflow.pipeline.process_registry.prepare_video_resume", side_effect=RuntimeError("queue boundary")),
+            patch("icebearsub.desktop.qml_controller.manual_artifacts.peek_active", return_value={"artifact_id": "voice"}),
+            patch("icebearsub.desktop.qml_controller.QMessageBox.question") as question,
+            patch("icebearsub.pipeline.process_registry.prepare_video_resume", side_effect=RuntimeError("queue boundary")),
         ):
             with self.assertRaisesRegex(RuntimeError, "queue boundary"):
-                HaizFlowController.runManualTool(host, "translation", confirm_existing_voice=False)
+                IcebearSubController.runManualTool(host, "translation", confirm_existing_voice=False)
         question.assert_not_called()
 
     def test_presenter_does_not_collapse_manual_projects_into_single(self):
@@ -316,10 +316,10 @@ class ManualWorkflowTests(unittest.TestCase):
         lifecycle = ProcessingLifecycleController(host)
 
         with (
-            patch("haizflow.desktop.processing_lifecycle_controller.video_store.get_video", return_value=video),
-            patch("haizflow.desktop.processing_lifecycle_controller.video_store.update_video"),
-            patch("haizflow.desktop.processing_lifecycle_controller.video_store.log_to_video"),
-            patch("haizflow.pipeline.process_video.process_video_sync") as process,
+            patch("icebearsub.desktop.processing_lifecycle_controller.video_store.get_video", return_value=video),
+            patch("icebearsub.desktop.processing_lifecycle_controller.video_store.update_video"),
+            patch("icebearsub.desktop.processing_lifecycle_controller.video_store.log_to_video"),
+            patch("icebearsub.pipeline.process_video.process_video_sync") as process,
         ):
             lifecycle.execute_pipeline(video.video_id)
 
@@ -327,9 +327,9 @@ class ManualWorkflowTests(unittest.TestCase):
 
     def test_manual_stage_completion_is_idle_and_durable(self):
         with (
-            patch("haizflow.pipeline.process_video.get_video", return_value=None),
-            patch("haizflow.pipeline.process_video.update_video") as update,
-            patch("haizflow.pipeline.process_video.log_to_video"),
+            patch("icebearsub.pipeline.process_video.get_video", return_value=None),
+            patch("icebearsub.pipeline.process_video.update_video") as update,
+            patch("icebearsub.pipeline.process_video.log_to_video"),
         ):
             _complete_manual_stage("manual-video", "subtitles", 64)
 
@@ -354,9 +354,9 @@ class ManualWorkflowTests(unittest.TestCase):
             progress=87,
         )
         with (
-            patch("haizflow.pipeline.process_video.get_video", return_value=video),
-            patch("haizflow.pipeline.process_video.update_video") as update,
-            patch("haizflow.pipeline.process_video.log_to_video"),
+            patch("icebearsub.pipeline.process_video.get_video", return_value=video),
+            patch("icebearsub.pipeline.process_video.update_video") as update,
+            patch("icebearsub.pipeline.process_video.log_to_video"),
         ):
             _complete_manual_stage("manual-video", "translation", 62)
 
@@ -381,8 +381,8 @@ class ManualWorkflowTests(unittest.TestCase):
         video.crop = saved.crop
         host = SimpleNamespace(_build_config=lambda: edited)
 
-        with patch("haizflow.desktop.qml_controller.video_store.update_video") as update:
-            HaizFlowController._apply_setup_to_video(host, video)
+        with patch("icebearsub.desktop.qml_controller.video_store.update_video") as update:
+            IcebearSubController._apply_setup_to_video(host, video)
 
         changes = update.call_args.kwargs
         self.assertEqual(changes["manual_completed_stage"], "subtitles")
@@ -402,8 +402,8 @@ class ManualWorkflowTests(unittest.TestCase):
         video.crop = saved.crop
         host = SimpleNamespace(_build_config=lambda: edited)
 
-        with patch("haizflow.desktop.qml_controller.video_store.update_video") as update:
-            HaizFlowController._apply_setup_to_video(host, video)
+        with patch("icebearsub.desktop.qml_controller.video_store.update_video") as update:
+            IcebearSubController._apply_setup_to_video(host, video)
 
         changes = update.call_args.kwargs
         self.assertNotIn("manual_completed_stages", changes)
@@ -422,8 +422,8 @@ class ManualWorkflowTests(unittest.TestCase):
         video.crop = saved.crop
         host = SimpleNamespace(_build_config=lambda: edited)
 
-        with patch("haizflow.desktop.qml_controller.video_store.update_video") as update:
-            HaizFlowController._apply_setup_to_video(host, video)
+        with patch("icebearsub.desktop.qml_controller.video_store.update_video") as update:
+            IcebearSubController._apply_setup_to_video(host, video)
 
         changes = update.call_args.kwargs
         self.assertEqual(
@@ -445,8 +445,8 @@ class ManualWorkflowTests(unittest.TestCase):
         video.crop = saved.crop
         host = SimpleNamespace(_build_config=lambda: edited)
 
-        with patch("haizflow.desktop.qml_controller.video_store.update_video") as update:
-            HaizFlowController._apply_setup_to_video(host, video)
+        with patch("icebearsub.desktop.qml_controller.video_store.update_video") as update:
+            IcebearSubController._apply_setup_to_video(host, video)
 
         changes = update.call_args.kwargs
         self.assertEqual(changes["manual_completed_stages"], [])
@@ -616,16 +616,16 @@ class ManualWorkflowTests(unittest.TestCase):
             ),
             voiceCloneReferencePath="",
             appAlertRequested=SimpleNamespace(emit=Mock()),
-            _manual_voice_configuration_snapshot=HaizFlowController._manual_voice_configuration_snapshot,
+            _manual_voice_configuration_snapshot=IcebearSubController._manual_voice_configuration_snapshot,
             _record_manual_voice_configuration_change=Mock(),
             runManualTool=Mock(return_value=True),
         )
 
         with (
-            patch("haizflow.desktop.qml_controller.video_store.update_video", side_effect=update_video),
-            patch("haizflow.desktop.qml_controller.video_store.log_to_video"),
+            patch("icebearsub.desktop.qml_controller.video_store.update_video", side_effect=update_video),
+            patch("icebearsub.desktop.qml_controller.video_store.log_to_video"),
         ):
-            result = HaizFlowController.configureAndRunManualVoice(
+            result = IcebearSubController.configureAndRunManualVoice(
                 host,
                 "omnivoice",
                 "omnivoice:female",

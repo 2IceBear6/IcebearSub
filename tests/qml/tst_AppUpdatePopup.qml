@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
-import "../../src/haizflow/desktop/qml"
+import "../../src/icebearsub/desktop/qml"
 
 Item {
     id: root
@@ -48,7 +48,7 @@ Item {
             compare(message.textFormat, Text.PlainText);
             const details = findChild(popup, "appUpdateDetailsLink");
             verify(details !== null);
-            compare(details.destination.toString(), "https://haizflow.pages.dev/");
+            compare(details.destination.toString(), "https://icebearsub.pages.dev/");
             verify(details.visible);
             popup.controller.appUpdateState = "checking";
             verify(details.visible);

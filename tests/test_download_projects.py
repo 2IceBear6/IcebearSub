@@ -11,9 +11,9 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from haizflow.desktop.media_download_controller import MediaDownloadController
-from haizflow.desktop.presenters import build_project_summaries
-from haizflow.services import project_store
+from icebearsub.desktop.media_download_controller import MediaDownloadController
+from icebearsub.desktop.presenters import build_project_summaries
+from icebearsub.services import project_store
 
 
 class DownloadProjectTests(unittest.TestCase):
@@ -78,7 +78,7 @@ class DownloadProjectTests(unittest.TestCase):
         self.assertEqual(len({item["thumbnail_path"] for item in items}), len(items))
 
     def test_thumbnail_callback_cannot_update_a_reopened_picker(self):
-        from haizflow.desktop.models import DownloadProjectSourceListModel
+        from icebearsub.desktop.models import DownloadProjectSourceListModel
 
         item = {
             "item_id": "clip", "thumbnail_path": str(self.root / "thumb.jpg"),

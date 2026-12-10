@@ -10,10 +10,10 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QTest
 
-from haizflow.desktop.qml_controller import HaizFlowController
-from haizflow.desktop.video_export_controller import VideoExportController
+from icebearsub.desktop.qml_controller import IcebearSubController
+from icebearsub.desktop.video_export_controller import VideoExportController
 
-QML_DIR = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+QML_DIR = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
 _APP = None
 
 
@@ -40,10 +40,10 @@ class ScopeController(QObject):
     videoExportJobs = Property("QVariantList", lambda self: self._video_exports.jobs, notify=exportStateChanged)
     videoExportSummary = Property("QVariantMap", lambda self: self._video_exports.summary, notify=exportStateChanged)
     videoExportDialogModel = Property(QObject, lambda self: self._video_exports.dialog_job_model, constant=True)
-    videoExportScope = Property("QVariantList", HaizFlowController.videoExportScope.fget, notify=exportScopeChanged)
-    videoExportScopeSummary = Property("QVariantMap", HaizFlowController.videoExportScopeSummary.fget,
+    videoExportScope = Property("QVariantList", IcebearSubController.videoExportScope.fget, notify=exportScopeChanged)
+    videoExportScopeSummary = Property("QVariantMap", IcebearSubController.videoExportScopeSummary.fget,
                                       notify=exportScopeChanged)
-    selectedVideoExportActive = Property(bool, HaizFlowController.selectedVideoExportActive.fget,
+    selectedVideoExportActive = Property(bool, IcebearSubController.selectedVideoExportActive.fget,
                                         notify=exportScopeChanged)
 
     @Slot("QVariantList")
@@ -74,7 +74,7 @@ def test_other_batch_never_activates_selected_export_or_opens_empty_progress(con
     assert controller.videoExportScopeSummary["count"] == 0
     assert controller.videoExportScopeSummary["activeJob"] == {}
     controller.videoExportProgressRequested = Mock()
-    HaizFlowController.requestVideoExportProgress(controller)
+    IcebearSubController.requestVideoExportProgress(controller)
     controller.videoExportProgressRequested.emit.assert_not_called()
 
 
@@ -103,7 +103,7 @@ def test_scope_follows_navigation_and_batch_membership_without_rewriting_jobs(co
 
 @pytest.mark.parametrize("status", ["paused", "awaiting_review"])
 def test_export_actions_require_current_project_and_fresh_video_status(controller, monkeypatch, status):
-    from haizflow.desktop import qml_controller
+    from icebearsub.desktop import qml_controller
 
     controller._project_type = "batch"
     controller._batch_video_ids = ["batch-a", "batch-b"]
@@ -121,7 +121,7 @@ def test_export_actions_require_current_project_and_fresh_video_status(controlle
     get_video = Mock(return_value=video)
     monkeypatch.setattr(qml_controller.video_store, "get_video", get_video)
 
-    action = HaizFlowController.continueVideoExportJob
+    action = IcebearSubController.continueVideoExportJob
     assert not action(controller, "foreign-c", status)
     get_video.assert_not_called()
     assert not action(controller, "batch-a", status)
@@ -147,7 +147,7 @@ def test_selected_export_includes_preparation_and_clears_at_completion(controlle
         job["status"] = status
         exporter.changed()
         assert controller.selectedVideoExportActive
-        HaizFlowController.requestVideoExportProgress(controller)
+        IcebearSubController.requestVideoExportProgress(controller)
     assert controller.videoExportProgressRequested.emit.call_count == 4
     for status in ("done", "failed", "cancelled", "paused", "awaiting_review"):
         job["status"] = status

@@ -10,8 +10,8 @@ def generate(source: Path, output: Path) -> None:
     mark = Image.open(source).convert("RGBA")
     output.mkdir(parents=True, exist_ok=True)
     for name, size, extent, background in (
-        ("sidebar.png", (328, 628), 152, "#11100F"),
-        ("header.png", (128, 128), 72, "#1B1A18"),
+        ("sidebar.png", (328, 628), 152, "#0B1117"),
+        ("header.png", (128, 128), 72, "#131C24"),
     ):
         canvas = Image.new("RGBA", size, background)
         logo = mark.copy()

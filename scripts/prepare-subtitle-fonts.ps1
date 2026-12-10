@@ -1,9 +1,9 @@
 param([switch]$Force)
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
-$Destination = Join-Path $Root 'src/haizflow/assets/fonts'
+$Destination = Join-Path $Root 'src/icebearsub/assets/fonts'
 $Licenses = Join-Path $Root 'licenses'
-$IndexPath = Join-Path $Root 'src/haizflow/assets/subtitle-fonts.json'
+$IndexPath = Join-Path $Root 'src/icebearsub/assets/subtitle-fonts.json'
 $Index = if (Test-Path -LiteralPath $IndexPath) { Get-Content -LiteralPath $IndexPath -Raw | ConvertFrom-Json } else { $null }
 $Noto = 'f8d157532fbfaeda587e826d4cd5b21a49186f7c'
 $Google = '2fe1e8c6b137fb13041a7cfca6fdcd8a910ea4dc'

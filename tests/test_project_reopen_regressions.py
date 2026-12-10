@@ -1,9 +1,9 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from haizflow.desktop.project_failure_notice import ProjectFailureNotice
-from haizflow.desktop.project_workspace_controller import ProjectWorkspaceController
-from haizflow.services import project_store, video_store
+from icebearsub.desktop.project_failure_notice import ProjectFailureNotice
+from icebearsub.desktop.project_workspace_controller import ProjectWorkspaceController
+from icebearsub.services import project_store, video_store
 
 
 def video(name="one", status="failed"):
@@ -53,7 +53,7 @@ def test_notices_cannot_leak_to_another_project_or_erase_failure_status():
 
 
 def test_new_failure_uses_current_metadata_not_an_older_async_tool_row():
-    from haizflow.desktop.qml_controller import HaizFlowController
+    from icebearsub.desktop.qml_controller import IcebearSubController
 
     notice = ProjectFailureNotice()
     notice.observe(video(status="processing"))
@@ -63,9 +63,9 @@ def test_new_failure_uses_current_metadata_not_an_older_async_tool_row():
     present = Mock()
     host = SimpleNamespace(_project_failure_notice=notice, _selected_video_id="one",
                            _selected_video=lambda: current, presentUserError=present)
-    HaizFlowController.presentSelectedProjectFailure(host, "Failure", "Old network error", "log")
+    IcebearSubController.presentSelectedProjectFailure(host, "Failure", "Old network error", "log")
     present.assert_called_once_with("Failure", current.error, "log")
-    HaizFlowController.presentSelectedProjectFailure(host, "Failure", "Old network error", "log")
+    IcebearSubController.presentSelectedProjectFailure(host, "Failure", "Old network error", "log")
     present.assert_called_once()
 
 
@@ -102,7 +102,7 @@ def test_workspace_catalog_reuses_records_for_video_and_social_reads(monkeypatch
     videos = Mock(return_value=[])
     monkeypatch.setattr(video_store, "list_videos", videos)
     monkeypatch.setattr(project_store, "project_root_for_key", Mock(side_effect=AssertionError("Repeated index read")))
-    monkeypatch.setattr("haizflow.desktop.project_workspace_controller.tiktok_publish.summarize", lambda _: {
+    monkeypatch.setattr("icebearsub.desktop.project_workspace_controller.tiktok_publish.summarize", lambda _: {
         "item_count": 0, "status": "ready", "progress": 0, "thumbnail_path": ""})
     host = SimpleNamespace(_build_project_summaries=lambda *_: [{"key": "one", "project_type": "publish"}],
                            _missing_thumbnail_ids=lambda _: [])
@@ -113,16 +113,16 @@ def test_workspace_catalog_reuses_records_for_video_and_social_reads(monkeypatch
 
 
 def test_initial_catalog_has_disk_priority_but_error_still_starts_recovery(monkeypatch):
-    from haizflow.desktop.qml_controller import HaizFlowController
+    from icebearsub.desktop.qml_controller import IcebearSubController
 
     thread = Mock()
-    monkeypatch.setattr("haizflow.desktop.qml_controller.threading.Thread", thread)
+    monkeypatch.setattr("icebearsub.desktop.qml_controller.threading.Thread", thread)
     host = SimpleNamespace(_shutdown_started=False, _startup_maintenance_thread=None,
                            _project_catalog_state="loading", _run_startup_maintenance=Mock())
-    HaizFlowController._start_startup_maintenance(host)
+    IcebearSubController._start_startup_maintenance(host)
     thread.assert_not_called()
     host._project_catalog_state = "error"
-    HaizFlowController._start_startup_maintenance(host)
+    IcebearSubController._start_startup_maintenance(host)
     thread.return_value.start.assert_called_once()
-    HaizFlowController._start_startup_maintenance(host)
+    IcebearSubController._start_startup_maintenance(host)
     thread.return_value.start.assert_called_once()

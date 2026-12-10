@@ -1,6 +1,6 @@
-# HaizFlow 0.1.3
+# IcebearSub 0.1.3
 
-Tải **HaizFlow-0.1.3-Setup.exe** để cài ứng dụng. Các tệp Core và bộ xử lý được ứng dụng tải khi cần; không cần mở hoặc giải nén chúng.
+Tải **IcebearSub-0.1.3-Setup.exe** để cài ứng dụng. Các tệp Core và bộ xử lý được ứng dụng tải khi cần; không cần mở hoặc giải nén chúng.
 
 - Hỗ trợ chế độ GPU trên card NVIDIA 6 GB VRAM, với RAM hệ thống từ 16 GB.
 - Demucs trên GPU 6 GB xử lý theo đoạn ngắn để giảm bộ nhớ sử dụng. Whisper dùng batch nhỏ và không nạp model trước khi bắt đầu tác vụ.
@@ -10,7 +10,7 @@ Tải **HaizFlow-0.1.3-Setup.exe** để cài ứng dụng. Các tệp Core và 
 
 ## Cập nhật
 
-Trong HaizFlow, chọn **Phiên bản mới → Kiểm tra lại → Cập nhật**, xác nhận rồi khởi động lại khi ứng dụng yêu cầu. Dự án, API key và dữ liệu được giữ nguyên. Nếu dùng Demucs GPU hoặc Whisper GPU, kiểm tra và cập nhật bộ xử lý NVIDIA trong **Cài đặt → Gói tài nguyên** sau khi cập nhật ứng dụng.
+Trong IcebearSub, chọn **Phiên bản mới → Kiểm tra lại → Cập nhật**, xác nhận rồi khởi động lại khi ứng dụng yêu cầu. Dự án, API key và dữ liệu được giữ nguyên. Nếu dùng Demucs GPU hoặc Whisper GPU, kiểm tra và cập nhật bộ xử lý NVIDIA trong **Cài đặt → Gói tài nguyên** sau khi cập nhật ứng dụng.
 
 ## Cấu hình và Windows
 
@@ -18,6 +18,6 @@ Windows 10 1809 trở lên hoặc Windows 11 x64; RAM hệ thống từ 16 GB. C
 
 Bản này chưa có chữ ký số. Windows Smart App Control hoặc chính sách Application Control của tổ chức có thể chặn EXE/DLL chưa được tin cậy. Cập nhật ứng dụng không thể thay đổi chính sách Windows này. Không cần tắt bảo mật hoặc thêm ngoại lệ toàn ổ đĩa; máy được tổ chức quản lý cần quản trị viên kiểm tra nhật ký CodeIntegrity và chính sách cho phép ứng dụng.
 
-[Hướng dẫn cài đặt](https://github.com/MachHongHai/HaizFlow/blob/main/docs/install.vi.md) · [Hướng dẫn sử dụng](https://github.com/MachHongHai/HaizFlow/blob/main/docs/user-guide.vi.md) · [Thông tin ứng dụng](https://haizflow.pages.dev/)
+[Hướng dẫn cài đặt](https://github.com/MachHongHai/IcebearSub/blob/main/docs/install.vi.md) · [Hướng dẫn sử dụng](https://github.com/MachHongHai/IcebearSub/blob/main/docs/user-guide.vi.md) · [Thông tin ứng dụng](https://icebearsub.pages.dev/)
 
 OmniVoice có giới hạn sử dụng phi thương mại theo giấy phép checkpoint. Xem các điều khoản đi kèm ứng dụng trước khi sử dụng.

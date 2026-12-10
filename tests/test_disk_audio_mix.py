@@ -5,8 +5,8 @@ import pytest
 from pydub import AudioSegment
 from pydub.generators import Sine
 
-from haizflow.pipeline.disk_audio_mix import DiskAudioMix
-from haizflow.pipeline import audio_timeline
+from icebearsub.pipeline.disk_audio_mix import DiskAudioMix
+from icebearsub.pipeline import audio_timeline
 
 
 @pytest.mark.parametrize("width", [2, 4])

@@ -1,11 +1,11 @@
-# HaizFlow documentation
+# IcebearSub documentation
 
 [Repository](../README.md) · [User guide](user-guide.md) · [Tiếng Việt](README.vi.md)
 
 ## For users
 
-- [Install HaizFlow](install.md): installer, CPU/GPU, resource packs, API keys and data.
-- [Use HaizFlow](user-guide.md): your first project, captions, voice and export.
+- [Install IcebearSub](install.md): installer, CPU/GPU, resource packs, API keys and data.
+- [Use IcebearSub](user-guide.md): your first project, captions, voice and export.
 - [Translation APIs](translation-api.md): select a key, choose project models and connect compatible local servers.
 - [Connect an AI agent](mcp.md): illustrated MCP setup, permissions and connection checks.
 - [Help](support.md): resource packs, API keys, data management and contacting support.
@@ -32,4 +32,4 @@ The documents below cover implementation, testing, licensing and packaging requi
 
 English documents are listed first. Their `.vi.md` counterparts provide the same information in Vietnamese. Commands, paths, setting names, schema fields and error codes retain their source spelling where translating them would make the instructions ambiguous.
 
-You can [suggest documentation improvements](https://github.com/MachHongHai/HaizFlow/issues) and name the page and section you would like to expand.
+You can [suggest documentation improvements](https://github.com/MachHongHai/IcebearSub/issues) and name the page and section you would like to expand.

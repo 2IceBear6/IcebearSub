@@ -5,8 +5,8 @@ from unittest.mock import patch
 import pytest
 import srt
 
-from haizflow.pipeline import render
-from haizflow.schemas.video import SubtitleStyle
+from icebearsub.pipeline import render
+from icebearsub.schemas.video import SubtitleStyle
 
 
 def test_width_and_height_change_phrases_but_preserve_the_word_clock(tmp_path):
@@ -43,7 +43,7 @@ def test_width_and_height_change_phrases_but_preserve_the_word_clock(tmp_path):
 
 
 def test_overlay_keeps_visible_frame_while_reconfiguring():
-    from haizflow.desktop.subtitle_overlay_renderer import SubtitleOverlayRenderer
+    from icebearsub.desktop.subtitle_overlay_renderer import SubtitleOverlayRenderer
 
     renderer = SubtitleOverlayRenderer()
     try:
@@ -86,7 +86,7 @@ def test_caption_capacity_measures_glyph_width_not_character_count():
 
 
 def test_caption_width_measurement_matches_libass_font_metrics(tmp_path):
-    from haizflow.desktop.subtitle_overlay_renderer import export_events, rasterize
+    from icebearsub.desktop.subtitle_overlay_renderer import export_events, rasterize
 
     text = "NHUNG NGUOI BAN DANG NOI CHUYEN"
     path, _exact = render._font_path_details("Bangers", False, False)
@@ -136,7 +136,7 @@ def test_multilingual_box_width_changes_capacity_without_extending_the_speech_cl
                                  "我什么都没有感觉到。 马特奥！请现在回来。",
                                  "아무것도 느껴지지 않아요. 마테오! 지금 돌아오세요."])
 def test_cjk_caption_raster_stays_inside_the_requested_box(tmp_path, text):
-    from haizflow.desktop.subtitle_overlay_renderer import export_events, rasterize
+    from icebearsub.desktop.subtitle_overlay_renderer import export_events, rasterize
 
     for width in (220, 420):
         layout = dict(outputWidth=1080, outputHeight=1920, layoutWidth=width, layoutHeight=110,

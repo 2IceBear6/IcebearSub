@@ -6,8 +6,8 @@ from urllib.error import HTTPError
 
 import pytest
 
-from haizflow.services import api_translation as api
-from haizflow.services import translation_model_catalog as catalog
+from icebearsub.services import api_translation as api
+from icebearsub.services import translation_model_catalog as catalog
 
 
 def router(model, **extra):
@@ -188,7 +188,7 @@ def test_invalid_drafts_and_cancel_never_make_network_requests(monkeypatch):
 
 
 def test_cancel_during_download_never_persists_late_capabilities(monkeypatch):
-    from haizflow.services import translation_reasoning_catalog
+    from icebearsub.services import translation_reasoning_catalog
 
     cancelled = threading.Event()
     def download(*_args, **_kwargs):
@@ -220,7 +220,7 @@ def test_controller_ignores_late_results_after_draft_changes(monkeypatch):
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtTest import QTest
 
-    from haizflow.desktop.translation_api_controller import TranslationApiController
+    from icebearsub.desktop.translation_api_controller import TranslationApiController
 
     app = QGuiApplication.instance() or QGuiApplication([])
     host = QObject()

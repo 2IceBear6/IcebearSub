@@ -26,7 +26,7 @@ face's legacy family. Qt fonts load on demand, not all at application startup.
 
 The original, unmodified font files are pinned to upstream Git revisions in
 `scripts/prepare-subtitle-fonts.ps1`. SHA-256, copyright strings and glyph ranges
-are recorded in `src/haizflow/assets/subtitle-fonts.json`. Restore the font assets
+are recorded in `src/icebearsub/assets/subtitle-fonts.json`. Restore the font assets
 with that script, and regenerate the index with `scripts/index-subtitle-fonts.py`
 (fontTools is a development dependency, not loaded by the desktop policy).
 

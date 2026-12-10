@@ -7,11 +7,11 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QGridLayout, QLabel, QPushButton, QWidget
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from haizflow.desktop.native_file_picker import pick
+from icebearsub.desktop.native_file_picker import pick
 
 app = QApplication([])
 window = QWidget()
-window.setWindowTitle("HaizFlow - Native Picker QA")
+window.setWindowTitle("IcebearSub - Native Picker QA")
 window.resize(640, 240)
 layout = QGridLayout(window)
 status = QLabel("Open / Multiple / Folder / Save: no project is modified.")
@@ -22,7 +22,7 @@ def start(kind):
     state = window.windowState()
     try:
         directory = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "build"
-        paths, selected = pick(kind, "HaizFlow QA - " + kind, str(directory),
+        paths, selected = pick(kind, "IcebearSub QA - " + kind, str(directory),
                                "Video (*.mp4 *.mkv);;All files (*)", ("", 4))
         result = dict(kind=kind, paths=paths, selected_filter=selected)
     except Exception as exc:

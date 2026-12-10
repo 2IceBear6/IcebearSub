@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib import error, request
 
-from haizflow.services import (
+from icebearsub.services import (
     api_translation,
     gemini_translation,
     translation_catalog_cache,
@@ -19,8 +19,8 @@ from haizflow.services import (
     translation_privacy,
     translation_reasoning_catalog,
 )
-from haizflow.services.translation_model_catalog import _option, _pricing_kind
-from haizflow.utils.atomic_file import atomic_json
+from icebearsub.services.translation_model_catalog import _option, _pricing_kind
+from icebearsub.utils.atomic_file import atomic_json
 
 BASE = "https://openrouter.ai/api/v1"
 
@@ -89,7 +89,7 @@ def check(profile, key, option, *, allow_collection=False, extended=False, probe
             raise replacement from None
 
     started = time.monotonic()
-    probe = (patch("haizflow.services.translation_model_catalog._UNAVAILABLE_OPENROUTER_MODELS", frozenset())
+    probe = (patch("icebearsub.services.translation_model_catalog._UNAVAILABLE_OPENROUTER_MODELS", frozenset())
              if probe_unavailable else nullcontext())
     with probe, patch.object(api_translation, "_json_request", send), \
             patch.object(translation_catalog_cache, "protocol_for", lambda _model: option), \
@@ -99,7 +99,7 @@ def check(profile, key, option, *, allow_collection=False, extended=False, probe
         try:
             protocol = None
             if preflight:
-                from haizflow.services.translation_model_guard import prepare
+                from icebearsub.services.translation_model_guard import prepare
 
                 protocol = prepare(profile)
                 result["preflight"] = "passed"
@@ -154,7 +154,7 @@ def main():
     parser.add_argument("--output", type=Path, default=Path("build/openrouter-free-audit-20261115.json"))
     args = parser.parse_args()
     rows = public_json("/models").get("data", [])
-    scope = (patch("haizflow.services.translation_model_catalog._UNAVAILABLE_OPENROUTER_MODELS", frozenset())
+    scope = (patch("icebearsub.services.translation_model_catalog._UNAVAILABLE_OPENROUTER_MODELS", frozenset())
              if args.probe_unavailable else nullcontext())
     with scope:
         free = [option for row in rows if _pricing_kind(row.get("pricing")) == "free"

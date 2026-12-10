@@ -9,8 +9,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from haizflow.desktop import native_file_picker
-from haizflow.desktop import windows_file_dialog as dialog
+from icebearsub.desktop import native_file_picker
+from icebearsub.desktop import windows_file_dialog as dialog
 
 
 def test_dpi_context_precedes_com_and_covers_all_picker_modes():
@@ -63,7 +63,7 @@ def test_actual_isolated_python_helper_becomes_per_monitor_v2_before_ui():
     probe = f"""
 import sys, ctypes, json
 sys.path.insert(0, {source_root!r})
-from haizflow.desktop.windows_file_dialog import _per_monitor_dpi
+from icebearsub.desktop.windows_file_dialog import _per_monitor_dpi
 u = ctypes.WinDLL('user32', use_last_error=True)
 u.GetThreadDpiAwarenessContext.restype = ctypes.c_void_p
 u.GetAwarenessFromDpiAwarenessContext.argtypes = [ctypes.c_void_p]

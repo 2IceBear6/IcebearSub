@@ -2,7 +2,7 @@
 
 [Trang chính](../README.vi.md) · [Sử dụng](user-guide.vi.md) · [English](translation-api.md)
 
-HaizFlow hỗ trợ Gemini, OpenAI, DeepSeek, OpenRouter và API tương thích tùy chỉnh để **dịch**. Giọng đọc được chọn riêng; Zernio dành cho đăng mạng xã hội.
+IcebearSub hỗ trợ Gemini, OpenAI, DeepSeek, OpenRouter và API tương thích tùy chỉnh để **dịch**. Giọng đọc được chọn riêng; Zernio dành cho đăng mạng xã hội.
 
 ## 1. Thêm và chọn API sử dụng
 
@@ -41,7 +41,7 @@ API tùy chỉnh dùng dịch vụ tương thích OpenAI Chat Completions, kể 
 - Ví dụ Ollama trên máy: `http://localhost:11434/v1`.
 - Chỉ nhập Base URL, không thêm `/chat/completions` hoặc `/responses`.
 - Nhập key của máy chủ. Nếu Ollama cục bộ không kiểm tra key, ô key bắt buộc có thể điền giá trị như `ollama`.
-- Chọn model đã có trên máy chủ đó. HaizFlow không tự tải model Ollama.
+- Chọn model đã có trên máy chủ đó. IcebearSub không tự tải model Ollama.
 
 Hộp nhập model trong dự án có các cách xuất JSON. Chọn cách mà máy chủ/model hỗ trợ. Máy chủ truy cập được không cần xác thực chỉ được báo là kết nối được, không coi đó là bằng chứng key hợp lệ.
 

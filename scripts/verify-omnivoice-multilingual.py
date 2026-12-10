@@ -31,7 +31,7 @@ def main():
         parser.error("Evidence must be outside, and must not contain, the source workspace.")
     output.mkdir(parents=True, exist_ok=True)
     os.environ.update(
-        HAIZFLOW_SMOKE_TEST="1",
+        ICEBEARSUB_SMOKE_TEST="1",
         RUNTIME_DATA_DIR=str(output / "runtime"),
         CACHE_DIR=str(output / "cache"),
         TMP_DIR=str(output / "tmp"),
@@ -48,10 +48,10 @@ def main():
     def save():
         report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    from haizflow.core.memory import GIB, memory_snapshot
-    from haizflow.pipeline import omnivoice_tts as voice
-    from haizflow.pipeline import tts_quality
-    from haizflow.utils.ffmpeg import _binary, get_video_duration
+    from icebearsub.core.memory import GIB, memory_snapshot
+    from icebearsub.pipeline import omnivoice_tts as voice
+    from icebearsub.pipeline import tts_quality
+    from icebearsub.utils.ffmpeg import _binary, get_video_duration
 
     def run(command):
         return subprocess.run(command, check=True, capture_output=True, timeout=300)
@@ -214,8 +214,8 @@ def main():
         report["released_vram_mib"] = round(torch.cuda.memory_allocated() / 1024**2, 1)
         save()
     elif args.stage == "render":
-        from haizflow.pipeline import audio_timeline, render, subtitle
-        from haizflow.schemas.video import CropSettings, SubtitleStyle
+        from icebearsub.pipeline import audio_timeline, render, subtitle
+        from icebearsub.schemas.video import CropSettings, SubtitleStyle
 
         for module in (audio_timeline, render, subtitle):
             module.log_to_video = lambda video_id, message, **kwargs: print(message, flush=True)

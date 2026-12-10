@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-SAMPLES = ROOT / "src/haizflow/desktop/assets/voice_samples"
+SAMPLES = ROOT / "src/icebearsub/desktop/assets/voice_samples"
 TEXTS = {
     "vi": "Hôm nay trời rất đẹp. Chúng ta hãy cùng bắt đầu một câu chuyện mới nhé.",
     "en": "It is a beautiful day today. Let us begin a new story together, and see what happens next.",
@@ -67,10 +67,10 @@ def main():
     if output.is_relative_to(SAMPLES.resolve()):
         parser.error("Candidate output must be outside the packaged asset tree.")
     output.mkdir(parents=True, exist_ok=True)
-    os.environ.update(MODELS_DIR=str(args.models.resolve()), HAIZFLOW_SMOKE_TEST="1",
+    os.environ.update(MODELS_DIR=str(args.models.resolve()), ICEBEARSUB_SMOKE_TEST="1",
                       RUNTIME_DATA_DIR=str(output / "runtime"), TMP_DIR=str(output / "tmp"),
                       HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", OMP_NUM_THREADS="2")
-    from haizflow.pipeline import omnivoice_tts as voice
+    from icebearsub.pipeline import omnivoice_tts as voice
 
     languages = args.languages.split(",")
     voices = args.voices.split(",") if args.voices else list(voice.OMNIVOICE_VOICE_INSTRUCTIONS)
@@ -79,7 +79,7 @@ def main():
     plan_path = output / "candidates.json"
     plan = json.loads(plan_path.read_text("utf-8")) if plan_path.exists() else {}
     if args.stage == "synthesize":
-        from haizflow.core.memory import GIB, memory_snapshot
+        from icebearsub.core.memory import GIB, memory_snapshot
         memory = memory_snapshot()
         # This opt-in builder runs ONE short GPU item at a time, with the ASR
         # verifier in another process afterwards. Still require both physical
@@ -134,8 +134,8 @@ def main():
     import soundfile as sf
     from faster_whisper import WhisperModel
 
-    from haizflow.pipeline.omnivoice_references import REFERENCE_ROOT
-    from haizflow.pipeline.tts_quality import active_speech_rms, validate_speech_waveform
+    from icebearsub.pipeline.omnivoice_references import REFERENCE_ROOT
+    from icebearsub.pipeline.tts_quality import active_speech_rms, validate_speech_waveform
 
     asr = WhisperModel(str(args.models / "whisper" / args.asr_model), device=args.asr_device,
                        compute_type="int8_float16" if args.asr_device == "cuda" else "int8",

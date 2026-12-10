@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from haizflow.pipeline import omnivoice_tts as voice
-from haizflow.core.memory import MemorySnapshot
+from icebearsub.pipeline import omnivoice_tts as voice
+from icebearsub.core.memory import MemorySnapshot
 
 
 class FakeCudaOom(RuntimeError):
@@ -196,7 +196,7 @@ class OmniVoiceBatchTests(unittest.TestCase):
                      patch.object(voice, "_cancel_idle_shutdown"), \
                      patch.object(voice, "_schedule_idle_shutdown") as idle, \
                      patch.object(voice, "_stop_persistent_worker_unlocked") as stop, \
-                     patch("haizflow.core.memory.memory_snapshot", return_value=MemorySnapshot(
+                     patch("icebearsub.core.memory.memory_snapshot", return_value=MemorySnapshot(
                          usable_bytes=total * 1024**3, available_bytes=ram,
                          process_commit_available_bytes=None if commit is None else commit * 1024**3,
                      )):
@@ -237,7 +237,7 @@ class OmniVoiceBatchTests(unittest.TestCase):
                 # tests; isolate it here so it cannot erase marker identity.
                 with (patch.object(voice, "_write_status_file",
                                    side_effect=lambda _path, payload: statuses.append(payload)),
-                      patch("haizflow.pipeline.tts_quality.calibrate_omnivoice_level",
+                      patch("icebearsub.pipeline.tts_quality.calibrate_omnivoice_level",
                             side_effect=lambda wave, rate: wave)):
                     self.assertEqual(voice._worker_main(str(path), runtime), 0)
                 self.assertEqual([entry[0] for entry in writes], [f"{index}.wav" for index in range(1, 6)])

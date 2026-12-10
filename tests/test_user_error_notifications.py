@@ -10,9 +10,9 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
-from haizflow.desktop.qml_controller import HaizFlowController
+from icebearsub.desktop.qml_controller import IcebearSubController
 
-QML = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+QML = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
 _APP = None
 
 
@@ -116,8 +116,8 @@ def test_success_details_do_not_write_fake_error_to_log(scene, caplog):
     _, host, _ = scene
     snapshots = []
     host.technicalErrorLogRequested.connect(lambda title, text: snapshots.append(text))
-    caplog.set_level(logging.INFO, logger="haizflow.user_errors")
-    HaizFlowController.showAlertDetails(host, "Xuất video thành công", "E:/hongnguyenky/lo2.mp4", "success", "")
+    caplog.set_level(logging.INFO, logger="icebearsub.user_errors")
+    IcebearSubController.showAlertDetails(host, "Xuất video thành công", "E:/hongnguyenky/lo2.mp4", "success", "")
     assert snapshots and "[INFO]" in snapshots[0] and "[ERROR]" not in snapshots[0]
     assert caplog.records[-1].levelno == logging.INFO
 
@@ -205,7 +205,7 @@ def test_backend_diagnostics_capture_origin_without_selected_project_lookup():
     host = Host()
     captured = []
     host.technicalErrorLogRequested.connect(lambda title, text: captured.append((title, text)))
-    HaizFlowController.showErrorDetails(host, "Project A", "RuntimeError: worker stopped", "A engine log")
+    IcebearSubController.showErrorDetails(host, "Project A", "RuntimeError: worker stopped", "A engine log")
     assert captured[0][0] == "Project A"
     assert "RuntimeError: worker stopped" in captured[0][1] and "A engine log" in captured[0][1]
 

@@ -1,4 +1,4 @@
-# HaizFlow help
+# IcebearSub help
 
 [Home](../README.md) · [Installation](install.md) · [User guide](user-guide.md) · [Tiếng Việt](support.vi.md)
 
@@ -39,7 +39,7 @@ Use **Move location** in Resource packs to relocate resources. Let the operation
 
 ## MCP connection
 
-Keep HaizFlow open and enable **Settings → MCP**. **Check HaizFlow** checks the app side; then send the test prompt from your agent. If you moved or updated HaizFlow, copy the current connection details again. Do not use a normal GUI launch command as an MCP server. See the [MCP guide](mcp.md).
+Keep IcebearSub open and enable **Settings → MCP**. **Check IcebearSub** checks the app side; then send the test prompt from your agent. If you moved or updated IcebearSub, copy the current connection details again. Do not use a normal GUI launch command as an MCP server. See the [MCP guide](mcp.md).
 
 ## Error notifications
 
@@ -51,9 +51,9 @@ The installer is unsigned. Windows may show an unknown publisher or apply a poli
 
 ## Contact support
 
-Open a request on [GitHub Issues](https://github.com/MachHongHai/HaizFlow/issues) and include:
+Open a request on [GitHub Issues](https://github.com/MachHongHai/IcebearSub/issues) and include:
 
-1. Your HaizFlow and Windows versions.
+1. Your IcebearSub and Windows versions.
 2. The steps and tool/model name.
 3. A notification screenshot or relevant log with private information removed.
 4. Your CPU/GPU mode and resource-pack status.

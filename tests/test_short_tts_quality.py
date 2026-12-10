@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from haizflow.pipeline import manual_tools, process_video
-from haizflow.pipeline import omnivoice_tts as voice
-from haizflow.pipeline.tts_quality import (
+from icebearsub.pipeline import manual_tools, process_video
+from icebearsub.pipeline import omnivoice_tts as voice
+from icebearsub.pipeline.tts_quality import (
     active_speech_rms,
     match_quiet_speech_level,
     short_phrase_generation_options,
@@ -48,7 +48,7 @@ def test_short_policy_invalidates_only_short_local_clips_not_edge_or_long_cache(
     video = SimpleNamespace(speaker_mode="single", tts_voice="omnivoice:female", tts_provider="omnivoice-gpu",
                             target_language="vi", files={}, manual_tool_generations={})
     segments = [{"text": "Đồ ngốc!"}, {"text": "Đây là một câu dài vẫn được giữ nguyên trong cache."}]
-    from haizflow.pipeline import tts_quality
+    from icebearsub.pipeline import tts_quality
     first = manual_tools._voice_clip_signatures(video, segments)
     with patch.object(tts_quality, "SHORT_PHRASE_VERSION", "another-test-policy"):
         changed = manual_tools._voice_clip_signatures(video, segments)
@@ -159,7 +159,7 @@ def test_isolated_stationary_beeps_remain_blocked_across_sample_rates(rate, freq
 
 
 def test_number_policy_invalidates_only_numeric_local_cache():
-    from haizflow.pipeline import tts_quality
+    from icebearsub.pipeline import tts_quality
     video = SimpleNamespace(speaker_mode="single", tts_voice="omnivoice:male", tts_provider="omnivoice-gpu",
                             target_language="vi", files={}, manual_tool_generations={})
     segments = [{"text": "90.000 đô la."}, {"text": "Đây là một câu nói dài hoàn toàn bình thường."}]
@@ -207,7 +207,7 @@ def test_worker_retries_beeps_once_without_changing_voice_or_publishing_bad_audi
 
 
 def test_auto_checkpoint_includes_numeric_policy_without_invalidating_other_inputs():
-    from haizflow.pipeline import tts_quality
+    from icebearsub.pipeline import tts_quality
     video = SimpleNamespace(speaker_mode="single", tts_voice="omnivoice:male", tts_provider="omnivoice-gpu",
                             target_language="vi", files={})
     segments = [{"text": "90.000 đô la."}]
@@ -300,7 +300,7 @@ def test_worker_levels_quiet_numeric_and_regular_speech_on_cpu_and_gpu(tmp_path,
 
 @pytest.mark.parametrize('level', [.06, .10, .12, .18, .25])
 def test_omnivoice_matches_current_vieneu_active_level_without_changing_dynamics(level):
-    from haizflow.pipeline.tts_quality import calibrate_omnivoice_level
+    from icebearsub.pipeline.tts_quality import calibrate_omnivoice_level
 
     wave = fake_speech_wave()
     wave *= level / active_speech_rms(wave, 24000)
@@ -312,7 +312,7 @@ def test_omnivoice_matches_current_vieneu_active_level_without_changing_dynamics
 
 
 def test_omnivoice_leveling_never_lifts_silence_or_exceeds_peak_headroom():
-    from haizflow.pipeline.tts_quality import calibrate_omnivoice_level
+    from icebearsub.pipeline.tts_quality import calibrate_omnivoice_level
 
     silent = np.zeros(24000, dtype=np.float32)
     assert np.array_equal(calibrate_omnivoice_level(silent, 24000), silent)

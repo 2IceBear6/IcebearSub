@@ -26,7 +26,7 @@ def main():
         parser.error("Evidence must be outside, and not contain, the source workspace.")
     output.mkdir(parents=True, exist_ok=True)
     os.environ.update(
-        HAIZFLOW_SMOKE_TEST="1",
+        ICEBEARSUB_SMOKE_TEST="1",
         RUNTIME_DATA_DIR=str(output / "runtime"),
         CACHE_DIR=str(output / "cache"),
         TMP_DIR=str(output / "tmp"),
@@ -36,11 +36,11 @@ def main():
 
     import onnxruntime as ort
 
-    from haizflow.core.model_integrity import verify_subtitle_ocr_models
-    from haizflow.pipeline import ocr_runtime
-    from haizflow.pipeline.ocr_runtime import CPU, _create_engine, preferred_provider
-    from haizflow.pipeline.subtitle_ocr import _ocr_candidates, select_subtitle_region
-    from haizflow.utils.ffmpeg import _binary, get_video_dimensions, get_video_duration
+    from icebearsub.core.model_integrity import verify_subtitle_ocr_models
+    from icebearsub.pipeline import ocr_runtime
+    from icebearsub.pipeline.ocr_runtime import CPU, _create_engine, preferred_provider
+    from icebearsub.pipeline.subtitle_ocr import _ocr_candidates, select_subtitle_region
+    from icebearsub.utils.ffmpeg import _binary, get_video_dimensions, get_video_duration
 
     models = verify_subtitle_ocr_models(args.models.resolve())
     width, height = get_video_dimensions(str(source))
@@ -99,7 +99,7 @@ def main():
         engine(str(paths[0]))  # Warm-up excluded from the timed sample loop.
         started = time.perf_counter()
         candidates = []
-        with patch("haizflow.pipeline.subtitle_ocr._ocr_engine", return_value=engine):
+        with patch("icebearsub.pipeline.subtitle_ocr._ocr_engine", return_value=engine):
             for index, path in enumerate(paths, 1):
                 candidates.extend(_ocr_candidates(path, index, target_width, target_height))
         elapsed = time.perf_counter() - started

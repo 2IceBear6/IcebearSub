@@ -10,12 +10,12 @@ from unittest.mock import patch
 
 import pytest
 
-from haizflow.core.startup_arguments import mcp_server_arguments
-from haizflow.mcp.protocol import launch_configuration
+from icebearsub.core.startup_arguments import mcp_server_arguments
+from icebearsub.mcp.protocol import launch_configuration
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ENDPOINT = "HaizFlow-MCP-" + "a" * 32
+ENDPOINT = "IcebearSub-MCP-" + "a" * 32
 
 
 @pytest.mark.parametrize("arguments", [
@@ -54,8 +54,8 @@ def test_mcp_flag_with_no_arguments_still_routes_to_mcp_parser():
 def test_frozen_configuration_keeps_every_argument_separate(client):
     with patch.object(sys, "frozen", True, create=True):
         text = launch_configuration(ENDPOINT, client)
-    config = (tomllib.loads(text)["mcp_servers"]["haizflow"] if client == "codex"
-              else json.loads(text)["mcpServers"]["haizflow"])
+    config = (tomllib.loads(text)["mcp_servers"]["icebearsub"] if client == "codex"
+              else json.loads(text)["mcpServers"]["icebearsub"])
     assert config["args"] == ["--mcp-server", "--endpoint", ENDPOINT, "--tool-profile", "compact"]
     assert mcp_server_arguments(config["args"]) == config["args"][1:]
 
@@ -67,12 +67,12 @@ def test_bad_combined_argument_exits_before_importing_runtime_or_desktop():
         "import runpy, sys\n"
         "class BlockRuntime:\n"
         "    def find_spec(self, fullname, path=None, target=None):\n"
-        "        if fullname in ('haizflow.config', 'haizflow.desktop.main', 'PySide6'):\n"
+        "        if fullname in ('icebearsub.config', 'icebearsub.desktop.main', 'PySide6'):\n"
         "            raise AssertionError('MCP reached GUI/runtime: ' + fullname)\n"
         "sys.meta_path.insert(0, BlockRuntime())\n"
-        f"sys.argv = [{str(ROOT / 'haizflow_desktop.py')!r}, "
+        f"sys.argv = [{str(ROOT / 'icebearsub_desktop.py')!r}, "
         f"'--mcp-server --endpoint {ENDPOINT} --tool-profile compact']\n"
-        f"runpy.run_path({str(ROOT / 'haizflow_desktop.py')!r}, run_name='__main__')\n"
+        f"runpy.run_path({str(ROOT / 'icebearsub_desktop.py')!r}, run_name='__main__')\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", source], cwd=ROOT, env=os.environ.copy(),
@@ -90,19 +90,19 @@ def test_bad_combined_argument_exits_before_importing_runtime_or_desktop():
     (["--mcp-server", "--endpoint", ENDPOINT, "--tool-profile", "wrong"], 2, "invalid choice"),
     (["--mcp-server", "--endpoint", ENDPOINT, "--unknown"], 2, "unrecognized arguments"),
     (["--mcp-server", f"--endpoint {ENDPOINT}"], 2, "--endpoint"),
-    (["--mcp-server", "--help"], 0, "HaizFlow local MCP stdio server"),
+    (["--mcp-server", "--help"], 0, "IcebearSub local MCP stdio server"),
 ])
 def test_real_mcp_parser_errors_and_help_never_import_gui(arguments, code, message):
     source = (
         "import runpy, sys, types\n"
-        "sys.modules['haizflow.config'] = types.ModuleType('haizflow.config')\n"
+        "sys.modules['icebearsub.config'] = types.ModuleType('icebearsub.config')\n"
         "class BlockGUI:\n"
         "    def find_spec(self, fullname, path=None, target=None):\n"
-        "        if fullname in ('haizflow.desktop.main', 'PySide6', 'haizflow.startup_splash'):\n"
+        "        if fullname in ('icebearsub.desktop.main', 'PySide6', 'icebearsub.startup_splash'):\n"
         "            raise AssertionError('MCP reached GUI: ' + fullname)\n"
         "sys.meta_path.insert(0, BlockGUI())\n"
-        f"sys.argv = {[str(ROOT / 'haizflow_desktop.py'), *arguments]!r}\n"
-        f"runpy.run_path({str(ROOT / 'haizflow_desktop.py')!r}, run_name='__main__')\n"
+        f"sys.argv = {[str(ROOT / 'icebearsub_desktop.py'), *arguments]!r}\n"
+        f"runpy.run_path({str(ROOT / 'icebearsub_desktop.py')!r}, run_name='__main__')\n"
     )
     result = subprocess.run(
         [sys.executable, "-c", source], cwd=ROOT, env=os.environ.copy(),

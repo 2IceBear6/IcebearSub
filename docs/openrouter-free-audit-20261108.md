@@ -3,7 +3,7 @@
 ## Phạm vi và kết quả
 
 Đã gọi thực tế 9 model text/JSON miễn phí trong danh mục công khai, qua bộ
-chuyển đổi dịch đang dùng của HaizFlow. Mỗi mẫu có 2 câu; lượt mở rộng có 6 câu
+chuyển đổi dịch đang dùng của IcebearSub. Mỗi mẫu có 2 câu; lượt mở rộng có 6 câu
 Anh → Việt. Kiểm tra đủ ID, thứ tự, JSON và đọc đối chiếu bản dịch.
 Không dùng phụ đề của người dùng, không sửa dự án, không gọi model tính phí.
 Mỗi lần thử giới hạn một POST, không tự retry; định tuyến có `max_price=0`

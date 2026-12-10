@@ -1,13 +1,13 @@
 <div align="center">
-  <img src="docs/images/haizflow-mark-transparent.png" width="96" alt="Logo HaizFlow">
-  <h1>HaizFlow</h1>
+  <img src="docs/images/icebearsub-mark-transparent.png" width="96" alt="Logo IcebearSub">
+  <h1>IcebearSub</h1>
   <p><strong>Ứng dụng miễn phí để tải, dịch, tạo phụ đề và lồng tiếng video trên Windows.</strong></p>
-  <p><a href="https://github.com/MachHongHai/HaizFlow/releases/download/v1.0.6/HaizFlow-1.0.6-Setup.exe">Cài đặt</a> · <a href="docs/user-guide.vi.md">Hướng dẫn sử dụng</a> · <a href="docs/support.vi.md">Trợ giúp</a> · <a href="README.md">English</a></p>
+  <p><a href="https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe">Cài đặt</a> · <a href="docs/user-guide.vi.md">Hướng dẫn sử dụng</a> · <a href="docs/support.vi.md">Trợ giúp</a> · <a href="README.md">English</a></p>
 </div>
 
 ## Giới thiệu
 
-HaizFlow giúp bạn tải video, dịch nội dung, tạo phụ đề và lồng tiếng. Bạn có thể xử lý từng video hoặc hàng loạt, che phụ đề gốc và tạo giọng đọc cho video có nhiều người nói. Video sau khi xử lý có thể đăng lên mạng xã hội qua Zernio.
+IcebearSub giúp bạn tải video, dịch nội dung, tạo phụ đề và lồng tiếng. Bạn có thể xử lý từng video hoặc hàng loạt, che phụ đề gốc và tạo giọng đọc cho video có nhiều người nói. Video sau khi xử lý có thể đăng lên mạng xã hội qua Zernio.
 
 Ứng dụng có chế độ Tự động để chạy các bước bạn đã chọn và trình sửa Thủ công để kiểm tra, chỉnh lại phụ đề hoặc giọng đọc trước khi xuất video.
 
@@ -40,7 +40,7 @@ Xem trước video, chỉnh phụ đề và chọn giọng đọc phù hợp tr�
 
 Tìm dự án gần đây, lọc theo loại và tạo dự án mới.
 
-![Trang chủ HaizFlow với các thẻ dự án và bộ lọc tìm kiếm](docs/images/screenshots/home-2026-10-11.png)
+![Trang chủ IcebearSub với các thẻ dự án và bộ lọc tìm kiếm](docs/images/screenshots/home-2026-10-11.png)
 
 ### Xử lý tự động
 
@@ -68,7 +68,7 @@ Chọn API sử dụng tại **Cài đặt → API Key**. Trong từng dự án,
 
 ### MCP
 
-Mở **Cài đặt → MCP** để bật kết nối cục bộ, xem quyền và sao chép thông tin kết nối cho agent. **Kiểm tra HaizFlow** kiểm tra phía app; cần thử lại từ agent để xác nhận cả hai phía.
+Mở **Cài đặt → MCP** để bật kết nối cục bộ, xem quyền và sao chép thông tin kết nối cho agent. **Kiểm tra IcebearSub** kiểm tra phía app; cần thử lại từ agent để xác nhận cả hai phía.
 
 ![Cài đặt MCP với nút bật kết nối cục bộ và hướng dẫn kết nối agent theo từng bước](docs/images/screenshots/mcp-settings-1.0.6.png)
 
@@ -102,9 +102,9 @@ Gemini, Zernio và các dịch vụ bên ngoài có điều khoản, hạn mức
 
 ## Cài đặt và bắt đầu
 
-**[Tải bộ cài Windows](https://github.com/MachHongHai/HaizFlow/releases/download/v1.0.6/HaizFlow-1.0.6-Setup.exe).** Chỉ mở file EXE này; không cần tải hoặc giải nén các tệp Core. Bản 1.0.2–1.0.5 có thể cập nhật trực tiếp trong app. Launcher/updater mới được thay an toàn sau lần thoát bình thường đầu tiên của 1.0.6; lần mở tiếp theo dùng bộ khởi động mới, không cần cài lại. Cập nhật bộ xử lý CPU/GPU trong Gói tài nguyên khi app yêu cầu; model và dự án đã có được giữ nguyên. [Thông tin phiên bản và cài đặt](https://github.com/MachHongHai/HaizFlow/releases/latest).
+**[Tải bộ cài Windows](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** Chỉ mở file EXE này; không cần tải hoặc giải nén các tệp Core. Bản 1.0.2–1.0.5 có thể cập nhật trực tiếp trong app. Launcher/updater mới được thay an toàn sau lần thoát bình thường đầu tiên của 1.0.6; lần mở tiếp theo dùng bộ khởi động mới, không cần cài lại. Cập nhật bộ xử lý CPU/GPU trong Gói tài nguyên khi app yêu cầu; model và dự án đã có được giữ nguyên. [Thông tin phiên bản và cài đặt](https://github.com/MachHongHai/IcebearSub/releases/latest).
 
-1. Cài và mở HaizFlow. Giao diện mặc định là tiếng Việt.
+1. Cài và mở IcebearSub. Giao diện mặc định là tiếng Việt.
 2. Chọn CPU hoặc GPU NVIDIA trong **Cài đặt → Chung** và cài các gói cần dùng trong **Gói tài nguyên**.
 3. Tạo dự án **Tự động**, **Thủ công** hoặc **Hàng loạt**, rồi thêm video.
 4. Chọn ngôn ngữ, model và giọng đọc nếu cần. Chạy xử lý, kiểm tra kết quả rồi **Xuất** video.
@@ -117,22 +117,22 @@ Xem [hướng dẫn cài đặt](docs/install.vi.md) để chọn gói CPU/GPU, 
 
 ## Kết nối AI agent (MCP)
 
-Kết nối Claude, Codex, Antigravity hoặc agent hỗ trợ stdio tại **Cài đặt → MCP** và giữ HaizFlow mở. Bật MCP sẽ cấp các quyền cho phiên hiện tại; bạn có thể tắt từng quyền không muốn cấp. Khi đã có quyền, xử lý, xóa và đăng bài không cần xác nhận lần nữa trong trang MCP của HaizFlow; ứng dụng agent vẫn có thể hỏi theo chính sách riêng. MCP và quyền được đặt lại khi thoát app. Xem [hướng dẫn MCP](docs/mcp.vi.md).
+Kết nối Claude, Codex, Antigravity hoặc agent hỗ trợ stdio tại **Cài đặt → MCP** và giữ IcebearSub mở. Bật MCP sẽ cấp các quyền cho phiên hiện tại; bạn có thể tắt từng quyền không muốn cấp. Khi đã có quyền, xử lý, xóa và đăng bài không cần xác nhận lần nữa trong trang MCP của IcebearSub; ứng dụng agent vẫn có thể hỏi theo chính sách riêng. MCP và quyền được đặt lại khi thoát app. Xem [hướng dẫn MCP](docs/mcp.vi.md).
 
 ## Giấy phép và sử dụng thương mại
 
-HaizFlow miễn phí sử dụng theo [HaizFlow Source-Available 1.0](LICENSE). Đây không phải giấy phép nguồn mở OSI; điều kiện phân phối lại, đóng gói lại và kinh doanh phần mềm được quy định trong LICENSE.
+IcebearSub miễn phí sử dụng theo [IcebearSub Source-Available 1.0](LICENSE). Đây không phải giấy phép nguồn mở OSI; điều kiện phân phối lại, đóng gói lại và kinh doanh phần mềm được quy định trong LICENSE.
 
-**Model OmniVoice hiện tại chỉ được cấp phép cho mục đích phi thương mại.** Không mặc định dùng model này cho quảng cáo, video kiếm tiền hoặc công việc khách hàng khi chưa có quyền phù hợp. Giấy phép của HaizFlow không thay thế giấy phép model.
+**Model OmniVoice hiện tại chỉ được cấp phép cho mục đích phi thương mại.** Không mặc định dùng model này cho quảng cáo, video kiếm tiền hoặc công việc khách hàng khi chưa có quyền phù hợp. Giấy phép của IcebearSub không thay thế giấy phép model.
 
 Bạn cần có quyền sử dụng video, nhạc và mẫu giọng được đưa vào ứng dụng. Xem [NOTICE](NOTICE) và [thông báo thành phần bên thứ ba](THIRD_PARTY_NOTICES.md). [Hồ sơ giấy phép](docs/licensing-review.md) và [dự thảo không có hiệu lực](legal/LICENSE-SOURCE-AVAILABLE-DRAFT.md) được lưu riêng.
 
-Ứng dụng dùng Qt/PySide theo LGPL và FFmpeg theo GPL/LGPL, tùy thành phần. [Nguồn thư viện đi kèm](https://github.com/MachHongHai/HaizFlow/releases/download/v1.0.0/HaizFlow-1.0.0-ThirdPartySources.zip) và [hướng dẫn thay thư viện](docs/third-party-library-replacement.md) được cung cấp riêng; quyền theo giấy phép của các thư viện vẫn được giữ nguyên.
+Ứng dụng dùng Qt/PySide theo LGPL và FFmpeg theo GPL/LGPL, tùy thành phần. [Nguồn thư viện đi kèm](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) và [hướng dẫn thay thư viện](docs/third-party-library-replacement.md) được cung cấp riêng; quyền theo giấy phép của các thư viện vẫn được giữ nguyên.
 
 ## Hỗ trợ và đóng góp
 
-Xem [Trợ giúp](docs/support.vi.md) để quản lý tài nguyên, API key và dữ liệu. Bạn cũng có thể [gửi góp ý hoặc yêu cầu hỗ trợ](https://github.com/MachHongHai/HaizFlow/issues). Không gửi API key hoặc dữ liệu riêng tư.
+Xem [Trợ giúp](docs/support.vi.md) để quản lý tài nguyên, API key và dữ liệu. Bạn cũng có thể [gửi góp ý hoặc yêu cầu hỗ trợ](https://github.com/MachHongHai/IcebearSub/issues). Không gửi API key hoặc dữ liệu riêng tư.
 
 Phần cài đặt từ mã nguồn, kiểm thử và đóng gói nằm trong [hướng dẫn phát triển](docs/development.vi.md). Xem [tài liệu kỹ thuật](docs/README.vi.md) nếu bạn muốn đóng góp mã.
 
-HaizFlow do **Mạch Hồng Hải** phát triển. Bạn có thể [đánh dấu sao repository](https://github.com/MachHongHai/HaizFlow) để theo dõi dự án.
+IcebearSub do **Mạch Hồng Hải** phát triển. Bạn có thể [đánh dấu sao repository](https://github.com/MachHongHai/IcebearSub) để theo dõi dự án.

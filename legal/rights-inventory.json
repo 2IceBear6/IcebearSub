@@ -7,28 +7,28 @@
   "exclusive_ownership_verified": false,
   "separate_or_unverified_material": [
     {
-      "path": "src/haizflow/vendor/douyin_xbogus.py",
+      "path": "src/icebearsub/vendor/douyin_xbogus.py",
       "owner": "Evil0ctal",
       "license": "Apache-2.0"
     },
     {
-      "path": "src/haizflow/desktop/qml/icons",
+      "path": "src/icebearsub/desktop/qml/icons",
       "owner": "Microsoft and respective authors",
       "license": "MIT, per curated notice"
     },
     {
-      "path": "src/haizflow/assets/fonts",
+      "path": "src/icebearsub/assets/fonts",
       "owner": "Bangers, Noto CJK, Dela Gothic One and Pretendard authors; respective copyright notices retained in bundled OFL files",
       "license": "SIL OFL-1.1"
     },
     {
-      "path": "src/haizflow/desktop/assets/branding",
+      "path": "src/icebearsub/desktop/assets/branding",
       "owner": "Redistribution rights attested by the project owner; not independently verified",
-      "license": "Owner-authorized redistribution in HaizFlow",
+      "license": "Owner-authorized redistribution in IcebearSub",
       "permission_evidence": "legal/reviews/owner-assets-and-omnivoice-2026-10-04.md"
     },
     {
-      "path": "src/haizflow/desktop/assets/voice_samples",
+      "path": "src/icebearsub/desktop/assets/voice_samples",
       "owner": "Redistribution rights attested by the project owner; not independently verified",
       "license": "Owner-authorized preview redistribution; no blanket commercial model-use permission",
       "permission_evidence": "legal/reviews/owner-assets-and-omnivoice-2026-10-04.md"
@@ -48,11 +48,11 @@
   "scope_approved_by": "Mạch Hồng Hải",
   "scope_approved_at": "2026-10-01",
   "approved_scope": [
-    "src/haizflow",
+    "src/icebearsub",
     "scripts",
     "installer",
     "docs",
     "tests"
   ],
-  "scope_basis": "Owner states HaizFlow has a sole developer. Separately licensed and unverified material below remains excluded; no third-party rights assigned."
+  "scope_basis": "Owner states IcebearSub has a sole developer. Separately licensed and unverified material below remains excluded; no third-party rights assigned."
 }

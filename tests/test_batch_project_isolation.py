@@ -13,13 +13,13 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 
-from haizflow.desktop.project_commands_controller import ProjectCommandsController
-from haizflow.desktop.processing_lifecycle_controller import ProcessingLifecycleController
-from haizflow.desktop.qml_controller import HaizFlowController  # noqa: F401 - register QML facade before Qt engines
-from haizflow.desktop.subtitle_overlay_renderer import SubtitleOverlayRenderer
-from haizflow.desktop.video_export_controller import VideoExportController
-from haizflow.schemas.video import VideoConfig
-from haizflow.services import batch_settings, processing_runs, video_export, video_store
+from icebearsub.desktop.project_commands_controller import ProjectCommandsController
+from icebearsub.desktop.processing_lifecycle_controller import ProcessingLifecycleController
+from icebearsub.desktop.qml_controller import IcebearSubController  # noqa: F401 - register QML facade before Qt engines
+from icebearsub.desktop.subtitle_overlay_renderer import SubtitleOverlayRenderer
+from icebearsub.desktop.video_export_controller import VideoExportController
+from icebearsub.schemas.video import VideoConfig
+from icebearsub.services import batch_settings, processing_runs, video_export, video_store
 
 _APP = None
 
@@ -123,7 +123,7 @@ def test_batch_preparation_is_async_subset_and_keeps_owner_after_navigation(app,
     monkeypatch.setattr(video_store, "update_video", Mock())
     monkeypatch.setattr(ProjectCommandsController, "_resources_ready_for_videos", lambda *_: True)
     monkeypatch.setattr(processing_runs, "arm_export", lambda _: "run")
-    monkeypatch.setattr("haizflow.pipeline.process_registry.prepare_video_resume", Mock())
+    monkeypatch.setattr("icebearsub.pipeline.process_registry.prepare_video_resume", Mock())
     exporter = VideoExportController(host)
     exporter.timer.stop()
     try:
@@ -148,7 +148,7 @@ def test_batch_preparation_is_async_subset_and_keeps_owner_after_navigation(app,
 
 def test_batch_scope_defaults_to_unfinished_and_can_select_arbitrary_video(app):
     from pathlib import Path
-    qml = Path(__file__).resolve().parents[1] / "src/haizflow/desktop/qml"
+    qml = Path(__file__).resolve().parents[1] / "src/icebearsub/desktop/qml"
     engine = QQmlEngine()
     component = QQmlComponent(engine)
     component.setData(f'''import QtQuick
@@ -212,7 +212,7 @@ def test_batch_conflicts_only_count_existing_files_for_scoped_videos(app, tmp_pa
 
         second.unlink()
         monkeypatch.setattr(video_store, "update_video", Mock())
-        monkeypatch.setattr("haizflow.desktop.video_export_controller.current_render", lambda *_a, **_k: True)
+        monkeypatch.setattr("icebearsub.desktop.video_export_controller.current_render", lambda *_a, **_k: True)
         monkeypatch.setattr(exporter, "launch", Mock())
         assert exporter.start_batch_to("batch", ["first", "second"], "source", str(tmp_path),
                                        process=False, overwrite=True, confirmed_conflicts=checked)
@@ -245,7 +245,7 @@ def test_apply_all_resynchronizes_selected_editor_before_autosave(monkeypatch):
         return records[key]
     monkeypatch.setattr(video_store, "update_video", update)
     monkeypatch.setattr(batch_settings, "stage_asset", lambda *_: "")
-    monkeypatch.setattr("haizflow.services.project_store.save_batch_settings", Mock())
+    monkeypatch.setattr("icebearsub.services.project_store.save_batch_settings", Mock())
     assert commands.apply_batch_settings_values("batch", {"watermarkText": "new",
         "translationModel": "gemini-3.5-flash-lite", "ttsProvider": "vieneu",
         "ttsVoice": "vieneu:Trúc Ly", "speakerMode": "multiple"}, True)
@@ -258,8 +258,8 @@ def test_apply_all_resynchronizes_selected_editor_before_autosave(monkeypatch):
 
 
 def test_reentrant_selection_signal_cannot_read_previous_project_caption_cache(app):
-    from haizflow.desktop.manual_editor_document_model import ManualEditorDocumentModel
-    from haizflow.schemas.editor import EditorDocument, EditorClip
+    from icebearsub.desktop.manual_editor_document_model import ManualEditorDocumentModel
+    from icebearsub.schemas.editor import EditorDocument, EditorClip
     model = ManualEditorDocumentModel()
     old = EditorDocument(video_id="w3", clips=[EditorClip(clip_id="old", segment_id="old", track_id="subtitles",
         kind="subtitle", name="Caption from w3", duration_ms=1000)])
@@ -357,7 +357,7 @@ def test_batch_removal_projection_tracks_owners_without_progress_churn():
     commands = SimpleNamespace(_video_deletions={"deleting"})
     host = SimpleNamespace(_processing_queue=queue, _video_exports=exports, _project_commands=commands,
                            _batch_video_removal_blocks=set(), batchVideoRemovalChanged=Mock())
-    refresh = HaizFlowController._refresh_batch_video_removal_blocks
+    refresh = IcebearSubController._refresh_batch_video_removal_blocks
     refresh(host)
     assert host._batch_video_removal_blocks == {"queued", "running", "preparing", "copying", "deleting"}
     refresh(host)
@@ -416,7 +416,7 @@ def test_batch_process_dialog_layout_and_scope_in_real_qml_window(app, tmp_path)
     component = QQmlComponent(engine)
     component.setData(f'''import QtQuick
 import QtQuick.Controls.Basic
-import "{(root / 'src/haizflow/desktop/qml').as_uri()}"
+import "{(root / 'src/icebearsub/desktop/qml').as_uri()}"
 ApplicationWindow {{ width: 1050; height: 780; visible: true; color: Theme.window
     QtObject {{ id: backend
         property bool videoExportBusy: false

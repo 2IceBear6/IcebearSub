@@ -4,7 +4,7 @@ import unicodedata
 
 import pytest
 
-from haizflow.core.subtitle_fonts import (
+from icebearsub.core.subtitle_fonts import (
     FONT_FILES,
     FONT_SAMPLES,
     ass_font_family,
@@ -14,10 +14,10 @@ from haizflow.core.subtitle_fonts import (
     font_supports_language,
     subtitle_font_for_text,
 )
-from haizflow.pipeline.render import _karaoke_font_directory, _write_positioned_ass
-from haizflow.schemas.editor import EditorClip, EditorTextStyle
-from haizflow.schemas.video import SubtitleStyle
-from haizflow.utils.ffmpeg import _binary
+from icebearsub.pipeline.render import _karaoke_font_directory, _write_positioned_ass
+from icebearsub.schemas.editor import EditorClip, EditorTextStyle
+from icebearsub.schemas.video import SubtitleStyle
+from icebearsub.utils.ffmpeg import _binary
 
 
 @pytest.mark.parametrize("language", FONT_SAMPLES)
@@ -64,7 +64,7 @@ def sample_for_family(family):
 def test_actual_libass_export_uses_selected_font_without_missing_glyphs(tmp_path, family):
     from fontTools.ttLib import TTFont
 
-    from haizflow.core.subtitle_fonts import bundled_font_path
+    from icebearsub.core.subtitle_fonts import bundled_font_path
 
     language, text = sample_for_family(family)
     source, target = tmp_path / "captions.srt", tmp_path / "captions.ass"
@@ -91,7 +91,7 @@ def test_all_faces_have_the_expected_qt_family_and_weight():
     from PySide6.QtGui import QFont, QFontInfo
     from PySide6.QtWidgets import QApplication
 
-    from haizflow.desktop.subtitle_fonts import qt_subtitle_font
+    from icebearsub.desktop.subtitle_fonts import qt_subtitle_font
 
     app = QApplication.instance() or QApplication([])
     for family in FONT_FILES:

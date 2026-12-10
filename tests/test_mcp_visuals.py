@@ -10,9 +10,9 @@ from unittest.mock import Mock
 import pytest
 from PIL import Image
 
-from haizflow.mcp import visuals
-from haizflow.mcp.server import create_server
-from haizflow.schemas.video import CropSettings, SubtitleStyle
+from icebearsub.mcp import visuals
+from icebearsub.mcp.server import create_server
+from icebearsub.schemas.video import CropSettings, SubtitleStyle
 
 
 @pytest.fixture
@@ -85,7 +85,7 @@ def test_sdk_delivers_images_and_checks_revision(media):
 
     async def run():
         async with Client(create_server(client), raise_exceptions=True) as session:
-            result = await session.call_tool("haizflow_preview_frames", {
+            result = await session.call_tool("icebearsub_preview_frames", {
                 "video_id": "visual-test", "times_seconds": [1.0], "view": "source",
             })
             assert any(item.type == "image" for item in result.content)
@@ -122,7 +122,7 @@ def test_sdk_rejects_images_from_stale_context(media):
 
     async def run():
         async with Client(create_server(client), raise_exceptions=False) as session:
-            result = await session.call_tool("haizflow_preview_frames", {
+            result = await session.call_tool("icebearsub_preview_frames", {
                 "video_id": "visual-test", "times_seconds": [1.0],
             })
             assert result.is_error

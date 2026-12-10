@@ -1,7 +1,7 @@
 import threading
 import time
 
-from haizflow.services import editor_view_state
+from icebearsub.services import editor_view_state
 
 
 def test_navigation_writes_are_coalesced_and_video_owned(monkeypatch):

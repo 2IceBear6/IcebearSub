@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from haizflow.mcp.client import DesktopClient, DesktopClientError
-from haizflow.mcp.protocol import PROTOCOL_VERSION
+from icebearsub.mcp.client import DesktopClient, DesktopClientError
+from icebearsub.mcp.protocol import PROTOCOL_VERSION
 
-ENDPOINT = "HaizFlow-MCP-" + "a" * 32
+ENDPOINT = "IcebearSub-MCP-" + "a" * 32
 
 
 def install_socket(monkeypatch, reply):
@@ -43,7 +43,7 @@ def install_socket(monkeypatch, reply):
         def abort(self):
             type(self).aborted = True
 
-    monkeypatch.setattr("haizflow.mcp.client.QLocalSocket", Socket)
+    monkeypatch.setattr("icebearsub.mcp.client.QLocalSocket", Socket)
     return Socket
 
 
@@ -64,7 +64,7 @@ def install_socket(monkeypatch, reply):
 ])
 def test_invalid_reply_is_actionable_and_never_retried(monkeypatch, reply):
     socket = install_socket(monkeypatch, reply)
-    with pytest.raises(DesktopClientError, match="Invalid HaizFlow response"):
+    with pytest.raises(DesktopClientError, match="Invalid IcebearSub response"):
         DesktopClient(ENDPOINT).call("process", {"video_id": "example"})
     assert len(socket.writes) == 1 and socket.aborted
 

@@ -4,10 +4,10 @@ import random
 import numpy as np
 import pytest
 
-from haizflow.core.interval_index import IntervalIndex
-from haizflow.desktop.manual_preview_audio_controller import IndexedAudioTracks, mix_frames
-from haizflow.schemas.editor import EditorClip, EditorKeyframe
-from haizflow.services.editor_documents import evaluate_keyframes, keyframe_index
+from icebearsub.core.interval_index import IntervalIndex
+from icebearsub.desktop.manual_preview_audio_controller import IndexedAudioTracks, mix_frames
+from icebearsub.schemas.editor import EditorClip, EditorKeyframe
+from icebearsub.services.editor_documents import evaluate_keyframes, keyframe_index
 
 
 def test_interval_index_preserves_overlap_order_and_half_open_edges():

@@ -3,9 +3,9 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from haizflow.services import hymt2_worker
-from haizflow.schemas.video import VideoConfig
-from haizflow.services.checkpoint_reader import BufferedCheckpoint
+from icebearsub.services import hymt2_worker
+from icebearsub.schemas.video import VideoConfig
+from icebearsub.services.checkpoint_reader import BufferedCheckpoint
 
 
 def test_windows_checkpoint_reader_uses_buffered_backend_and_restores_on_error():

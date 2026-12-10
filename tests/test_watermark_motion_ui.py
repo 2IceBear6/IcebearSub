@@ -46,7 +46,7 @@ def exercise(mode):
     engine.rootContext().setContextProperty("AppController", controller)
     warnings = []
     engine.warnings.connect(lambda values: warnings.extend(value.toString() for value in values))
-    qml = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+    qml = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
     component = QQmlComponent(engine)
     content = '''
         import QtQuick

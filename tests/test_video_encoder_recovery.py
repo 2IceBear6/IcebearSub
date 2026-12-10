@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.utils import ffmpeg
+from icebearsub.utils import ffmpeg
 
 
 @pytest.fixture(autouse=True)

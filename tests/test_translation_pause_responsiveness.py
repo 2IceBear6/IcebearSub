@@ -12,10 +12,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.pipeline import process_registry as registry
-from haizflow.services import api_translation as api
-from haizflow.services import cancellable_http
-from haizflow.services import gemini_translation as gemini
+from icebearsub.pipeline import process_registry as registry
+from icebearsub.services import api_translation as api
+from icebearsub.services import cancellable_http
+from icebearsub.services import gemini_translation as gemini
 
 
 @pytest.fixture
@@ -146,7 +146,7 @@ def test_pause_interrupts_waiting_network_without_retry_or_late_result(
         print(f"pause {provider} {phase} {'TLS' if tls else 'HTTP'}: {elapsed * 1000:.1f} ms")
         assert disconnected.wait(1), "Cancellation must close the real socket, not just hide the busy UI"
         for http_worker in set(threading.enumerate()) - previous_http_workers:
-            if http_worker.name == "haizflow-translation-http":
+            if http_worker.name == "icebearsub-translation-http":
                 http_worker.join(0.1)
                 assert not http_worker.is_alive()
         assert failures == ["Video cancelled by user."]

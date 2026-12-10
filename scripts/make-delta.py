@@ -5,7 +5,7 @@ import json
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from haizflow.update.packages import generate
+from icebearsub.update.packages import generate
 
 
 def main():

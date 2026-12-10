@@ -11,9 +11,9 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem  # noqa: F401 - register Qt Quick before engines
 from PySide6.QtTest import QAbstractItemModelTester, QSignalSpy, QTest
 
-from haizflow.desktop.models import ProjectBrowserProxyModel, ProjectGridModel, ProjectListModel
-from haizflow.desktop.project_workspace_controller import ProjectWorkspaceController
-from haizflow.desktop.qml_controller import HaizFlowController  # noqa: F401 - register facade before engines
+from icebearsub.desktop.models import ProjectBrowserProxyModel, ProjectGridModel, ProjectListModel
+from icebearsub.desktop.project_workspace_controller import ProjectWorkspaceController
+from icebearsub.desktop.qml_controller import IcebearSubController  # noqa: F401 - register facade before engines
 
 _APP = None
 
@@ -149,7 +149,7 @@ def test_refresh_after_unrelated_deletion_does_not_reload_selected_editor(has_se
 
 
 def test_stale_inflight_catalog_is_not_published_after_deletion(monkeypatch):
-    from haizflow.services import video_store
+    from icebearsub.services import video_store
 
     host = catalog_host(None)
     workspace = ProjectWorkspaceController(host)

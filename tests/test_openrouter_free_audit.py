@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock
 from urllib.error import HTTPError
 
-from haizflow.services import api_translation, translation_privacy
+from icebearsub.services import api_translation, translation_privacy
 
 
 def audit():
@@ -56,7 +56,7 @@ def test_audit_suppresses_automatic_post_retries(monkeypatch):
 
 
 def test_explicit_probe_can_recheck_hidden_route_without_changing_production_policy(monkeypatch):
-    from haizflow.services.translation_model_catalog import _UNAVAILABLE_OPENROUTER_MODELS
+    from icebearsub.services.translation_model_catalog import _UNAVAILABLE_OPENROUTER_MODELS
     model = "google/gemma-4-26b-a4b-it:free"
     send = Mock(return_value=answer())
     monkeypatch.setattr(api_translation, "_json_request", send)

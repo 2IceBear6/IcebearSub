@@ -7,9 +7,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.pipeline import subtitle
-from haizflow.schemas.video import VideoConfig
-from haizflow.services import video_export
+from icebearsub.pipeline import subtitle
+from icebearsub.schemas.video import VideoConfig
+from icebearsub.services import video_export
 
 
 @pytest.mark.parametrize("preserve", [False, True])

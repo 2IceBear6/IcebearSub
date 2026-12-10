@@ -31,7 +31,7 @@ Không thấy hồi quy tạo giọng trong bốn lượt này. Thời gian nạ
   `9b3dc4c4e386c900f0992a1434ba4182d214f43d22eb7503dd53458055eb7526`.
 - Dev là bản sao source hiện tại, chưa build, từ worktree dirty tại HEAD
   `c42ad9367de6145cd10db1b97cf16b8188bc24be`.
-- Cùng tài nguyên đã cài ở `E:/HaizFlow-App/HaizFlowResources` (GPU engine 19, vision engine 9), cùng model. OCR chạy trên CPU; TTS chạy trên GPU.
+- Cùng tài nguyên đã cài ở `E:/IcebearSub-App/IcebearSubResources` (GPU engine 19, vision engine 9), cùng model. OCR chạy trên CPU; TTS chạy trên GPU.
 - FFmpeg và FFprobe của hai bản có SHA-256 giống nhau:
   - FFmpeg: `4e5244d41e98a3d85667c21ddfd8428574b740f45ec0a07b38ce0b35e77fc270`.
   - FFprobe: `a57f27ed3574ee23d08a89946f32e1aa87fd072b3665607d36af44cfcbad04b6`.

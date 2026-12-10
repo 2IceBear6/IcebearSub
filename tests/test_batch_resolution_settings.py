@@ -2,9 +2,9 @@ from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from haizflow.desktop.project_commands_controller import ProjectCommandsController
-from haizflow.schemas.video import SubtitleStyle, VideoConfig
-from haizflow.services import batch_settings, project_store, video_store
+from icebearsub.desktop.project_commands_controller import ProjectCommandsController
+from icebearsub.schemas.video import SubtitleStyle, VideoConfig
+from icebearsub.services import batch_settings, project_store, video_store
 
 
 def test_resolution_scaling_keeps_positions_and_proportional_type():

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from haizflow.desktop import native_file_picker, windows_file_dialog
+from icebearsub.desktop import native_file_picker, windows_file_dialog
 
 
 @pytest.mark.parametrize("kind,paths", [

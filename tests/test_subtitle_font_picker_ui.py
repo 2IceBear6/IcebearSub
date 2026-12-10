@@ -11,11 +11,11 @@ from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QSignalSpy, QTest
 from PySide6.QtWidgets import QApplication
 
-from haizflow.core.subtitle_fonts import font_choices
-from haizflow.desktop.manual_editor_document_model import ManualEditorDocumentModel
-from haizflow.desktop.qml_controller import HaizFlowController
-from haizflow.desktop.subtitle_fonts import qt_subtitle_font
-from haizflow.schemas.editor import EditorDocument, EditorTextStyle
+from icebearsub.core.subtitle_fonts import font_choices
+from icebearsub.desktop.manual_editor_document_model import ManualEditorDocumentModel
+from icebearsub.desktop.qml_controller import IcebearSubController
+from icebearsub.desktop.subtitle_fonts import qt_subtitle_font
+from icebearsub.schemas.editor import EditorDocument, EditorTextStyle
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,7 +44,7 @@ class ManualFontController(FontController):
     @Slot("QVariantList", "QVariantMap", str, result=bool)
     def applyTextStyle(self, targets, patch, scope):
         self.calls.append((targets, dict(patch), scope))
-        return HaizFlowController.applyTextStyle(self, targets, patch, scope)
+        return IcebearSubController.applyTextStyle(self, targets, patch, scope)
 
     def _apply_editor_mutation(self, _label, callback):
         document = self.model.document_object.model_copy(deep=True)
@@ -61,7 +61,7 @@ def test_manual_font_picker_updates_button_using_real_application_command(tmp_pa
     engine.warnings.connect(lambda errors: warnings.extend(error.toString() for error in errors))
     engine.rootContext().setContextProperty("AppController", controller)
     engine.rootContext().setContextProperty("TestController", controller)
-    qml_dir = QUrl.fromLocalFile(str(ROOT / "src/haizflow/desktop/qml")).toString()
+    qml_dir = QUrl.fromLocalFile(str(ROOT / "src/icebearsub/desktop/qml")).toString()
     component = QQmlComponent(engine)
     component.setData(f'''
 import QtQuick
@@ -128,7 +128,7 @@ def test_picker_search_filter_selection_keyboard_and_popup_bounds(tmp_path):
     controller = FontController()
     engine.rootContext().setContextProperty("AppController", controller)
     component = QQmlComponent(engine)
-    qml_dir = QUrl.fromLocalFile(str(ROOT / "src/haizflow/desktop/qml")).toString()
+    qml_dir = QUrl.fromLocalFile(str(ROOT / "src/icebearsub/desktop/qml")).toString()
     component.setData(f'''
 import QtQuick
 import QtQuick.Controls.Basic
@@ -211,7 +211,7 @@ def test_expanded_regional_picker_selects_real_fonts_and_displays_native_samples
     warnings = []
     engine.warnings.connect(lambda errors: warnings.extend(error.toString() for error in errors))
     engine.rootContext().setContextProperty("AppController", controller)
-    qml_dir = QUrl.fromLocalFile(str(ROOT / "src/haizflow/desktop/qml")).toString()
+    qml_dir = QUrl.fromLocalFile(str(ROOT / "src/icebearsub/desktop/qml")).toString()
     component = QQmlComponent(engine)
     component.setData(f'''
 import QtQuick

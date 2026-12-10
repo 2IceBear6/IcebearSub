@@ -10,10 +10,10 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtTest import QTest
 
-from haizflow.desktop import localization
-from haizflow.desktop.video_export_controller import VideoExportController
+from icebearsub.desktop import localization
+from icebearsub.desktop.video_export_controller import VideoExportController
 
-QML_DIR = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+QML_DIR = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
 _APP = None
 
 
@@ -118,10 +118,10 @@ ApplicationWindow {{ width: 1000; height: 800; visible: true
         with (
             patch.dict(os.environ, before),
             patch.object(localization, "NATIVE_WINDOWS_USERPROFILE", str(native)),
-            patch("haizflow.desktop.native_file_picker.shell_environment", return_value={"USERPROFILE":str(native)}),
-            patch("haizflow.desktop.native_file_picker.pick", side_effect=pick) as native_picker,
-            patch("haizflow.desktop.video_export_controller.desktop_settings.load_settings", return_value={}),
-            patch("haizflow.desktop.video_export_controller.validate_export_destination",
+            patch("icebearsub.desktop.native_file_picker.shell_environment", return_value={"USERPROFILE":str(native)}),
+            patch("icebearsub.desktop.native_file_picker.pick", side_effect=pick) as native_picker,
+            patch("icebearsub.desktop.video_export_controller.desktop_settings.load_settings", return_value={}),
+            patch("icebearsub.desktop.video_export_controller.validate_export_destination",
                   side_effect=AssertionError("Picker must not scan batch destinations")),
         ):
             dialog.openForBatch(True)

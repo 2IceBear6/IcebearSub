@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from haizflow.core.translation_models import valid_translation_model
-from haizflow.services import api_translation
-from haizflow.services import translation_connections as connections
+from icebearsub.core.translation_models import valid_translation_model
+from icebearsub.services import api_translation
+from icebearsub.services import translation_connections as connections
 
 
 @pytest.fixture
@@ -94,7 +94,7 @@ def test_inference_snapshots_key_once_but_verification_checks_exact_row(store, m
     first = connections.add("openrouter", "First", "first")
     second = connections.add("openrouter", "Second", "second")
     connections.select(second)
-    monkeypatch.setattr("haizflow.services.translation_model_guard.prepare", lambda *args, **kwargs: None)
+    monkeypatch.setattr("icebearsub.services.translation_model_guard.prepare", lambda *args, **kwargs: None)
     run = Mock(return_value=["Xin chào"])
     monkeypatch.setattr(api_translation.gemini_translation, "translate_texts", run)
     api_translation.translate_texts(["Hello"], model=f"api:{first}:Vendor/Chosen:free")

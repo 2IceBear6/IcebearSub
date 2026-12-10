@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 
-import "../../src/haizflow/desktop/qml"
+import "../../src/icebearsub/desktop/qml"
 
 Item {
     id: root

@@ -61,7 +61,7 @@ def exercise(width, height, state):
     app.setFont(QFont("Segoe UI Variable"))
     if state == "english":
         translator = QTranslator(app)
-        assert translator.load(str(Path(__file__).parents[1] / "src/haizflow/desktop/translations/haizflow_en.qm"))
+        assert translator.load(str(Path(__file__).parents[1] / "src/icebearsub/desktop/translations/icebearsub_en.qm"))
         app.installTranslator(translator)
 
     class VideoModel(QAbstractListModel):
@@ -202,7 +202,7 @@ def exercise(width, height, state):
     engine.rootContext().setContextProperty("AppController", backend)
     warnings = []
     engine.warnings.connect(lambda items: warnings.extend(item.toString() for item in items))
-    directory = Path(__file__).parents[1] / "src/haizflow/desktop/qml"
+    directory = Path(__file__).parents[1] / "src/icebearsub/desktop/qml"
     component = QQmlComponent(engine)
     component.setData(
         QByteArray(b"""

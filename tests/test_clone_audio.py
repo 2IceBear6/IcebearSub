@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from haizflow.pipeline import clone_audio, omnivoice_tts
-from haizflow.utils.ffmpeg import _binary
+from icebearsub.pipeline import clone_audio, omnivoice_tts
+from icebearsub.utils.ffmpeg import _binary
 
 
 @pytest.mark.parametrize("sample_rate,max_seconds", [(24000, None), (48000, 8)])

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic
 import QtTest
-import "../../src/haizflow/desktop/qml"
+import "../../src/icebearsub/desktop/qml"
 
 Item {
     id: root

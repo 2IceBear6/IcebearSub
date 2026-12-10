@@ -6,7 +6,7 @@ from array import array
 
 import pytest
 
-from haizflow.pipeline import omnivoice_references as refs
+from icebearsub.pipeline import omnivoice_references as refs
 
 
 def bank(tmp_path, language="vi", voice="omnivoice:male"):
@@ -95,7 +95,7 @@ def test_corrupt_manifest_is_optional_not_a_synthesis_error(tmp_path):
 @pytest.mark.parametrize("language", sorted(refs.REFERENCE_LANGUAGES))
 @pytest.mark.parametrize("preset", ["omnivoice:male", "omnivoice:female"])
 def test_approved_assets_are_installed_and_selected_for_the_requested_language(preset, language):
-    from haizflow.pipeline.omnivoice_tts import _preset_reference
+    from icebearsub.pipeline.omnivoice_tts import _preset_reference
 
     expected = refs.prepared_reference(preset, language)
     assert expected[0], f"Approved reference missing or corrupt: {preset}/{language}"
@@ -106,7 +106,7 @@ def test_approved_assets_are_installed_and_selected_for_the_requested_language(p
 
 
 def test_invalid_prepared_asset_falls_back_to_own_preset_not_another_speaker(monkeypatch):
-    from haizflow.pipeline.omnivoice_tts import _preset_reference
+    from icebearsub.pipeline.omnivoice_tts import _preset_reference
 
     monkeypatch.setattr(refs, "_verified_wav", lambda *args: False)
     for preset in ("omnivoice:male", "omnivoice:female"):
@@ -122,8 +122,8 @@ def test_packaging_includes_every_approved_reference():
 
     project = Path(__file__).resolve().parents[1]
     configuration = tomllib.loads((project / "pyproject.toml").read_text("utf-8"))
-    patterns = configuration["tool"]["setuptools"]["package-data"]["haizflow.desktop"]
-    package = project / "src/haizflow/desktop"
+    patterns = configuration["tool"]["setuptools"]["package-data"]["icebearsub.desktop"]
+    package = project / "src/icebearsub/desktop"
     included = {str(Path(path).resolve()) for pattern in patterns
                 for path in glob.glob(str(package / pattern), recursive=True)}
     manifest = refs.REFERENCE_ROOT / "manifest.json"
