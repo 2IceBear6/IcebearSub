@@ -42,13 +42,11 @@ Item {
     }
     Connections {
         target: AppController
-        function onApiKeySettingsRequested(provider) { root.provider = provider; }
+        function onApiKeySettingsRequested(provider) { root.provider = "gemini"; }
         function onApiKeyGuideRequested(provider) {
-            root.provider = provider;
+            root.provider = "gemini";
             Qt.callLater(function() {
-                if (provider === "zernio") zernioGuideLoader.invoke("open", []);
-                else if (root.externalApi) AppController.translationApi.guide(provider);
-                else geminiGuideLoader.invoke("open", []);
+                geminiGuideLoader.invoke("open", []);
             });
         }
         function onGeminiSetupRequested() { root.provider = "gemini"; }
@@ -77,9 +75,7 @@ Item {
                 width: Math.max(implicitWidth, providerScroll.width)
                 height: providerScroll.height
                 spacing: Theme.space8
-                options: [{ label: "Gemini", value: "gemini" }, { label: "OpenAI", value: "openai" },
-                    { label: "DeepSeek", value: "deepseek" }, { label: "OpenRouter", value: "openrouter" },
-                    { label: qsTr("API tùy chỉnh"), value: "custom" }, { label: "Zernio", value: "zernio" }]
+                options: [{ label: "Gemini", value: "gemini" }]
                 currentValue: root.provider
                 onActivated: function(value) { root.provider = value; }
                 onTabFocused: function(left, right) {

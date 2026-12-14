@@ -90,8 +90,8 @@ def test_older_installed_engine_without_server_keeps_safe_one_shot_path():
 
 
 def test_native_voice_bank_and_gender_mapping_never_use_narrator_preset():
-    assert len(VIENEU_VOICES) == 25
-    assert len(voice_options_for_language('vi', 'vi', 'vieneu')) == 26
+    assert len(VIENEU_VOICES) == 26
+    assert len(voice_options_for_language('vi', 'vi', 'vieneu')) == 27
     assert voice_options_for_language('vi', 'vi', 'vieneu')[-1]['voice'] == 'vieneu:clone'
     assert not voice_options_for_language('zh', 'vi', 'vieneu')
     assert native_voice('vieneu:Hải Đăng') == 'Hải Đăng'

@@ -21,9 +21,9 @@ from PySide6.QtCore import QObject, Signal
 
 from icebearsub import __version__
 
-LATEST_RELEASE_API = "https://api.github.com/repos/MachHongHai/IcebearSub/releases/latest"
-RELEASES_URL = "https://github.com/MachHongHai/IcebearSub/releases"
-_RELEASE_URL_PREFIX = "https://github.com/MachHongHai/IcebearSub/releases/"
+LATEST_RELEASE_API = "https://api.github.com/repos/2IceBear6/IcebearSub/releases/latest"
+RELEASES_URL = "https://github.com/2IceBear6/IcebearSub/releases"
+_RELEASE_URL_PREFIX = "https://github.com/2IceBear6/IcebearSub/releases/"
 _DOWNLOAD_URL_PREFIX = _RELEASE_URL_PREFIX + "download/"
 
 

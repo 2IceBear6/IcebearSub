@@ -1,14 +1,13 @@
 IcebearSub
-Bản quyền (c) 2026 Mạch Hồng Hải.
-IcebearSub do Mạch Hồng Hải phát triển.
+Bản quyền (c) 2026 Nguyen Hung.
 Phần mã thuộc sở hữu: LicenseRef-IcebearSub-Source-Available-1.0; xem LICENSE.
 Không được phân phối lại, đóng gói lại, bán, cho thuê hoặc mạo nhận phần mềm
 khi chưa được chủ sở hữu chấp thuận bằng văn bản, trừ các quyền độc lập
 và ngoại lệ bắt buộc được quy định trong LICENSE.
 Thành phần bên thứ ba giữ giấy phép riêng: THIRD_PARTY_NOTICES.md và licenses/.
 
-Copyright (c) 2026 Mach Hong Hai.
-IcebearSub is developed by Mach Hong Hai.
+Copyright (c) 2026 Nguyen Hung.
+IcebearSub is developed by Nguyen Hung.
 Owned IcebearSub work: LicenseRef-IcebearSub-Source-Available-1.0; see LICENSE.
 Redistribution, repackaging, sale, rental and false attribution of the software
 require the owner's written consent, subject to independent permissions and
@@ -16,9 +15,9 @@ mandatory exceptions specified in LICENSE.
 Third-party components remain separately licensed; see THIRD_PARTY_NOTICES.md
 and licenses/. The application license does not override their permissions.
 
-Official repository: https://github.com/MachHongHai/IcebearSub
+Official repository: https://github.com/2IceBear6/IcebearSub
 Official website: https://icebearsub.pages.dev/
-Contact: machhonghaipr@gmail.com
+Contact: hung696hung@gmail.com
 
 Bundled font: Bangers, Copyright 2010 The Bangers Project Authors,
 licensed under SIL Open Font License 1.1; see licenses/Bangers-OFL.txt.

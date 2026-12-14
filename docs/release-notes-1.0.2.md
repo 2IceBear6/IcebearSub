@@ -1,6 +1,6 @@
 # IcebearSub 1.0.2
 
-[Tải bộ cài Windows](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.2/IcebearSub-1.0.2-Setup.exe)
+[Tải bộ cài Windows](https://github.com/2IceBear6/IcebearSub/releases/download/v1.0.2/IcebearSub-1.0.2-Setup.exe)
 
 ## Sửa lỗi và cải thiện
 
@@ -16,6 +16,6 @@ Mở **Phiên bản mới → Cập nhật** để nâng trực tiếp từ **1.
 
 Các sửa lần này nằm trong Core; tiếp tục sử dụng bộ xử lý CPU 15/CUDA 17 và OCR 7 đã phát hành. Khi nâng từ 1.0.0, mở **Gói tài nguyên** và cập nhật bộ xử lý nếu app yêu cầu. HY-MT2 chỉ tự chuyển sang CPU Q4 khi gói model và bộ xử lý tương ứng đã cài; không tự tải model khi đang xử lý video.
 
-Thư viện, model và codec không đổi. [Nguồn thư viện tương ứng](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) và các gói tài nguyên tiếp tục được giữ tại URL phát hành bất biến.
+Thư viện, model và codec không đổi. [Nguồn thư viện tương ứng](https://github.com/2IceBear6/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) và các gói tài nguyên tiếp tục được giữ tại URL phát hành bất biến.
 
 Windows x64. Bản Windows **chưa ký Authenticode**; Windows có thể cảnh báo hoặc chặn theo chính sách. Không tắt phần mềm bảo vệ. Kiểm thử cục bộ/frozen không thay thế mọi cấu hình Windows, GPU hay điều kiện mạng thực tế. Các giới hạn giấy phép model, bao gồm checkpoint OmniVoice phi thương mại, vẫn áp dụng.

@@ -51,7 +51,7 @@ Bộ cài hiện không ký số. Windows có thể hiển thị nhà phát hàn
 
 ## Liên hệ hỗ trợ
 
-Tạo yêu cầu tại [GitHub Issues](https://github.com/MachHongHai/IcebearSub/issues), kèm:
+Tạo yêu cầu tại [GitHub Issues](https://github.com/2IceBear6/IcebearSub/issues), kèm:
 
 1. Phiên bản IcebearSub và Windows.
 2. Các bước thực hiện và tên công cụ/model.

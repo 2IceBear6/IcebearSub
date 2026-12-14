@@ -4,9 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "icebearsub"
-version = "1.0.6"
+version = "1.0.8"
 description = "Free desktop video translation, dubbing and automation for Windows"
-authors = [{name = "Mach Hong Hai", email = "machhonghaipr@gmail.com"}]
+authors = [{name = "Nguyen Hung", email = "hung696hung@gmail.com"}]
 license = "LicenseRef-IcebearSub-Source-Available-1.0"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "licenses/*"]
 requires-python = ">=3.13,<3.14"
@@ -32,8 +32,8 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://icebearsub.pages.dev/"
-Repository = "https://github.com/MachHongHai/IcebearSub"
-Issues = "https://github.com/MachHongHai/IcebearSub/issues"
+Repository = "https://github.com/2IceBear6/IcebearSub"
+Issues = "https://github.com/2IceBear6/IcebearSub/issues"
 
 [project.optional-dependencies]
 douyin-browser = ["playwright==1.63.0"]

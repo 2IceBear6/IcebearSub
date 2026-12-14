@@ -448,6 +448,7 @@ def _voice_clip_signatures(video, segments: list[dict[str, Any]]) -> list[str]:
         )
         voice = voice_selection_identity(str(override.get("voice") or getattr(video, "tts_voice", "")), effective_speaker_mode)
         from icebearsub.pipeline.edge_tts_backend import EDGE_CACHE_VERSION
+        from icebearsub.pipeline.capcut_tts_backend import CAPCUT_CACHE_VERSION
         from icebearsub.pipeline.tts_quality import voice_text_policy_versions
         from icebearsub.core.vieneu_assets import CACHE_VERSION as VIENEU_CACHE_VERSION
         signatures.append(
@@ -462,12 +463,13 @@ def _voice_clip_signatures(video, segments: list[dict[str, Any]]) -> list[str]:
                 reference_text if effective_speaker_mode != "multiple" else "",
                 recognition if effective_speaker_mode == "multiple" else "",
                 index if effective_speaker_mode == "multiple" else 0,
-                *((segment.get('start'), segment.get('end')) if effective_speaker_mode == 'multiple' and provider != 'edge' else ()),
+                *((segment.get('start'), segment.get('end')) if effective_speaker_mode == 'multiple' and provider not in {'edge', 'capcut'} else ()),
                 *_source_generation_token(video),
                 *_generation_token(video, "voice"),
                 *((override["generation"],) if override.get("generation") else ()),
                 _voice_cache_version(video),
                 *((EDGE_CACHE_VERSION,) if provider == "edge" else ()),
+                *((CAPCUT_CACHE_VERSION,) if provider == "capcut" else ()),
                 *(voice_text_policy_versions(str(segment.get("text") or ""), language)
                   if provider.startswith("omnivoice") else ()),
                 *((VIENEU_CACHE_VERSION,)

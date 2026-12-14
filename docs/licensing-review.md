@@ -1,12 +1,12 @@
 # Rà soát giấy phép IcebearSub
 
-Ngày 01/10/2026, Mạch Hồng Hải đã duyệt chuyển phần mã IcebearSub thuộc sở hữu
+Ngày 01/10/2026, Hưng Nguyễn đã duyệt chuyển phần mã IcebearSub thuộc sở hữu
 sang [IcebearSub Source-Available 1.0](../LICENSE). Giấy phép và [NOTICE](../NOTICE)
 đặt tiếng Việt trước tiếng Anh; tiếng Việt được ưu tiên khi bản dịch khác nhau.
 Đây là quyết định của chủ sở hữu, không phải xác nhận pháp lý của luật sư hay
 chứng nhận bản phát hành đủ điều kiện phân phối.
 
-IcebearSub do Mạch Hồng Hải phát triển. Owner xác nhận chỉ có một người phát triển;
+IcebearSub do Hưng Nguyễn phát triển. Owner xác nhận chỉ có một người phát triển;
 không thêm thông báo chung về “IcebearSub contributors” cho phần mã ứng dụng.
 Git identity/contact phù hợp thông tin user nhưng không chứng minh quyền đối
 với tài sản nhập từ ngoài. Không rewrite Git history hay xóa thông báo hợp lệ

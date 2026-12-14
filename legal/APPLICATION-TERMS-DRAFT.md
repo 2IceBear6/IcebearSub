@@ -3,8 +3,8 @@
 **DRAFT — NOT IN FORCE.** These proposed terms are not the installer agreement.
 The current root `LICENSE` and independent component licenses remain in force.
 
-IcebearSub was created by Mach Hong Hai. Official downloads are linked from
-https://github.com/MachHongHai/IcebearSub/releases and https://icebearsub.pages.dev/.
+IcebearSub was created by Nguyen Hung. Official downloads are linked from
+https://github.com/2IceBear6/IcebearSub/releases and https://icebearsub.pages.dev/.
 
 1. **Free use.** You may install and run an authorized release without payment
    to its developer, for personal or business use, including commercial video

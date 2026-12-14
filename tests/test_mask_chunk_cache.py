@@ -72,6 +72,20 @@ def test_changed_mask_reuses_two_of_three_cached_chunks(tmp_path, monkeypatch):
     assert len(renders) == 4  # Reapplying identical masks does no encoding.
 
 
+def test_primary_blur_interval_change_only_invalidates_overlapping_chunks():
+    base = settings()
+    base["removal_mode"] = "blur"
+    base["original_subtitle_intervals"] = [(1.0, 4.0), (14.0, 18.0)]
+    base["ocr_region"]["treatment_layers"][0]["primary"] = True
+    base["ocr_region"]["treatment_layers"][0]["mode"] = "blur"
+    changed = deepcopy(base)
+    changed["original_subtitle_intervals"] = [(1.0, 4.0), (15.0, 19.0)]
+    payload = EditorPreviewController._mask_chunk_payload
+    assert payload(base, 0, 12) == payload(changed, 0, 12)
+    assert payload(base, 12, 12) != payload(changed, 12, 12)
+    assert payload(base, 24, 12) == payload(changed, 24, 12)
+
+
 def test_cleanup_keeps_all_chunks_of_active_long_base(tmp_path):
     controller = EditorPreviewController
     active = tmp_path / "base-new/preview.mp4"

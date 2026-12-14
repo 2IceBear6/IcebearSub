@@ -121,7 +121,7 @@ class SmartWarmupController:
 
             if is_cloud_model(str(context.get("translation_model") or "")):
                 return
-        if capability == "voice" and (context.get("provider") == "edge"
+        if capability == "voice" and (context.get("provider") in {"edge", "capcut"}
                                       or str(context.get("provider") or "").startswith("vieneu")):
             return
         if capability == "recognition":

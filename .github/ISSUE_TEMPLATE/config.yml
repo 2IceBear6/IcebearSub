@@ -1,5 +1,0 @@
-blank_issues_enabled: false
-contact_links:
-  - name: Private security report
-    url: https://github.com/MachHongHai/IcebearSub/security/advisories/new
-    about: Do not disclose an unpatched vulnerability in a public issue.

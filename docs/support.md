@@ -51,7 +51,7 @@ The installer is unsigned. Windows may show an unknown publisher or apply a poli
 
 ## Contact support
 
-Open a request on [GitHub Issues](https://github.com/MachHongHai/IcebearSub/issues) and include:
+Open a request on [GitHub Issues](https://github.com/2IceBear6/IcebearSub/issues) and include:
 
 1. Your IcebearSub and Windows versions.
 2. The steps and tool/model name.

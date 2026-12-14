@@ -1,6 +1,5 @@
 # Giấy phép mã nguồn công khai IcebearSub — phiên bản 1.0
 
-Bản quyền (c) 2026 Mạch Hồng Hải.
 LicenseRef-IcebearSub-Source-Available-1.0.
 Giấy phép có hiệu lực từ ngày 01/10/2026. Đây không phải giấy phép nguồn mở OSI.
 Tiếng Việt được đặt trước và được ưu tiên nếu hai bản có khác biệt, trong
@@ -8,9 +7,9 @@ giới hạn pháp luật bắt buộc và các giấy phép thành phần.
 
 ## 1. Phạm vi và thứ tự ưu tiên
 
-“Bên cấp phép” là Mạch Hồng Hải. Phần được cấp phép là mã ứng dụng, tài liệu,
+“Bên cấp phép” là Hưng Nguyễn. Phần được cấp phép là mã ứng dụng, tài liệu,
 tập lệnh và kiểm thử IcebearSub thuộc
-quyền sở hữu Mạch Hồng Hải, theo legal/rights-inventory.json. Không gồm thư
+quyền sở hữu Hưng Nguyễn, theo legal/rights-inventory.json. Không gồm thư
 viện, codec, model, checkpoint, font, icon, mã vendor hay tài sản có điều khoản
 riêng. Các thông báo và giấy phép riêng vẫn áp dụng. Công khai repository
 không tạo quyền sở hữu đối với thành phần bên thứ ba.
@@ -105,14 +104,14 @@ khoản sửa đổi chỉ áp dụng cho các phiên bản được xác địn
 Giấy phép này áp dụng cho Phần được cấp phép cung cấp kèm văn bản này, không
 áp dụng hồi tố để hạn chế quyền được cấp độc lập. Tài liệu được ghi nhận là
 dự thảo không làm phát sinh quyền hoặc nghĩa vụ hợp đồng.
-Repository: https://github.com/MachHongHai/IcebearSub
-Liên hệ: machhonghaipr@gmail.com.
+Repository: https://github.com/2IceBear6/IcebearSub
+Liên hệ: hung696hung@gmail.com.
 
 ---
 
 # IcebearSub Source-Available License — version 1.0
 
-Copyright (c) 2026 Mach Hong Hai.
+Copyright (c) 2026 Nguyen Hung.
 LicenseRef-IcebearSub-Source-Available-1.0. Effective date: 2026-10-01.
 Not an OSI open-source license. Vietnamese precedes English and prevails on
 translation differences, subject to mandatory law and component licenses.
@@ -151,7 +150,7 @@ outside the Service. Independent licenses may separately permit such conduct.
 You may download an authorized application release, install it and use it
 without paying the licensor. Personal, business and monetized video production
 are permitted under the IcebearSub permission. You need not request permission
-from Mach Hong Hai for each upload to YouTube, TikTok, Facebook or another
+from Nguyen Hung for each upload to YouTube, TikTok, Facebook or another
 platform. This permission does not license other people's media, voices,
 music, trademarks or model outputs; their applicable rights still govern.
 
@@ -224,5 +223,5 @@ releases accepted under those terms, not retroactively to existing licenses.
 This license applies to the Covered Work supplied with this document. It does
 not retroactively restrict independently granted rights. Documents marked
 as drafts do not create contractual rights or obligations.
-Repository: https://github.com/MachHongHai/IcebearSub
-Contact: machhonghaipr@gmail.com.
+Repository: https://github.com/2IceBear6/IcebearSub
+Contact: hung696hung@gmail.com.

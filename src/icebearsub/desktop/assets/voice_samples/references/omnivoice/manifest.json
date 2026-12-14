@@ -240,6 +240,26 @@
         "active_rms": 0.109561,
         "peak": 0.716949462890625
       }
+    },
+    "omnivoice:phapsuchina/vi": {
+      "voice": "omnivoice:phapsuchina",
+      "language": "vi",
+      "text": "Rất lỏng lẻo, không nằm ngoài dự đoán, chủ máy đã mang chiếc điện thoại này đến trung tâm bảo hành, họ bảo rằng, đây là hư hỏng do người dùng, không thể sửa chữa, cần phải thay thế toàn bộ.",
+      "path": "omnivoice_phapsuchina/vi.wav",
+      "inference_steps": 48,
+      "bootstrap_language": "vi",
+      "bootstrap_sha256": "afe8ac93cc2048c8bc5582d533ab80ee29148172f53f0b96217f3c21b4f23fa6",
+      "sha256": "afe8ac93cc2048c8bc5582d533ab80ee29148172f53f0b96217f3c21b4f23fa6",
+      "verification": {
+        "waveform_valid": true,
+        "character_error_rate": 0.0,
+        "asr_model": "faster-whisper-large-v3-turbo",
+        "asr_device": "cuda",
+        "transcript": "Rất lỏng lẻo, không nằm ngoài dự đoán, chủ máy đã mang chiếc điện thoại này đến trung tâm bảo hành, họ bảo rằng, đây là hư hỏng do người dùng, không thể sửa chữa, cần phải thay thế toàn bộ.",
+        "duration_seconds": 7.76,
+        "active_rms": 0.080485,
+        "peak": 0.5577392578125
+      }
     }
   }
 }

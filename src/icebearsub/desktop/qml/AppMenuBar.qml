@@ -345,14 +345,14 @@ Rectangle {
             id: guideItem
 
             text: qsTr("Hướng dẫn sử dụng")
-            onTriggered: AppController.openExternalUrl("https://github.com/MachHongHai/IcebearSub/blob/main/docs/user-guide.vi.md")
+            onTriggered: AppController.openExternalUrl("https://github.com/2IceBear6/IcebearSub/blob/main/docs/user-guide.vi.md")
         }
 
         AppMenuItem {
             id: reportIssueItem
 
             text: qsTr("Báo lỗi")
-            onTriggered: AppController.openExternalUrl("https://github.com/MachHongHai/IcebearSub/issues/new")
+            onTriggered: AppController.openExternalUrl("https://github.com/2IceBear6/IcebearSub/issues/new")
         }
 
         MenuSeparator {}

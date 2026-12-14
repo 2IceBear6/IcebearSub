@@ -1,5 +1,6 @@
 param(
   [switch]$SkipFrozenSmokeTest,
+  [switch]$SkipTests,
   [switch]$AllowDirtyBuild,
   [switch]$AllowUnsigned,
   [switch]$UnsignedRelease,
@@ -106,9 +107,13 @@ if ($GitStatus -and !$AllowDirtyBuild) {
 
 Invoke-PythonChecked -Arguments @((Join-Path $PSScriptRoot "generate-version-resource.py"), "--output", $VersionResourcePath) -Label "Windows version resource generation"
 
-& (Join-Path $PSScriptRoot "test.ps1")
-if ($LASTEXITCODE -ne 0) {
-  throw "Source test and QML lint gate failed with exit code $LASTEXITCODE."
+if (!$SkipTests) {
+  & (Join-Path $PSScriptRoot "test.ps1")
+  if ($LASTEXITCODE -ne 0) {
+    throw "Source test and QML lint gate failed with exit code $LASTEXITCODE."
+  }
+} elseif (!$AllowUnsigned -or !$AllowDirtyBuild) {
+  throw "-SkipTests is only allowed with -AllowUnsigned and -AllowDirtyBuild."
 }
 Invoke-PythonChecked -Arguments @((Join-Path $PSScriptRoot "verify-runtime.py"), "--for-build", "--profile", "core", "--environment-root", $BuildEnvironment) -Label "Core runtime verification"
 $ResourceManifestArguments = @(

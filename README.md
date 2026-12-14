@@ -2,7 +2,7 @@
   <img src="docs/images/icebearsub-mark-transparent.png" width="96" alt="IcebearSub logo">
   <h1>IcebearSub</h1>
   <p><strong>A free Windows app for downloading, translating, subtitling and dubbing videos.</strong></p>
-  <p><a href="https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe">Installation</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/support.md">Help</a> · <a href="README.vi.md">Tiếng Việt</a></p>
+  <p><a href="https://github.com/2IceBear6cebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe">Installation</a> · <a href="docs/user-guide.md">User guide</a> · <a href="docs/support.md">Help</a> · <a href="README.vi.md">Tiếng Việt</a></p>
 </div>
 
 ## About IcebearSub
@@ -102,7 +102,7 @@ Gemini, Zernio and other external services have their own terms, limits and char
 
 ## Install and get started
 
-**[Download the Windows installer](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** Run this EXE only; do not download or extract Core files. Versions 1.0.2–1.0.5 can update directly in the app. The launcher/updater is safely replaced after the first normal exit from 1.0.6; the next launch uses the new bootstrap without reinstalling. Update CPU/GPU engines in Resource Packs when prompted; existing models and projects are kept. [Release and installation details](https://github.com/MachHongHai/IcebearSub/releases/latest).
+**[Download the Windows installer](https://github.com/2IceBear6cebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** Run this EXE only; do not download or extract Core files. Versions 1.0.2–1.0.5 can update directly in the app. The launcher/updater is safely replaced after the first normal exit from 1.0.6; the next launch uses the new bootstrap without reinstalling. Update CPU/GPU engines in Resource Packs when prompted; existing models and projects are kept. [Release and installation details](hthttps://github.com/2IceBear6bearSub/releases/latest).
 
 1. Install and open IcebearSub. Vietnamese is the default; English is available in Settings.
 2. Choose CPU or NVIDIA GPU in **Settings → General**, then install the resource packs you need.
@@ -127,12 +127,12 @@ IcebearSub is free to use under [IcebearSub Source-Available 1.0](LICENSE). This
 
 You need permission to use imported video, music and voice samples. See [NOTICE](NOTICE) and [third-party notices](THIRD_PARTY_NOTICES.md). The [licensing review](docs/licensing-review.md) and [inactive draft terms](legal/LICENSE-SOURCE-AVAILABLE-DRAFT.md) are retained separately.
 
-IcebearSub uses Qt/PySide under LGPL and FFmpeg under GPL/LGPL, depending on the component. [Bundled library sources](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) and [library replacement instructions](docs/third-party-library-replacement.md) are provided separately. Independent library-license rights remain available.
+IcebearSub uses Qt/PySide under LGPL and FFmpeg under GPL/LGPL, depending on the component. [Bundled library sources](https://github.com/2IceBear6cebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) and [library replacement instructions](docs/third-party-library-replacement.md) are provided separately. Independent library-license rights remain available.
 
 ## Support and contributions
 
-See [Help](docs/support.md) for resources, API keys and data management. You can also [send feedback or request support](https://github.com/MachHongHai/IcebearSub/issues). Never include keys or private data.
+See [Help](docs/support.md) for resources, API keys and data management. You can also [send feedback or request support](https://github.com/2IceBear6cebearSub/issues). Never include keys or private data.
 
 Source installation, testing and packaging are covered in the [development guide](docs/development.md). See the [technical documentation](docs/README.md) to contribute code.
 
-Created by **Mạch Hồng Hải (Mach Hong Hai)**. [Star the repository](https://github.com/MachHongHai/IcebearSub) to follow the project.
+Created by **Hưng Nguyễn (Nguyen Hung)**. [Star the repository](https://github.com/2IceBear6cebearSub) to follow the project.

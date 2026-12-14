@@ -1,11 +1,11 @@
 # Official identity and brand — DRAFT
 
-**DRAFT — NOT IN FORCE.** IcebearSub was created by Mach Hong Hai. Official project
-links are https://github.com/MachHongHai/IcebearSub and https://icebearsub.pages.dev/.
+**DRAFT — NOT IN FORCE.** IcebearSub was created by Nguyen Hung. Official project
+links are https://github.com/2IceBear6/IcebearSub and https://icebearsub.pages.dev/.
 
 Proposed policy: truthful references, reviews, tutorials and links may identify
 IcebearSub. Do not use the name or logo to imply an unofficial installer,
-modified build or service is published or endorsed by Mach Hong Hai. Preserve
+modified build or service is published or endorsed by Nguyen Hung. Preserve
 copyright attribution; request separate approval for promotional brand use
 that suggests endorsement. No registered trademark status or exclusive rights
 in every country are asserted. Applicable fair-use and independent rights are

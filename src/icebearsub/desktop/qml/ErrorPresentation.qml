@@ -11,7 +11,7 @@ QtObject {
         if (/GPU không khả dụng|cuda is unavailable|no cuda|cuda driver|GPU became unavailable/i.test(raw)) return qsTr("GPU không khả dụng. Kiểm tra GPU hoặc chọn CPU rồi chạy lại.");
         if (/out of memory|cuda.*memory|\bOOM\b/i.test(raw)) return qsTr("Không đủ bộ nhớ. Hãy chọn model nhẹ hơn.");
         if (/disk full|no space left|not enough space|WinError 112/i.test(raw)) return qsTr("Ổ đĩa đã đầy. Hãy dọn dung lượng rồi thử lại.");
-        if (/429|rate.limit|quota/i.test(raw)) return qsTr("Dịch vụ giới hạn lượt dùng. Hãy thử lại sau.");
+        if (/(?:\b(?:http|status|code|error)\s*429\b|\b429\s+too\s+many|rate.limit|quota)/i.test(raw)) return qsTr("Dịch vụ giới hạn lượt dùng. Hãy thử lại sau.");
         if (/503|502|504|service unavailable/i.test(raw)) return qsTr("Máy chủ tạm thời không đáp ứng. Hãy thử lại sau.");
         if (/connection.*(?:reset|failed)|network|DNS/i.test(raw)) return qsTr("Kết nối bị gián đoạn. Hãy kiểm tra mạng rồi thử lại.");
         if (/timed? ?out|timeout/i.test(raw)) return qsTr("Tác vụ chưa phản hồi kịp. Hãy thử lại.");

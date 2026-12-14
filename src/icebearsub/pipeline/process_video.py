@@ -87,6 +87,7 @@ def _voice_checkpoint_signature(video, transcript_state, *, segments=None):
     """Sign only inputs used by synthesis, not a dormant narrator preset."""
     from icebearsub.pipeline.speaker_identity import IDENTITY_VERSION
     from icebearsub.pipeline.edge_tts_backend import EDGE_CACHE_VERSION
+    from icebearsub.pipeline.capcut_tts_backend import CAPCUT_CACHE_VERSION
     from icebearsub.pipeline.tts_quality import voice_text_policy_versions
     from icebearsub.core.vieneu_assets import CACHE_VERSION as VIENEU_CACHE_VERSION
 
@@ -104,6 +105,7 @@ def _voice_checkpoint_signature(video, transcript_state, *, segments=None):
          else "omnivoice-dedicated-short-anchor-or-source-speaker-r5"),
         *((IDENTITY_VERSION,) if speaker_mode == "multiple" else ()),
         *((EDGE_CACHE_VERSION,) if provider == "edge" else ()),
+        *((CAPCUT_CACHE_VERSION,) if provider == "capcut" else ()),
         *(tuple(dict.fromkeys(version for item in (segments or []) if isinstance(item, dict)
                              for version in voice_text_policy_versions(str(item.get("text") or ""), language)))
           if provider.startswith("omnivoice") else ()),
@@ -1056,7 +1058,7 @@ def _finish_after_translation(video, reporter, video_dir, original_audio_target,
         crop_data,
         # Bump when changing the visual treatment so a previously rendered
         # luma-only result is never reused as a valid final export.
-        "static-largest-original-subtitle-ocr-v19-temporal-visibility",
+        "static-largest-original-subtitle-ocr-v21-padded-temporal-blur",
         "captions-follow-generated-speech-v1",
         "caption-box-glyph-capacity-v4-bundled-regional-fonts",
         "absolute-libass-font-directory-v1",

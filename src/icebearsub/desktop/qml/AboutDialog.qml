@@ -93,7 +93,7 @@ AppDialog {
 
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Mình là Mạch Hồng Hải, nhà phát triển của IcebearSub. Nếu bạn thích ứng dụng này, đừng ngần ngại cho IcebearSub 1 sao trên Github")
+                text: qsTr("Mình là Hưng Nguyễn, nhà phát triển của IcebearSub. Nếu bạn thích ứng dụng này, đừng ngần ngại cho IcebearSub 1 sao trên Github")
                 color: Theme.text
                 font.family: Theme.fontFamily
                 font.pixelSize: TypeScale.control
@@ -115,30 +115,30 @@ AppDialog {
 
                 AboutLinkRow {
                     label: qsTr("Mã nguồn")
-                    value: "MachHongHai/IcebearSub"
-                    destination: "https://github.com/MachHongHai/IcebearSub"
-                    copyValue: "https://github.com/MachHongHai/IcebearSub"
+                    value: "2IceBear6/IcebearSub"
+                    destination: "https://github.com/2IceBear6/IcebearSub"
+                    copyValue: "https://github.com/2IceBear6/IcebearSub"
                 }
 
                 AboutLinkRow {
                     label: qsTr("GitHub cá nhân")
-                    value: "github.com/MachHongHai"
-                    destination: "https://github.com/MachHongHai"
-                    copyValue: "https://github.com/MachHongHai"
+                    value: "github.com/2IceBear6"
+                    destination: "https://github.com/2IceBear6"
+                    copyValue: "https://github.com/2IceBear6"
                 }
 
                 AboutLinkRow {
                     label: qsTr("Email")
-                    value: "machhonghaipr@gmail.com"
-                    copyValue: "machhonghaipr@gmail.com"
+                    value: "hung696hung@gmail.com"
+                    copyValue: "hung696hung@gmail.com"
                     linkEnabled: false
                 }
 
                 AboutLinkRow {
                     label: "LinkedIn"
-                    value: "linkedin.com/in/machhonghai"
-                    destination: "https://www.linkedin.com/in/machhonghai/"
-                    copyValue: "https://www.linkedin.com/in/machhonghai/"
+                    value: "linkedin.com/in/2IceBear6"
+                    destination: "https://www.linkedin.com/in/2IceBear6/"
+                    copyValue: "https://www.linkedin.com/in/2IceBear6/"
                 }
             }
 
@@ -166,7 +166,7 @@ AppDialog {
                             id: donateQr
                             anchors.fill: parent
                             anchors.margins: 3
-                            source: "https://img.vietqr.io/image/970415-109877870173-compact.png?addInfo=Donate+cho+IcebearSub&accountName=MACH+HONG+HAI"
+                            source: ""
                             sourceSize.width: 320
                             sourceSize.height: 320
                             fillMode: Image.PreserveAspectFit
@@ -213,7 +213,7 @@ AppDialog {
 
                         ExternalTextLink {
                             text: qsTr("Mở mã QR")
-                            destination: "https://img.vietqr.io/image/970415-109877870173-compact.png?addInfo=Donate+cho+IcebearSub&accountName=MACH+HONG+HAI"
+                            destination: ""
                         }
                     }
                 }

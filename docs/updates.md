@@ -156,7 +156,7 @@ minh executable tuân thủ cam kết schema: tác giả release phải kiểm c
 
 ## GitHub và giới hạn không ký
 
-Nguồn duy nhất là public releases/latest của MachHongHai/IcebearSub. Không PAT,
+Nguồn duy nhất là public releases/latest của /IcebearSub. Không PAT,
 đăng nhập, API key, Authenticode hay Ed25519. Release phải stable/published/tag
 hợp lệ và đúng URL repo. Tải đúng tên asset, uploaded, size và API sha256 digest;
 digest package phải đồng nhất manifest. Redirect kiểm tra trước connection:

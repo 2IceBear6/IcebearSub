@@ -1,6 +1,6 @@
 # IcebearSub 1.0.3
 
-[Tải bộ cài Windows](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.3/IcebearSub-1.0.3-Setup.exe)
+[Tải bộ cài Windows](https://github.com/2IceBear6/IcebearSub/releases/download/v1.0.3/IcebearSub-1.0.3-Setup.exe)
 
 ## Bản vá runtime Windows
 
@@ -20,6 +20,6 @@ Mở **Phiên bản mới → Cập nhật** để nâng trực tiếp từ **1.
 
 Người cài mới dùng **Setup.exe**, không dùng ZIP Core cập nhật thay bộ cài hoàn chỉnh. Giữ/backup `runtime` và mọi dự án trước khi sửa một bản cài đã hỏng.
 
-Ngoài bản vá thư viện HTTP nêu trên, checkpoint, mẫu giọng, font, codec và thư viện khác không đổi; [nguồn thư viện tương ứng](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) vẫn được giữ tại URL cũ. Giới hạn giấy phép, gồm checkpoint OmniVoice phi thương mại, vẫn áp dụng.
+Ngoài bản vá thư viện HTTP nêu trên, checkpoint, mẫu giọng, font, codec và thư viện khác không đổi; [nguồn thư viện tương ứng](https://github.com/2IceBear6/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) vẫn được giữ tại URL cũ. Giới hạn giấy phép, gồm checkpoint OmniVoice phi thương mại, vẫn áp dụng.
 
 Windows x64. Bản Windows **chưa ký Authenticode**; Windows có thể cảnh báo hoặc chặn theo chính sách. Không tắt phần mềm bảo vệ. Kiểm thử cục bộ/frozen không chứng nhận mọi máy Windows, CPU/GPU hoặc điều kiện mạng.

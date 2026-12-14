@@ -13,8 +13,8 @@ from urllib.parse import urlparse
 from .filesystem import UpdateError, child, no_links, version
 from .manifest import Manifest
 
-API = "https://api.github.com/repos/MachHongHai/IcebearSub/releases/latest"
-REPOSITORY = "https://github.com/MachHongHai/IcebearSub"
+API = "https://api.github.com/repos/2IceBear6/IcebearSub/releases/latest"
+REPOSITORY = "https://github.com/2IceBear6/IcebearSub"
 CDN_HOSTS = {"release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 
 
@@ -24,7 +24,7 @@ def allowed_url(url: str, *, api: bool = False) -> None:
             or parsed.fragment or (api and url != API)):
         raise UpdateError("Nguồn tải cập nhật không được phép.")
     if not api and not (parsed.hostname in CDN_HOSTS or (
-            parsed.hostname == "github.com" and parsed.path.startswith("/MachHongHai/IcebearSub/releases/download/"))):
+            parsed.hostname == "github.com" and parsed.path.startswith("/2IceBear6/IcebearSub/releases/download/"))):
         raise UpdateError("Nguồn tải cập nhật không được phép.")
 
 

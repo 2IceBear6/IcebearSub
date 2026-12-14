@@ -1,5 +1,6 @@
 """Native preset identifiers from the pinned VieNeu 3.8.3 voice bank."""
 
+from pathlib import Path
 import re
 import unicodedata
 
@@ -61,8 +62,23 @@ VIENEU_VOICES = (
     ("Mỹ Duyên", "female", "Nam"), ("Quỳnh Anh", "female", "Bắc"),
     ("Đức Trí", "male", "Nam"), ("Kim Thanh", "female", "Nam"),
     ("Adam", "male", "Nam"), ("Quốc Tuấn", "male", "Bắc"),
-    ("Adam bựa", "male", "Bắc"),
+    ("Adam bựa", "male", "Bắc"), ("Pháp sư China", "male", "Bắc"),
 )
+
+VIENEU_PACKAGED_REFERENCES = {
+    "Pháp sư China": "omnivoice/omnivoice_phapsuchina/vi.wav",
+}
+
+
+# Trả về đường dẫn tệp mẫu giọng đóng gói sẵn cho giọng VieNeu nếu có.
+def packaged_reference(voice: str) -> str:
+    """Return the packaged reference WAV path for cloned VieNeu presets, if any."""
+    name = native_voice(voice)
+    relative = VIENEU_PACKAGED_REFERENCES.get(name)
+    if not relative:
+        return ""
+    path = (Path(__file__).resolve().parents[1] / "desktop" / "assets" / "voice_samples" / "references" / relative).resolve()
+    return str(path) if path.is_file() and path.stat().st_size > 0 else ""
 
 
 def native_voice(voice: str) -> str:

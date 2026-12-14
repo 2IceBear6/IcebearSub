@@ -104,6 +104,7 @@ OMNIVOICE_VOICE_INSTRUCTIONS = {
     "omnivoice:elder_warm": "elderly, low pitch",
     "omnivoice:comic_high": "child, very high pitch",
     "omnivoice:documentary": "male, elderly, low pitch",
+    "omnivoice:phapsuchina": "male, young adult, moderate pitch",
 }
 
 # The desktop catalog uses ISO 639-1 identifiers. OmniVoice accepts most of

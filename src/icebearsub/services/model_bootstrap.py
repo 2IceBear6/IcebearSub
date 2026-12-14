@@ -341,6 +341,7 @@ def _approved_download_url(url: str) -> bool:
         or host.endswith(".hf.co")
         or host == "raw.githubusercontent.com"
         or host == "download.pytorch.org"
+        or host == "download-r2.pytorch.org"
         or host == "dl.fbaipublicfiles.com"
         or host == "modelscope.cn"
         or host.endswith(".modelscope.cn")

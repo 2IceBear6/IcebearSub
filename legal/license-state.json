@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "active_source_license": "LicenseRef-IcebearSub-Source-Available-1.0",
-  "active_license_sha256": "7e8ae75625ced5824ba938d52b245e0128d814c22ff669b09066710c8d348b1c",
+  "active_license_sha256": "f7852b523ea36e61b7bc65cd801855468e209894c5353732e2f32b8f46ddfa72",
   "proposed_source_license": "LicenseRef-IcebearSub-Source-Available-1.0",
   "proposal_status": "adopted",
   "owner_approval": {
-    "approved_by": "Mạch Hồng Hải",
+    "approved_by": "Hưng Nguyễn",
     "approved_at": "2026-10-01",
     "basis": "Explicit owner approval and request to clarify redistribution and commercial software restrictions",
     "language_precedence": "vi"
@@ -25,11 +25,11 @@
       },
       "omnivoice-noncommercial-checkpoint-and-preview-assets": {
         "path": "legal/reviews/owner-assets-and-omnivoice-2026-10-04.md",
-        "sha256": "fd3764dcb816168e9ec62737823ecf9eca79655e39999b5073779ac927cd7702"
+        "sha256": "290bf206f2cee6071caf15c6123f72233ea4fcfb3800dbe69dcc7a2c86a8117c"
       },
       "ffmpeg-complete-corresponding-source": {
         "path": "legal/reviews/release-1.0.5.md",
-        "sha256": "d933bf6daa6ad2785ae8846236f8f44868ab7c588bf5e92ced0813efa4648611"
+        "sha256": "0faf6001d580189329e36d93697f6505f997d9d396a72c5819c1977daf8008b4"
       },
       "qt-lgpl-module-and-relinking-evidence": {
         "path": "legal/reviews/qt-replacement-2026-10-06.md",

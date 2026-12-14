@@ -3,13 +3,17 @@
 import re
 
 
+# Giữ nguyên thiết bị đã chọn khi ngôn ngữ phụ đề cần chuyển sang OmniVoice.
 def compatible_manual_voice(language, provider, voice):
     """Preserve the chosen device when the published language needs OmniVoice."""
+    from icebearsub.core.capcut_voices import unsupported_language_notice as capcut_unsupported_notice
     from icebearsub.core.vieneu_voices import unsupported_language_notice
 
     provider = str(provider or "omnivoice")
     voice = str(voice or "")
-    if unsupported_language_notice(provider, language):
+    if unsupported_language_notice(provider, language) or (
+        provider == "capcut" and capcut_unsupported_notice(language)
+    ):
         return ("omnivoice-gpu" if provider.endswith("-gpu") else "omnivoice", "omnivoice:female_gentle")
     return provider, voice
 

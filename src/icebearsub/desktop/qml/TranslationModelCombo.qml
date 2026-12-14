@@ -15,9 +15,7 @@ Item {
     readonly property var api: AppController.translationApi || null
     readonly property var profiles: api ? api.profiles : []
     readonly property var providers: [
-        {label: "HY-MT2", value: "hymt2"}, {label: "Gemini", value: "gemini"},
-        {label: "OpenAI", value: "openai"}, {label: "DeepSeek", value: "deepseek"},
-        {label: "OpenRouter", value: "openrouter"}, {label: qsTr("API tùy chỉnh"), value: "custom"}
+        {label: "HY-MT2", value: "hymt2"}, {label: "Gemini", value: "gemini"}
     ]
     readonly property var localModels: [
         {label: qsTr("HY-MT2 CPU · Q4"), value: "q4"},

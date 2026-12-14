@@ -104,14 +104,14 @@ FloatingToolDialog {
     function localizedVoiceOptions(languageCode, provider, interfaceLanguage) {
         const voices = AppController.voiceOptionsForLanguageAndProvider(languageCode, provider)
             .filter(item => !item.voice.endsWith(":clone"));
-        if (root.draftVoiceReferencePath.length > 0 && provider !== "edge")
+        if (root.draftVoiceReferencePath.length > 0 && provider !== "edge" && provider !== "capcut")
             voices.push({"voice": provider.indexOf("vieneu") === 0 ? "vieneu:clone" : "omnivoice:clone", "label": qsTr("Giọng đã nhân bản"),
                 "category": "clone", "categoryLabel": qsTr("Giọng của tôi"), "available": true, "previewAvailable": false});
         return voices;
     }
 
     function normalizedDraftVoice(languageCode, provider, preferredVoice) {
-        if (preferredVoice.endsWith(":clone") && root.draftVoiceReferencePath.length > 0 && provider !== "edge")
+        if (preferredVoice.endsWith(":clone") && root.draftVoiceReferencePath.length > 0 && provider !== "edge" && provider !== "capcut")
             return provider.indexOf("vieneu") === 0 ? "vieneu:clone" : "omnivoice:clone";
         const options = AppController.voiceOptionsForLanguageAndProvider(languageCode, provider)
         for (let index = 0; index < options.length; ++index) {

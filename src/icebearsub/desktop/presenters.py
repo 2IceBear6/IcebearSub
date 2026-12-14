@@ -212,6 +212,12 @@ def voice_options_for_language(language_code: str, ui_language: str, provider: s
         return [{"voice": item[0], "label": item[1] if ui_language == "vi" else item[2],
                  "category": "natural", "categoryLabel": "Edge TTS"}
                 for item in EDGE_VOICES.get(language_code, ())]
+    if provider == "capcut":
+        from icebearsub.core.capcut_voices import CAPCUT_VOICES
+
+        return [{"voice": item[0], "label": item[2] if ui_language == "vi" else item[3],
+                 "category": "natural", "categoryLabel": "CapCut TTS"}
+                for item in CAPCUT_VOICES.get(language_code, ())]
     options = []
     for item in OMNIVOICE_TTS_VOICES:
         voice, label = item[:2]

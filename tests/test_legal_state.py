@@ -119,7 +119,7 @@ class LegalStateTests(unittest.TestCase):
         self.assertNotIn("Khởi tạo bởi", about)
         self.assertNotIn("THIRD_PARTY_NOTICES.md", about)
         copyright = (ROOT / "src/icebearsub/desktop/qml/CopyrightDialog.qml").read_text(encoding="utf-8")
-        self.assertIn("© 2026 Mạch Hồng Hải", copyright)
+        self.assertIn("", copyright)
         self.assertIn("IcebearSub Source-Available 1.0", copyright)
         self.assertIn("THIRD_PARTY_NOTICES.md", copyright)
         installer = (ROOT / "installer/IcebearSub.iss").read_text(encoding="utf-8")

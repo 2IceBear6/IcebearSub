@@ -14,7 +14,7 @@ Allow space for the app, packs, source videos and exports. Setup shows the requi
 
 ## 2. Install the app
 
-**[Download IcebearSub-1.0.6-Setup.exe](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** This is the only file you need to install the app. Core files on the [release page](https://github.com/MachHongHai/IcebearSub/releases/latest) are for in-app updates; do not download or extract them for installation.
+**[Download IcebearSub-1.0.6-Setup.exe](https://github.com/2IceBear6cebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** This is the only file you need to install the app. Core files on the [release page](hthttps://github.com/2IceBear6bearSub/releases/latest) are for in-app updates; do not download or extract them for installation.
 
 1. Open **Setup.exe**, select the language and read the terms.
 2. Choose an installation folder on a drive with enough free space.

@@ -53,4 +53,5 @@ OMNIVOICE_TTS_VOICES = [
     ("omnivoice:elder_warm", "Warm elder", "style"),
     ("omnivoice:comic_high", "High comic", "entertainment"),
     ("omnivoice:documentary", "Documentary", "entertainment"),
+    ("omnivoice:phapsuchina", "Pháp sư China", "narration"),
 ]

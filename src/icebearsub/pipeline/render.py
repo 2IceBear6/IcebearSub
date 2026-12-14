@@ -1264,6 +1264,26 @@ def _subtitle_blur_filter(width: int, height: int) -> str:
     return f"gblur=sigma={sigma}:steps=4"
 
 
+# Mở rộng nhẹ vùng làm mờ xung quanh khung OCR để che kín viền chữ, bóng đổ và các dòng dài hơn
+def _expand_blur_region(
+    region: tuple[int, int, int, int],
+    source_width: int,
+    source_height: int,
+) -> tuple[int, int, int, int]:
+    """Expand the detected OCR box slightly so outlines and wider cues stay covered."""
+    x, y, width, height = region
+    pad_x = max(4, round(width * 0.04))
+    pad_y = max(4, round(height * 0.12))
+    left = max(0, x - pad_x) // 2 * 2
+    top = max(0, y - pad_y) // 2 * 2
+    right = min(source_width, ((x + width + pad_x + 1) // 2) * 2)
+    bottom = min(source_height, ((y + height + pad_y + 1) // 2) * 2)
+    expanded_width = max(2, min(source_width - left, right - left)) // 2 * 2
+    expanded_height = max(2, min(source_height - top, bottom - top)) // 2 * 2
+    return left, top, expanded_width, expanded_height
+
+
+# Giữ nguyên khung làm mờ chẵn pixel và làm mượt mép bên trong vùng che
 def _feathered_blur_region(
     region: tuple[int, int, int, int],
     source_width: int,
@@ -1388,17 +1408,17 @@ def _subtitle_patch_prefix(
     )
 
 
+# Tạo biểu thức điều kiện FFmpeg (enable) để chỉ bật làm mờ trong các khoảng thời gian có phụ đề
 def _subtitle_visibility_enable(
     intervals: list[tuple[float, float]] | None,
     *,
     source_start_seconds: float = 0.0,
     source_duration_seconds: float | None = None,
+    pad_before: float = 0.0,
+    pad_after: float = 0.0,
+    merge_gap: float = 0.06,
 ) -> str:
-    """Legacy timing helper retained for older callers.
-
-    Source blur/patch no longer uses speech windows: the selected OCR region
-    must remain covered continuously, including silence between utterances.
-    """
+    """Build an FFmpeg enable expression for intervals that contain subtitles."""
     if not intervals:
         return ""
     window_start = max(0.0, float(source_start_seconds or 0.0))
@@ -1407,23 +1427,27 @@ def _subtitle_visibility_enable(
         if source_duration_seconds is None
         else window_start + max(0.0, float(source_duration_seconds or 0.0))
     )
+    pad_before = max(0.0, float(pad_before or 0.0))
+    pad_after = max(0.0, float(pad_after or 0.0))
+    merge_gap = max(0.0, float(merge_gap or 0.0))
     normalized: list[tuple[float, float]] = []
     for raw_start, raw_end in intervals:
         try:
-            start = max(window_start, float(raw_start))
-            end = min(window_end, float(raw_end))
+            start = max(window_start, float(raw_start) - pad_before)
+            end = min(window_end, float(raw_end) + pad_after)
         except (TypeError, ValueError):
             continue
         if end <= start + 0.01:
             continue
         local = (max(0.0, start - window_start), max(0.0, end - window_start))
-        if normalized and local[0] <= normalized[-1][1] + 0.06:
+        if normalized and local[0] <= normalized[-1][1] + merge_gap:
             normalized[-1] = (normalized[-1][0], max(normalized[-1][1], local[1]))
         else:
             normalized.append(local)
     return "+".join(f"between(t,{start:.3f},{end:.3f})" for start, end in normalized)
 
 
+# Chọn bộ lọc che phụ đề gốc (làm mờ hoặc vá nền lân cận) theo chế độ
 def _original_subtitle_removal_prefix(
     region: tuple[int, int, int, int],
     source_width: int,
@@ -1434,16 +1458,55 @@ def _original_subtitle_removal_prefix(
 ) -> str:
     if str(mode or "").strip().lower() in {"patch", "inpaint"}:
         return _subtitle_patch_prefix(region, source_width, source_height, enable_expression, static_mask=static_mask)
-    return _subtitle_blur_prefix(region, source_width, source_height, enable_expression)
+    expanded_region = _expand_blur_region(region, source_width, source_height)
+    return _subtitle_blur_prefix(expanded_region, source_width, source_height, enable_expression)
 
 
-def _ordered_subtitle_removal_prefix(payload, source_width, source_height, mode,
-                                     source_start_seconds=0.0, *, static_mask=False):
+# Tạo chuỗi filter FFmpeg che/làm mờ vùng phụ đề gốc theo thứ tự lớp và theo thời gian có phụ đề
+def _ordered_subtitle_removal_prefix(
+    payload,
+    source_width,
+    source_height,
+    mode,
+    source_start_seconds=0.0,
+    *,
+    static_mask=False,
+    source_duration_seconds: float | None = None,
+    original_subtitle_intervals: list[tuple[float, float]] | None = None,
+):
     """Compose each timed mask onto the result of the layer below it."""
+    has_intervals = bool(original_subtitle_intervals)
+    subtitle_enable = (
+        _subtitle_visibility_enable(
+            original_subtitle_intervals,
+            source_start_seconds=source_start_seconds,
+            source_duration_seconds=source_duration_seconds,
+            pad_before=0.15,
+            pad_after=0.25,
+            merge_gap=0.35,
+        )
+        if has_intervals
+        else ""
+    )
+    normalized_mode = str(mode or "").strip().lower()
     if not payload or "treatment_layers" not in payload:
         region = _source_subtitle_removal_region(payload, source_width, source_height)
-        return (_original_subtitle_removal_prefix(region, source_width, source_height, mode, static_mask=static_mask)
-                if region else "")
+        if not region:
+            return ""
+        if normalized_mode == "blur" and has_intervals:
+            if not subtitle_enable:
+                return ""
+            return _original_subtitle_removal_prefix(
+                region,
+                source_width,
+                source_height,
+                mode,
+                subtitle_enable,
+                static_mask=static_mask,
+            )
+        return _original_subtitle_removal_prefix(
+            region, source_width, source_height, mode, static_mask=static_mask
+        )
     offset = float(payload.get("timeline_offset_seconds", source_start_seconds))
     prefixes = []
     input_label = "[0:v]"
@@ -1455,7 +1518,12 @@ def _ordered_subtitle_removal_prefix(payload, source_width, source_height, mode,
         end = start + float(layer["duration_ms"]) / 1000
         if end <= 0:
             continue
+        layer_mode = str(layer.get("mode", mode) or mode).strip().lower()
         enable = f"gte(t,{max(0.0, start):.6f})*lt(t,{end:.6f})"
+        if bool(layer.get("primary")) and layer_mode == "blur" and has_intervals:
+            if not subtitle_enable:
+                continue
+            enable = f"({enable})*({subtitle_enable})"
         prefix = _original_subtitle_removal_prefix(
             region, source_width, source_height, layer.get("mode", mode), enable, static_mask=static_mask,
         )
@@ -1842,14 +1910,18 @@ def render_video(
     )
     requested_removal_mode = str(original_subtitle_removal_mode).strip().lower()
     removal_mode = "patch" if requested_removal_mode in {"patch", "inpaint"} else "blur"
-    # The detected rectangle is a source-video treatment, not a subtitle cue.
-    # ASR gaps do not imply the burnt-in source caption has disappeared.
-    # Keep blur/patch active for the entire clip, including its first/last frames.
+    # Chỉ làm mờ vùng phụ đề gốc ở các khoảng thời gian có phụ đề; đoạn không có phụ đề giữ nguyên khung hình.
     removal_prefix = _ordered_subtitle_removal_prefix(
-        original_subtitle_region, source_width, source_height, removal_mode, source_start_seconds,
+        original_subtitle_region,
+        source_width,
+        source_height,
+        removal_mode,
+        source_start_seconds,
         static_mask=True,
+        source_duration_seconds=source_duration,
+        original_subtitle_intervals=original_subtitle_intervals,
     )
-    if removal_region:
+    if removal_region and removal_prefix:
         x, y, width, height = removal_region
         log_to_video(
             video_id,
@@ -1857,7 +1929,15 @@ def render_video(
             f"({x},{y}) {width}x{height}; replacement-subtitle layout is independent.",
             component="RENDER",
         )
-    elif original_subtitle_region and not removal_prefix:
+    elif removal_region and removal_mode == "blur" and original_subtitle_intervals:
+        log_to_video(
+            video_id,
+            "Skipped original subtitle blur because this window contains no subtitle intervals.",
+            component="RENDER",
+        )
+    elif original_subtitle_region and not removal_prefix and not (
+        removal_mode == "blur" and original_subtitle_intervals
+    ):
         log_to_video(
             video_id,
             "Original subtitle removal was skipped because the detected region was outside the source frame.",

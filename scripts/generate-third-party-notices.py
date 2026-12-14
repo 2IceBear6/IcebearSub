@@ -238,7 +238,7 @@ def generate(
         lines.extend(
             [
                 "| IcebearSub inference engine launcher | Bundled | IcebearSub Source-Available 1.0 | "
-                "https://github.com/MachHongHai/IcebearSub |",
+                "https://github.com/2IceBear6/IcebearSub |",
                 "",
                 "Model checkpoints are distributed as separate checksum-pinned packs and are not "
                 "included in this engine archive.",

@@ -17,10 +17,10 @@ class ExternalLinkTests(unittest.TestCase):
     @patch("icebearsub.desktop.external_links.QDesktopServices.openUrl", return_value=True)
     def test_web_links_are_delegated_to_qt(self, qt_open):
         links = (
-            "https://github.com/MachHongHai/IcebearSub",
-            "https://github.com/MachHongHai/IcebearSub/releases/latest",
-            "https://github.com/MachHongHai/IcebearSub/issues/new",
-            "https://github.com/MachHongHai/IcebearSub/blob/main/docs/user-guide.vi.md",
+            "https://github.com/2IceBear6/IcebearSub",
+            "https://github.com/2IceBear6/IcebearSub/releases/latest",
+            "https://github.com/2IceBear6/IcebearSub/issues/new",
+            "https://github.com/2IceBear6/IcebearSub/blob/main/docs/user-guide.vi.md",
             "https://aistudio.google.com/apikey",
             "https://zernio.com/dashboard/api-keys",
             "http://example.com/guide?language=vi#install",
@@ -75,8 +75,8 @@ class ExternalLinkTests(unittest.TestCase):
             self.assertNotIn("Qt.openUrlExternally", path.read_text(encoding="utf-8"), str(path))
         menu = (QML / "AppMenuBar.qml").read_text(encoding="utf-8")
         for destination in (
-            "https://github.com/MachHongHai/IcebearSub/blob/main/docs/user-guide.vi.md",
-            "https://github.com/MachHongHai/IcebearSub/issues/new",
+            "https://github.com/2IceBear6/IcebearSub/blob/main/docs/user-guide.vi.md",
+            "https://github.com/2IceBear6/IcebearSub/issues/new",
         ):
             self.assertIn(f'AppController.openExternalUrl("{destination}")', menu)
         self.assertIn("AppController.openExternalUrl", (QML / "ExternalTextLink.qml").read_text(encoding="utf-8"))
@@ -98,18 +98,18 @@ class ExternalLinkTests(unittest.TestCase):
     def test_about_email_is_displayed_as_non_clickable_text(self):
         about = (QML / "AboutDialog.qml").read_text(encoding="utf-8")
         link_row = (QML / "AboutLinkRow.qml").read_text(encoding="utf-8")
-        self.assertIn('value: "machhonghaipr@gmail.com"', about)
+        self.assertIn('value: "hung696hung@gmail.com"', about)
         self.assertIn("linkEnabled: false", about)
         self.assertNotIn("mailto:", about)
-        self.assertIn('copyValue: "machhonghaipr@gmail.com"', about)
-        self.assertIn('destination: "https://github.com/MachHongHai/IcebearSub"', about)
-        self.assertIn('destination: "https://www.linkedin.com/in/machhonghai/"', about)
+        self.assertIn('copyValue: "hung696hung@gmail.com"', about)
+        self.assertIn('destination: "https://github.com/2IceBear6/IcebearSub"', about)
+        self.assertIn('destination: "https://www.linkedin.com/in/2IceBear6/"', about)
         self.assertIn("AppController.copyText(root.copyValue)", link_row)
 
     def test_home_introduction_links_to_github_and_linkedin(self):
         creator = (QML / "HomeCreatorPanel.qml").read_text(encoding="utf-8")
-        self.assertIn('destination: "https://github.com/MachHongHai/IcebearSub"', creator)
-        self.assertIn('destination: "https://www.linkedin.com/in/machhonghai/"', creator)
+        self.assertIn('destination: "https://github.com/2IceBear6/IcebearSub"', creator)
+        self.assertIn('destination: "https://www.linkedin.com/in/2IceBear6/"', creator)
 
 
 if __name__ == "__main__":

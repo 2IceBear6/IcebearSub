@@ -2,7 +2,7 @@
   <img src="docs/images/icebearsub-mark-transparent.png" width="96" alt="Logo IcebearSub">
   <h1>IcebearSub</h1>
   <p><strong>Ứng dụng miễn phí để tải, dịch, tạo phụ đề và lồng tiếng video trên Windows.</strong></p>
-  <p><a href="https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe">Cài đặt</a> · <a href="docs/user-guide.vi.md">Hướng dẫn sử dụng</a> · <a href="docs/support.vi.md">Trợ giúp</a> · <a href="README.md">English</a></p>
+  <p><a href="https://github.com/2IceBear6cebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe">Cài đặt</a> · <a href="docs/user-guide.vi.md">Hướng dẫn sử dụng</a> · <a href="docs/support.vi.md">Trợ giúp</a> · <a href="README.md">English</a></p>
 </div>
 
 ## Giới thiệu
@@ -102,7 +102,7 @@ Gemini, Zernio và các dịch vụ bên ngoài có điều khoản, hạn mức
 
 ## Cài đặt và bắt đầu
 
-**[Tải bộ cài Windows](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** Chỉ mở file EXE này; không cần tải hoặc giải nén các tệp Core. Bản 1.0.2–1.0.5 có thể cập nhật trực tiếp trong app. Launcher/updater mới được thay an toàn sau lần thoát bình thường đầu tiên của 1.0.6; lần mở tiếp theo dùng bộ khởi động mới, không cần cài lại. Cập nhật bộ xử lý CPU/GPU trong Gói tài nguyên khi app yêu cầu; model và dự án đã có được giữ nguyên. [Thông tin phiên bản và cài đặt](https://github.com/MachHongHai/IcebearSub/releases/latest).
+**[Tải bộ cài Windows](https://github.com/2IceBear6cebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** Chỉ mở file EXE này; không cần tải hoặc giải nén các tệp Core. Bản 1.0.2–1.0.5 có thể cập nhật trực tiếp trong app. Launcher/updater mới được thay an toàn sau lần thoát bình thường đầu tiên của 1.0.6; lần mở tiếp theo dùng bộ khởi động mới, không cần cài lại. Cập nhật bộ xử lý CPU/GPU trong Gói tài nguyên khi app yêu cầu; model và dự án đã có được giữ nguyên. [Thông tin phiên bản và cài đặt](hthttps://github.com/2IceBear6bearSub/releases/latest).
 
 1. Cài và mở IcebearSub. Giao diện mặc định là tiếng Việt.
 2. Chọn CPU hoặc GPU NVIDIA trong **Cài đặt → Chung** và cài các gói cần dùng trong **Gói tài nguyên**.
@@ -127,12 +127,12 @@ IcebearSub miễn phí sử dụng theo [IcebearSub Source-Available 1.0](LICENS
 
 Bạn cần có quyền sử dụng video, nhạc và mẫu giọng được đưa vào ứng dụng. Xem [NOTICE](NOTICE) và [thông báo thành phần bên thứ ba](THIRD_PARTY_NOTICES.md). [Hồ sơ giấy phép](docs/licensing-review.md) và [dự thảo không có hiệu lực](legal/LICENSE-SOURCE-AVAILABLE-DRAFT.md) được lưu riêng.
 
-Ứng dụng dùng Qt/PySide theo LGPL và FFmpeg theo GPL/LGPL, tùy thành phần. [Nguồn thư viện đi kèm](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) và [hướng dẫn thay thư viện](docs/third-party-library-replacement.md) được cung cấp riêng; quyền theo giấy phép của các thư viện vẫn được giữ nguyên.
+Ứng dụng dùng Qt/PySide theo LGPL và FFmpeg theo GPL/LGPL, tùy thành phần. [Nguồn thư viện đi kèm](https://github.com/2IceBear6cebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-ThirdPartySources.zip) và [hướng dẫn thay thư viện](docs/third-party-library-replacement.md) được cung cấp riêng; quyền theo giấy phép của các thư viện vẫn được giữ nguyên.
 
 ## Hỗ trợ và đóng góp
 
-Xem [Trợ giúp](docs/support.vi.md) để quản lý tài nguyên, API key và dữ liệu. Bạn cũng có thể [gửi góp ý hoặc yêu cầu hỗ trợ](https://github.com/MachHongHai/IcebearSub/issues). Không gửi API key hoặc dữ liệu riêng tư.
+Xem [Trợ giúp](docs/support.vi.md) để quản lý tài nguyên, API key và dữ liệu. Bạn cũng có thể [gửi góp ý hoặc yêu cầu hỗ trợ](https://github.com/2IceBear6cebearSub/issues). Không gửi API key hoặc dữ liệu riêng tư.
 
 Phần cài đặt từ mã nguồn, kiểm thử và đóng gói nằm trong [hướng dẫn phát triển](docs/development.vi.md). Xem [tài liệu kỹ thuật](docs/README.vi.md) nếu bạn muốn đóng góp mã.
 
-IcebearSub do **Mạch Hồng Hải** phát triển. Bạn có thể [đánh dấu sao repository](https://github.com/MachHongHai/IcebearSub) để theo dõi dự án.
+IcebearSub do **Hưng Nguyễn** phát triển. Bạn có thể [đánh dấu sao repository](https://github.com/2IceBear6cebearSub) để theo dõi dự án.

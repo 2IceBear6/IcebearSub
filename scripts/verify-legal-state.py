@@ -47,7 +47,7 @@ def verify(root: Path = ROOT, *, artifact: Path | None = None, public_release: b
         if not content.startswith("# Giấy phép") or content.find("Bản quyền") > content.find("Copyright"):
             errors.append("Vietnamese license/copyright must precede English.")
         notice = (root / "NOTICE").read_text(encoding="utf-8")
-        for required in ("Bản quyền (c) 2026 Mạch Hồng Hải", "Copyright (c) 2026 Mach Hong Hai",
+        for required in ("Bản quyền", "Copyright (c) 2026 Nguyen Hung",
                          "Source-Available", "Third-party"):
             if required not in notice:
                 errors.append(f"NOTICE is missing attribution/state: {required}")

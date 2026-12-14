@@ -728,7 +728,7 @@ class ResourcePackManager:
         context = context or {}
         device = "gpu" if str(context.get("device") or "cpu") == "gpu" else "cpu"
         provider = str(context.get("provider") or "omnivoice")
-        if str(capability) == "voice" and provider == "edge":
+        if str(capability) == "voice" and provider in {"edge", "capcut"}:
             return []
         voice_device = "gpu" if provider.endswith("-gpu") else "cpu"
         voice_packs = [f"engine-{'cuda128-py313' if voice_device == 'gpu' else 'cpu-py313'}",
@@ -1067,6 +1067,10 @@ class ResourcePackManager:
                 "MODELS_DIR": str(smoke_root / "models"),
                 "ICEBEARSUB_TMP_DIR": str(smoke_root / "tmp"),
                 "ICEBEARSUB_SMOKE_TEST": "1",
+                # Tương thích với bộ xử lý prebuilt đã đóng gói sẵn từ bản gốc
+                "HAIZFLOW_HOME": smoke,
+                "HAIZFLOW_TMP_DIR": str(smoke_root / "tmp"),
+                "HAIZFLOW_SMOKE_TEST": "1",
             })
             process = subprocess.Popen(
                 [str(executable), *command[1:]],

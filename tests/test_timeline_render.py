@@ -307,10 +307,10 @@ class TimelineRenderTests(unittest.TestCase):
         command = captured["command"]
         self.assertIn("-filter_complex", command)
         filter_graph = command[command.index("-filter_complex") + 1]
-        self.assertIn("crop=1152:76:384:842[original_region]", filter_graph)
-        self.assertIn("gblur=sigma=14:steps=4,crop=1152:76:42:42", filter_graph)
+        self.assertIn("crop=1244:96:338:832[original_region]", filter_graph)
+        self.assertIn("gblur=sigma=17:steps=4,crop=1244:96:54:54", filter_graph)
         self.assertIn("0.94+0.06*min(1", filter_graph)
-        self.assertIn("overlay=384:842", command[command.index("-filter_complex") + 1])
+        self.assertIn("overlay=338:832", command[command.index("-filter_complex") + 1])
         self.assertNotIn("between(t", command[command.index("-filter_complex") + 1])
         self.assertIn("drawtext=fontfile=", command[command.index("-filter_complex") + 1])
         self.assertIn("text='IcebearSub'", command[command.index("-filter_complex") + 1])
@@ -362,8 +362,8 @@ class TimelineRenderTests(unittest.TestCase):
 
         command = captured["command"]
         filter_graph = command[command.index("-filter_complex") + 1]
-        self.assertIn("crop=1152:76:384:842", filter_graph)
-        self.assertIn("overlay=384:842", filter_graph)
+        self.assertIn("crop=1244:96:338:832", filter_graph)
+        self.assertIn("overlay=338:832", filter_graph)
 
     def test_source_cover_stays_on_between_spoken_subtitles(self):
         captured = {}
@@ -401,8 +401,86 @@ class TimelineRenderTests(unittest.TestCase):
                     )
                     command = captured["command"]
                     filter_graph = command[command.index("-filter_complex") + 1]
-                    self.assertIn("overlay=384:842", filter_graph)
-                    self.assertNotIn("between(t", filter_graph)
+                    if mode == "blur":
+                        self.assertIn(
+                            "overlay=338:832:enable='between(t,0.850,2.250)+between(t,2.850,4.250)'",
+                            filter_graph,
+                        )
+                        self.assertLess(
+                            filter_graph.index("[source_without_original]"),
+                            filter_graph.index("ass="),
+                        )
+                    else:
+                        self.assertIn("overlay=384:842", filter_graph)
+                        self.assertNotIn("between(t", filter_graph)
+
+    def test_blur_skips_window_without_subtitles(self):
+        captured = {}
+
+        class FakeProcess:
+            returncode = 0
+
+            def __init__(self, command, **kwargs):
+                captured["command"] = command
+                (Path(kwargs["cwd"]) / command[-1]).resolve().write_bytes(b"rendered-video")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "input.mp4").write_bytes(b"source")
+            (root / "voice.wav").write_bytes(b"R" * 100)
+            subtitle_path = root / "subtitles.srt"
+            subtitle_path.write_text("1\n00:00:10,000 --> 00:00:12,000\nHello\n", encoding="utf-8")
+            with (
+                mock.patch.object(render, "get_video_dimensions", return_value=(1920, 1080)),
+                mock.patch.object(render, "get_video_duration", return_value=20.0),
+                mock.patch.object(render, "get_media_stream_types", return_value={"video", "audio"}),
+                mock.patch.object(render, "preferred_video_encoder", return_value=("libx264", [])),
+                mock.patch.object(render.subprocess, "Popen", FakeProcess),
+                mock.patch.object(render, "communicate_process", return_value=("", "")),
+                mock.patch.object(render, "check_cancellation"),
+                mock.patch.object(render, "log_to_video"),
+            ):
+                render.render_video(
+                    str(root / "input.mp4"), str(root / "voice.wav"), str(subtitle_path),
+                    str(root / "output.mp4"), "keep_ratio", SubtitleStyle(), CropSettings(), "video-id",
+                    {"x_percent": 20, "y_percent": 78, "width_percent": 60, "height_percent": 7},
+                    original_subtitle_removal_mode="blur",
+                    source_start_seconds=0.0,
+                    source_duration_seconds=5.0,
+                    original_subtitle_intervals=[(10.0, 12.0)],
+                )
+        command = captured["command"]
+        flag = "-filter_complex" if "-filter_complex" in command else "-vf"
+        filter_graph = command[command.index(flag) + 1]
+        self.assertNotIn("gblur=", filter_graph)
+        self.assertIn("ass=", filter_graph)
+
+    def test_layered_primary_blur_combines_layer_window_and_subtitle_intervals(self):
+        payload = {
+            "treatment_layers": [
+                {
+                    "primary": True,
+                    "mode": "blur",
+                    "region": {"x_percent": 20, "y_percent": 78, "width_percent": 60, "height_percent": 7},
+                    "start_ms": 0,
+                    "duration_ms": 10000,
+                }
+            ]
+        }
+        prefix = render._ordered_subtitle_removal_prefix(
+            payload,
+            1920,
+            1080,
+            "blur",
+            source_start_seconds=0.0,
+            static_mask=True,
+            source_duration_seconds=10.0,
+            original_subtitle_intervals=[(1.0, 2.5), (5.0, 7.0)],
+        )
+        self.assertIn(
+            "enable='(gte(t,0.000000)*lt(t,10.000000))*(between(t,0.850,2.750)+between(t,4.850,7.250))'",
+            prefix,
+        )
 
     def test_ocr_cover_mode_uses_default_until_caption_layout_is_edited(self):
         from icebearsub.pipeline.process_video import _manual_subtitle_layout_for_render

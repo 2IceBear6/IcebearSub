@@ -1638,14 +1638,18 @@ class IcebearSubController(QObject):
     def ttsProviderOptionsForLanguage(self, language_code: str):
         return self._tts_provider_options_for_language(str(language_code or "vi"))
 
+    # Kiểm tra tính hợp lệ của nhà cung cấp TTS theo ngôn ngữ đích đã chọn.
     @Slot(str, str, result=bool)
     @Slot(str, str, "QVariantList", result=bool)
     def validateTtsProviderForLanguage(self, language_code, provider, segment_ids=None):
+        from icebearsub.core.capcut_voices import unsupported_language_notice as capcut_unsupported_notice
         from icebearsub.core.vieneu_voices import unsupported_language_notice
         from icebearsub.services.subtitle_import import has_import, voice_notice
 
         video = self._selected_video() if callable(getattr(self, "_selected_video", None)) else None
         notice = unsupported_language_notice(provider, language_code, getattr(self, "_settings_language", "vi"))
+        if notice is None and str(provider).strip().lower() == "capcut":
+            notice = capcut_unsupported_notice(language_code, getattr(self, "_settings_language", "vi"))
         if notice and not (video and has_import(video)):
             IcebearSubController._show_app_alert(self, *notice, "warning")
             return False
@@ -1673,6 +1677,8 @@ class IcebearSubController(QObject):
                 return False
 
         notice = unsupported_language_notice(provider, language_code, getattr(self, "_settings_language", "vi"))
+        if notice is None and str(provider).strip().lower() == "capcut":
+            notice = capcut_unsupported_notice(language_code, getattr(self, "_settings_language", "vi"))
         if notice:
             IcebearSubController._show_app_alert(self, *notice, "warning")
             return False
@@ -8378,7 +8384,7 @@ class IcebearSubController(QObject):
     @staticmethod
     def _normalized_tts_provider(language_code, provider):
         provider = str(provider or "omnivoice").lower()
-        return provider if provider in {"omnivoice", "omnivoice-gpu", "edge", "vieneu", "vieneu-gpu"} else "omnivoice"
+        return provider if provider in {"omnivoice", "omnivoice-gpu", "edge", "capcut", "vieneu", "vieneu-gpu"} else "omnivoice"
 
     def _tts_provider_options_for_language(self, language_code):
         return [{"provider": provider, "label": label,
@@ -8387,6 +8393,7 @@ class IcebearSubController(QObject):
             ("vieneu-gpu", "VieNeu · GPU · Việt tốt"), ("vieneu", "VieNeu · CPU · Việt tốt"),
             ("omnivoice", "OmniVoice · CPU · Anh/Trung tốt"), ("omnivoice-gpu", "OmniVoice · GPU · Anh/Trung tốt"),
             ("edge", "Edge TTS · Online"),
+            ("capcut", "CapCut TTS · Online · Việt"),
         )]
 
     def _show_app_alert(self, title: str, message: str, severity: str = "information") -> None:

@@ -99,9 +99,17 @@ def engine_environment() -> dict[str, str]:
     if is_frozen() and not runtime_overrides_allowed():
         root = install_root()
         for name in ("ICEBEARSUB_HOME", "APP_DATA_DIR", "RUNTIME_DATA_DIR", "MODELS_DIR",
-                     "ICEBEARSUB_INSTALL_ROOT", "ICEBEARSUB_RESOURCE_ROOT", "ICEBEARSUB_SMOKE_TEST"):
+                     "ICEBEARSUB_INSTALL_ROOT", "ICEBEARSUB_RESOURCE_ROOT", "ICEBEARSUB_SMOKE_TEST",
+                     "HAIZFLOW_HOME", "HAIZFLOW_INSTALL_ROOT", "HAIZFLOW_RESOURCE_ROOT", "HAIZFLOW_SMOKE_TEST"):
             environment.pop(name, None)
         environment["ICEBEARSUB_ENGINE_APP_ROOT"] = str(root)
+        environment["HAIZFLOW_ENGINE_APP_ROOT"] = str(root)
+    elif not is_frozen():
+        # Khi chạy từ mã nguồn, truyền biến môi trường cho bộ xử lý prebuilt
+        environment.setdefault("HAIZFLOW_HOME", str(app_data_dir()))
+        environment.setdefault("HAIZFLOW_INSTALL_ROOT", str(install_root()))
+        environment.setdefault("HAIZFLOW_RESOURCE_ROOT", str(resource_storage_dir()))
+        environment.setdefault("HAIZFLOW_SMOKE_TEST", "1")
     return environment
 
 

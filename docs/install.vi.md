@@ -14,7 +14,7 @@ Chọn ổ còn đủ chỗ cho ứng dụng, tài nguyên, video nguồn và vi
 
 ## 2. Cài ứng dụng
 
-**[Tải IcebearSub-1.0.6-Setup.exe](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** Đây là file duy nhất bạn cần để cài ứng dụng. Các tệp Core ở [trang phiên bản](https://github.com/MachHongHai/IcebearSub/releases/latest) dành cho cập nhật trong app; không tải hoặc giải nén chúng để cài.
+**[Tải IcebearSub-1.0.6-Setup.exe](https://github.com/2IceBear6/IcebearSub/releases/download/v1.0.6/IcebearSub-1.0.6-Setup.exe).** Đây là file duy nhất bạn cần để cài ứng dụng. Các tệp Core ở [trang phiên bản](https://github.com/2IceBear6/IcebearSub/releases/latest) dành cho cập nhật trong app; không tải hoặc giải nén chúng để cài.
 
 1. Mở tệp **Setup.exe**, chọn ngôn ngữ và đọc điều kiện sử dụng.
 2. Chọn thư mục cài. Có thể dùng ổ D hoặc ổ khác còn đủ chỗ.

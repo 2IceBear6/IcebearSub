@@ -33,7 +33,7 @@ AppDialog {
             spacing: Theme.space16
             Text {
                 Layout.fillWidth: true
-                text: qsTr("© 2026 Mạch Hồng Hải\nTác giả và chủ sở hữu IcebearSub.")
+                text: qsTr("Tác giả và chủ sở hữu IcebearSub.")
                 font.family: Theme.fontFamily
                 font.pixelSize: TypeScale.body
                 color: Theme.text
@@ -43,7 +43,7 @@ AppDialog {
             }
             Text {
                 Layout.fillWidth: true
-                text: qsTr("IcebearSub được sử dụng miễn phí. Mã nguồn được cung cấp để nghiên cứu và chỉnh sửa cá nhân hoặc nội bộ. Không được phân phối lại, đóng gói lại, bán, cho thuê hoặc mạo nhận phần mềm khi chưa có chấp thuận bằng văn bản của chủ sở hữu. Phạm vi quyền và ngoại lệ được quy định trong giấy phép.")
+                text: qsTr("IcebearSub. Mã nguồn được cung cấp để nghiên cứu và chỉnh sửa cá nhân hoặc nội bộ. Không được phân phối lại, đóng gói lại, bán, cho thuê hoặc mạo nhận phần mềm khi chưa có chấp thuận bằng văn bản của chủ sở hữu. Phạm vi quyền và ngoại lệ được quy định trong giấy phép.")
                 font.family: Theme.fontFamily
                 font.pixelSize: TypeScale.control
                 color: Theme.textMuted
@@ -54,7 +54,7 @@ AppDialog {
             AboutLinkRow {
                 label: qsTr("Giấy phép")
                 value: "IcebearSub Source-Available 1.0"
-                destination: "https://github.com/MachHongHai/IcebearSub/blob/main/LICENSE"
+                destination: "https://github.com/2IceBear6/IcebearSub/blob/main/LICENSE"
                 copyValue: destination
             }
             Rectangle {
@@ -75,7 +75,7 @@ AppDialog {
             AboutLinkRow {
                 label: qsTr("Thành phần")
                 value: qsTr("Giấy phép và thông báo")
-                destination: "https://github.com/MachHongHai/IcebearSub/blob/main/THIRD_PARTY_NOTICES.md"
+                destination: "https://github.com/2IceBear6/IcebearSub/blob/main/THIRD_PARTY_NOTICES.md"
                 copyValue: destination
             }
         }

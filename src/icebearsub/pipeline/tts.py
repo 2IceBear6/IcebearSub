@@ -15,6 +15,13 @@ def resolve_tts_provider(provider: str, target_language: str) -> str:
     normalized = str(provider or "omnivoice").strip().lower()
     if normalized == "edge":
         return "edge"
+    if normalized == "capcut":
+        from icebearsub.core.capcut_voices import unsupported_language_notice
+
+        notice = unsupported_language_notice(target_language)
+        if notice:
+            raise ValueError(notice[1])
+        return "capcut"
     if normalized in {"vieneu", "vieneu-gpu"}:
         from icebearsub.core.vieneu_voices import unsupported_language_notice
 
@@ -292,6 +299,38 @@ def generate_voice_parts(
         synthesize_many_to_mp3(requests(), voice, video_id, language_id=target_language,
                               process_registry_id=process_registry_id, on_completed=report_completed)
         log_to_video(video_id, "Edge TTS generated and verified every requested voice segment.")
+        return
+    if backend == "capcut":
+        from icebearsub.core.capcut_voices import capcut_voice
+        from icebearsub.pipeline.capcut_tts_backend import synthesize_many_to_mp3
+
+        capcut_voice(voice, target_language)
+        log_to_video(video_id, "[TTS][SESSION_START] provider=capcut backend=online concurrency=2 adaptive=true")
+
+        # Tạo danh sách yêu cầu tổng hợp từng câu phụ đề cho CapCut TTS.
+        def capcut_requests():
+            for index, segment in requested_segments:
+                text = str((segment or {}).get("text") or "").strip() if isinstance(segment, dict) else ""
+                if not text:
+                    raise RuntimeError(f"Translated subtitle segment {index} is missing text.")
+                yield preprocess_text_for_tts(text), os.path.join(voice_parts_dir, f"voice_{index:04d}.mp3")
+
+        # Báo cáo tiến độ hoàn thành từng câu về controller.
+        def report_capcut_completed(completed):
+            if status_callback:
+                status_callback("completed", completed, total)
+            if progress_callback:
+                progress_callback(completed, total)
+
+        synthesize_many_to_mp3(
+            capcut_requests(),
+            voice,
+            video_id,
+            language_id=target_language,
+            process_registry_id=process_registry_id,
+            on_completed=report_capcut_completed,
+        )
+        log_to_video(video_id, "CapCut TTS generated and verified every requested voice segment.")
         return
     current_video = get_video(video_id)
     current_files = dict((current_video.files if current_video else {}) or {})
@@ -576,6 +615,11 @@ def generate_single_voice(
     backend = resolve_tts_provider(provider, target_language)
     if backend == "edge":
         from icebearsub.pipeline.edge_tts_backend import synthesize_to_mp3
+
+        return synthesize_to_mp3(preprocess_text_for_tts(text), voice, output_path, video_id,
+                                 language_id=target_language)
+    if backend == "capcut":
+        from icebearsub.pipeline.capcut_tts_backend import synthesize_to_mp3
 
         return synthesize_to_mp3(preprocess_text_for_tts(text), voice, output_path, video_id,
                                  language_id=target_language)

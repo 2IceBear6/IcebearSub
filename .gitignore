@@ -82,3 +82,11 @@ desktop.ini
 runtime/douyin-browser/
 runtime/douyin-cloak/
 runtime/douyin-chromium/
+
+# Local runtime engines, models, caches, and temp files
+runtime/engines/
+runtime/models/
+runtime/tmp/
+runtime/cache/
+runtime/home/
+

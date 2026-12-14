@@ -16,7 +16,7 @@ GeminiTranslationStyle = Literal["balanced", "literal", "natural", "adaptive"]
 TranslationReasoningEffort = Literal[
     "", "disabled", "enabled", "none", "minimal", "low", "medium", "high", "xhigh", "max",
 ]
-TTSProvider = Literal["omnivoice", "omnivoice-gpu", "edge", "vieneu", "vieneu-gpu"]
+TTSProvider = Literal["omnivoice", "omnivoice-gpu", "edge", "capcut", "vieneu", "vieneu-gpu"]
 SpeechRecognitionModel = Literal["small", "small-cpu", "small-gpu", "large-v3-turbo"]
 OutputFormat = Literal["keep_ratio", "tiktok_9_16_crop", "blur_background_9_16"]
 ProjectType = Literal["single", "manual", "batch"]

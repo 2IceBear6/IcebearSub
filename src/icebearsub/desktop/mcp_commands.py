@@ -267,7 +267,7 @@ class McpCommands:
     def _online(self, video, tool="all"):
         # Auto/resume may reach both translation and voice, not only the current step.
         if (tool in {"translation", "all"} and is_cloud_model(str(video.translation_model))) or (
-            tool in {"voice", "all"} and video.tts_provider == "edge"
+            tool in {"voice", "all"} and video.tts_provider in {"edge", "capcut"}
         ):
             self.bridge.require("online")
         if video.video_id == self.host._selected_video_id:
@@ -275,7 +275,7 @@ class McpCommands:
             if (
                 (tool in {"translation", "all"} and is_cloud_model(config.translation_model))
                 or tool in {"voice", "all"}
-                and config.tts_provider == "edge"
+                and config.tts_provider in {"edge", "capcut"}
             ):
                 self.bridge.require("online")
 
@@ -1300,12 +1300,12 @@ class McpCommands:
 
     def _voice_run(
         self, video_id: str,
-        provider: Literal["edge", "omnivoice", "omnivoice-gpu", "vieneu", "vieneu-gpu"],
+        provider: Literal["edge", "capcut", "omnivoice", "omnivoice-gpu", "vieneu", "vieneu-gpu"],
         voice: str, speaker_mode: Literal["single", "multiple"] = "single", segment_id: str = "",
         segment_ids: list[str] | None = None,
     ) -> dict:
         self._selected(video_id, manual=True)
-        if provider == "edge":
+        if provider in {"edge", "capcut"}:
             self.bridge.require("online")
         if not voice.strip() or len(voice) > 200:
             raise ValueError("Choose a voice ID returned by options or voice_configuration.")

@@ -1,6 +1,6 @@
 # IcebearSub 1.0.0
 
-[Tải bộ cài Windows](https://github.com/MachHongHai/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-Setup.exe)
+[Tải bộ cài Windows](https://github.com/2IceBear6/IcebearSub/releases/download/v1.0.0/IcebearSub-1.0.0-Setup.exe)
 
 ## Thay đổi
 

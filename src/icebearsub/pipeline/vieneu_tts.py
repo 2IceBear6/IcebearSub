@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 
 from icebearsub.core.vieneu_assets import CACHE_VERSION, MANIFEST
-from icebearsub.core.vieneu_voices import native_voice
+from icebearsub.core.vieneu_voices import native_voice, packaged_reference
 
 _PREPARE_LOCK = threading.Lock()
 _RESIDENT_WORKER = None
@@ -165,9 +165,15 @@ def synthesize_batch_to_mp3(items, video_id, *, device="cpu", language_id="vi",
 
         references = {}
         for item in entries:
-            if item["voice"] != "vieneu:clone":
-                continue
-            source = str(Path(item["reference_path"]).resolve())
+            if item["voice"] == "vieneu:clone":
+                raw_source = str(item["reference_path"])
+            else:
+                raw_source = packaged_reference(item["voice"])
+                if not raw_source:
+                    continue
+                # Frozen engine workers only recognize native presets or "vieneu:clone".
+                item["voice"] = "vieneu:clone"
+            source = str(Path(raw_source).resolve())
             if source not in references:
                 target = work / f"reference-{len(references)}.wav"
                 references[source] = prepare_reference(source, target, cancellation_id,
@@ -370,8 +376,8 @@ def _worker(request, resident=None):
         _write_atomic(path, status)
         # No inserted reference speech, expression cues or audio watermark.
         # Bounded chunks finish naturally; do not truncate to subtitle duration.
-        if item["voice"] == "vieneu:clone":
-            reference = Path(str(item.get("reference_path") or ""))
+        if item["voice"] == "vieneu:clone" or packaged_reference(item["voice"]):
+            reference = Path(str(item.get("reference_path") or packaged_reference(item["voice"]) or ""))
             if not reference.is_file():
                 raise ValueError("Mẫu nhân bản giọng VieNeu không còn tồn tại.")
             voice_options = {"ref_audio": str(reference), "denoise": True}

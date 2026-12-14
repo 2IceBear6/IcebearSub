@@ -198,8 +198,10 @@ GridLayout {
             }
             Text {
                 Layout.fillWidth: true
-                visible: root.ttsProvider === "edge"
-                text: qsTr("Cần Internet. Nội dung phụ đề được gửi tới Microsoft để tạo giọng.")
+                visible: root.ttsProvider === "edge" || root.ttsProvider === "capcut"
+                text: root.ttsProvider === "capcut"
+                    ? qsTr("Cần Internet. Nội dung phụ đề được gửi tới CapCut để tạo giọng.")
+                    : qsTr("Cần Internet. Nội dung phụ đề được gửi tới Microsoft để tạo giọng.")
                 color: Theme.textMuted
                 font.pixelSize: TypeScale.metadata
                 wrapMode: Text.Wrap

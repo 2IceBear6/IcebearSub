@@ -152,8 +152,10 @@ AppDialog {
 
                 Text {
                     Layout.fillWidth: true
-                    visible: root.draftProvider === "edge"
-                    text: qsTr("Cần Internet. Nội dung phụ đề được gửi tới Microsoft để tạo giọng.")
+                    visible: root.draftProvider === "edge" || root.draftProvider === "capcut"
+                    text: root.draftProvider === "capcut"
+                        ? qsTr("Cần Internet. Nội dung phụ đề được gửi tới CapCut để tạo giọng.")
+                        : qsTr("Cần Internet. Nội dung phụ đề được gửi tới Microsoft để tạo giọng.")
                     color: Theme.textMuted
                     font.pixelSize: TypeScale.metadata
                     wrapMode: Text.Wrap

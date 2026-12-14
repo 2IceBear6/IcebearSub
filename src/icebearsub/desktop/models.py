@@ -65,6 +65,7 @@ class ActivityEventModel(QAbstractListModel):
         "TTS": "Tạo giọng",
         "OMNIVOICE": "Tạo giọng",
         "EDGE_TTS": "Tạo giọng",
+        "CAPCUT_TTS": "Tạo giọng",
         "AUDIO": "Xử lý âm thanh",
         "SEPARATE": "Tách giọng",
         "OCR": "Nhận diện phụ đề gốc",

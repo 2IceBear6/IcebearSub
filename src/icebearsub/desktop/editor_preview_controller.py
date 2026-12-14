@@ -305,7 +305,7 @@ class EditorPreviewController:
             **({"watermark_position": settings["watermark_position"]} if settings.get("watermark_position") else {}),
             "ocr_region": settings["ocr_region"] if removes_source_text else {},
             "preview_encoding": settings["preview_encoding"],
-            "source_treatment_revision": 3,
+            "source_treatment_revision": 5,
             "original_subtitle_intervals": settings.get("original_subtitle_intervals", []) if removes_source_text else [],
         }
 
@@ -333,7 +333,7 @@ class EditorPreviewController:
                if live_watermark and settings.get("watermark_position") else {}),
             "ocr_region": settings["ocr_region"] if removes_source_text else {},
             "preview_encoding": settings["preview_encoding"],
-            "source_treatment_revision": 3,
+            "source_treatment_revision": 5,
             # A completed OCR retry with identical bounds does not change
             # pixels. Reuse its proxy rather than encoding the timeline again.
             # Manual mask layers own their timeline windows. Publishing ASR
@@ -1184,23 +1184,48 @@ class EditorPreviewController:
             return None
         return start / 1000, duration / 1000
 
+    # Tạo payload định danh cache cho từng đoạn mask theo cửa sổ thời gian và khoảng phụ đề giao nhau
     @classmethod
     def _mask_chunk_payload(cls, settings, start, duration):
         """Only masks touching this interval can invalidate its cached pixels."""
         end = start + duration
         layers = []
+        has_primary_blur = False
         for layer in settings["ocr_region"].get("treatment_layers", []):
             left = max(start, layer["start_ms"] / 1000)
             right = min(end, (layer["start_ms"] + layer["duration_ms"]) / 1000)
             if right > left:
-                layers.append({"region": layer["region"], "mode": layer["mode"],
-                               "start_ms": round(left * 1000), "duration_ms": round((right - left) * 1000)})
+                item = {
+                    "region": layer["region"],
+                    "mode": layer["mode"],
+                    "start_ms": round(left * 1000),
+                    "duration_ms": round((right - left) * 1000),
+                }
+                if layer.get("primary"):
+                    item["primary"] = True
+                    if str(layer.get("mode", "")).strip().lower() == "blur":
+                        has_primary_blur = True
+                layers.append(item)
+        chunk_intervals = []
+        if has_primary_blur:
+            for raw_start, raw_end in settings.get("original_subtitle_intervals") or []:
+                clip_start = max(start, float(raw_start))
+                clip_end = min(end, float(raw_end))
+                if clip_end > clip_start + 0.01:
+                    chunk_intervals.append((round(clip_start, 3), round(clip_end, 3)))
         payload = cls._base_visual_cache_payload(settings)
-        payload.update(ocr_region={"treatment_layers": layers}, removal_mode="layered",
-                       remove_original_subtitles=bool(layers), start=start, duration=duration,
-                       original_subtitle_intervals=[], mask_chunk_version=1)
+        payload.update(
+            ocr_region={"treatment_layers": layers},
+            removal_mode="layered",
+            remove_original_subtitles=bool(layers),
+            start=start,
+            duration=duration,
+            original_subtitle_intervals=chunk_intervals,
+            mask_chunk_version=3,
+        )
         return payload
 
+    # Render các đoạn mask và tái sử dụng các đoạn cache không bị thay đổi
     def _render_mask_chunks(self, generation, process_id, video, settings, directory,
                             output, marker, source_start):
         specs = []
@@ -1238,7 +1263,7 @@ class EditorPreviewController:
                 chunk, completion, [], duration, settings["output_format"], video.crop, region,
                 "", False, settings["removal_mode"], .03 + index * span, span,
                 source_start_seconds=source_start + start, subtitle_region_override=None,
-                original_subtitle_intervals=[]):
+                original_subtitle_intervals=settings.get("original_subtitle_intervals", [])):
                 return False
         self._set_progress(generation, .92, "assembling")
         return self._assemble_preview_chunks(generation, process_id, [spec[2] for spec in specs],

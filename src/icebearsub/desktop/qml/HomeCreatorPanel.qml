@@ -20,7 +20,7 @@ AppSurface {
 
     Text {
         Layout.fillWidth: true
-        text: "Mạch Hồng Hải"
+        text: "Hưng Nguyễn"
         color: Theme.text
         font.family: Theme.fontFamily
         font.pixelSize: TypeScale.section
@@ -47,12 +47,12 @@ AppSurface {
 
         ExternalTextLink {
             text: "GitHub"
-            destination: "https://github.com/MachHongHai/IcebearSub"
+            destination: "https://github.com/2IceBear6/IcebearSub"
         }
 
         ExternalTextLink {
             text: "LinkedIn"
-            destination: "https://www.linkedin.com/in/machhonghai/"
+            destination: "https://www.linkedin.com/in/2IceBear6/"
         }
     }
 }

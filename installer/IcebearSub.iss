@@ -40,8 +40,8 @@
 #endif
 
 #define AppName "IcebearSub"
-#define AppPublisher "Mach Hong Hai"
-#define AppUrl "https://github.com/MachHongHai/IcebearSub"
+#define AppPublisher "Nguyen Hung"
+#define AppUrl "https://github.com/2IceBear6/IcebearSub"
 #ifndef VersionedLayout
   #define VersionedLayout "0"
 #endif
@@ -70,7 +70,7 @@ AppUpdatesURL={#AppUrl}/releases
 AppVerName={#AppName} {#AppVersion}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} Windows installer
-VersionInfoCopyright=Copyright (c) 2026 Mach Hong Hai
+VersionInfoCopyright=Copyright (c) 2026 Nguyen Hung
 VersionInfoOriginalFileName={#OutputBaseFilename}.exe
 VersionInfoProductName={#AppName}
 VersionInfoVersion={#AppVersion}
