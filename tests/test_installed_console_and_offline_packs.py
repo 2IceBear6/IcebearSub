@@ -96,15 +96,21 @@ class OfflinePackTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "IcebearSub"):
                     paths.install_root()
 
+    # Kiểm tra engine_environment xóa biến override cũ nhưng truyền đúng đường dẫn IcebearSub cho cả engine cũ
     def test_core_cleans_inherited_overrides_before_starting_engine(self):
         from icebearsub.core import paths
 
         environment = {"ICEBEARSUB_HOME": "C:/wrong/home", "MODELS_DIR": "C:/wrong/models",
+                       "HAIZFLOW_HOME": "C:/wrong/haizflow", "HAIZFLOW_INSTALL_ROOT": "C:/wrong/hf_root",
                        "ICEBEARSUB_ENGINE_APP_ROOT": "C:/wrong/app", "UNRELATED_SETTING": "keep"}
         with patch.dict(os.environ, environment, clear=True), patch.object(paths, "is_frozen", return_value=True), \
                 patch.object(paths, "install_root", return_value=Path("D:/SelectedIcebearSub")):
             worker = paths.engine_environment()
             self.assertEqual(worker["ICEBEARSUB_ENGINE_APP_ROOT"], str(Path("D:/SelectedIcebearSub")))
+            self.assertEqual(worker["HAIZFLOW_INSTALL_ROOT"], str(Path("D:/SelectedIcebearSub")))
+            self.assertEqual(worker["HAIZFLOW_HOME"], str(Path("D:/SelectedIcebearSub/runtime")))
+            self.assertEqual(worker["HAIZFLOW_RESOURCE_ROOT"], str(Path("D:/SelectedIcebearSub/runtime")))
+            self.assertEqual(worker["HAIZFLOW_SMOKE_TEST"], "1")
             self.assertNotIn("MODELS_DIR", worker)
             self.assertNotIn("ICEBEARSUB_HOME", worker)
             self.assertEqual(worker["UNRELATED_SETTING"], "keep")

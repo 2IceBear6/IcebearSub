@@ -15,6 +15,8 @@ FloatingToolDialog {
 
     property string baselineSettings: ""
     property string draftTargetLanguage: "vi"
+    property string draftSubtitleExtractionMode: "asr"
+    property var draftOcrSubtitleRegion: ({})
     property string draftSpeechRecognitionModel: "small"
     property string draftTranslationModel: "auto"
     property string draftTranslationReasoningEffort: ""
@@ -24,6 +26,7 @@ FloatingToolDialog {
     property string draftTtsProvider: "omnivoice"
     property string draftTtsVoice: ""
     property string draftSpeakerMode: "single"
+    property string draftVoiceSyncMode: "speed_up_voice"
     property bool draftEnableAudioSeparation: true
     property string draftOutputFormat: "keep_ratio"
     property real draftOutputSpeed: 1.0
@@ -34,6 +37,8 @@ FloatingToolDialog {
     property string draftBackgroundMusicPath: ""
     property bool draftRemoveOriginalSubtitles: true
     property string draftOriginalSubtitleRemovalMode: "patch"
+    property int draftOriginalSubtitleBlurStrength: 100
+    property int draftOriginalSubtitleBlurRadius: 0
     property var draftOriginalSubtitleRegion: ({})
     property int draftSubtitleFontSize: 60
     property int draftSubtitlePositionX: 51
@@ -153,6 +158,8 @@ FloatingToolDialog {
         draftWatermarkPosition = settings.watermarkPosition || {};
         draftSubtitleStyle = settings.subtitleStyle || ({});
         draftTargetLanguage = settings.targetLanguage || "vi"
+        draftSubtitleExtractionMode = settings.subtitleExtractionMode || "asr"
+        draftOcrSubtitleRegion = Object.assign({}, settings.ocrSubtitleRegion || ({}));
         draftSpeechRecognitionModel = settings.speechRecognitionModel || "small"
         draftTranslationModel = settings.translationModel || "q4"
         draftTranslationReasoningEffort = settings.translationReasoningEffort || "";
@@ -163,6 +170,7 @@ FloatingToolDialog {
         draftTtsVoice = normalizedDraftVoice(draftTargetLanguage, draftTtsProvider, settings.ttsVoice || "")
         draftSpeakerMode = (draftTtsProvider.indexOf("omnivoice") === 0 || draftTtsProvider.indexOf("vieneu") === 0) && settings.speakerMode === "multiple"
             ? "multiple" : "single"
+        draftVoiceSyncMode = settings.voiceSyncMode || "speed_up_voice"
         draftEnableAudioSeparation = settings.enableAudioSeparation !== undefined ? Boolean(settings.enableAudioSeparation) : true
         draftOutputFormat = settings.outputFormat || "keep_ratio"
         draftOutputSpeed = settings.outputSpeed === undefined ? 1.0 : Number(settings.outputSpeed)
@@ -173,6 +181,8 @@ FloatingToolDialog {
         draftBackgroundMusicPath = settings.backgroundMusicPath || ""
         draftRemoveOriginalSubtitles = settings.removeOriginalSubtitles !== false
         draftOriginalSubtitleRemovalMode = settings.originalSubtitleRemovalMode || "patch"
+        draftOriginalSubtitleBlurStrength = Number(settings.originalSubtitleBlurStrength !== undefined ? settings.originalSubtitleBlurStrength : 100)
+        draftOriginalSubtitleBlurRadius = Number(settings.originalSubtitleBlurRadius !== undefined ? settings.originalSubtitleBlurRadius : 0)
         draftOriginalSubtitleRegion = Object.assign({}, settings.originalSubtitleRegion || ({}));
         const style = settings.subtitleStyle || ({})
         draftSubtitleFontSize = Number(style.font_size !== undefined ? style.font_size : 60)
@@ -192,6 +202,8 @@ FloatingToolDialog {
         return {
             "workflowMode": "A",
             "targetLanguage": draftTargetLanguage,
+            "subtitleExtractionMode": draftSubtitleExtractionMode,
+            "ocrSubtitleRegion": draftOcrSubtitleRegion,
             "speechRecognitionModel": draftSpeechRecognitionModel,
             "translationModel": draftTranslationModel,
             "translationReasoningEffort": draftTranslationReasoningEffort,
@@ -201,6 +213,7 @@ FloatingToolDialog {
             "ttsProvider": draftTtsProvider,
             "ttsVoice": draftTtsVoice,
             "speakerMode": draftSpeakerMode,
+            "voiceSyncMode": draftVoiceSyncMode,
             "enableAudioSeparation": draftEnableAudioSeparation,
             "outputFormat": draftOutputFormat,
             "outputSpeed": draftOutputSpeed,
@@ -227,6 +240,8 @@ FloatingToolDialog {
             "watermarkPosition": draftWatermarkPosition,
             "removeOriginalSubtitles": draftRemoveOriginalSubtitles,
             "originalSubtitleRemovalMode": draftOriginalSubtitleRemovalMode,
+            "originalSubtitleBlurStrength": draftOriginalSubtitleBlurStrength,
+            "originalSubtitleBlurRadius": draftOriginalSubtitleBlurRadius,
             "originalSubtitleRegion": draftOriginalSubtitleRegion,
             "subtitleReferenceWidth": draftSubtitleReferenceWidth,
             "subtitleReferenceHeight": draftSubtitleReferenceHeight,
@@ -354,6 +369,9 @@ FloatingToolDialog {
                 hasSource: root.previewSources.length > 0
                 showCloneAction: true
                 showMusicPlaybackSettings: true
+                subtitleExtractionMode: root.draftSubtitleExtractionMode
+                subtitleExtractionOptions: AppController.subtitleExtractionModeOptions
+                subtitleExtractionIndex: ({"asr": 0, "ocr": 1, "both": 2})[root.draftSubtitleExtractionMode] || 0
                 speechRecognitionModel: root.draftSpeechRecognitionModel
                 translationModel: root.draftTranslationModel
                 translationReasoningEffort: root.draftTranslationReasoningEffort
@@ -379,8 +397,13 @@ FloatingToolDialog {
                     ? draftController.localUrl(root.draftVoiceReferencePath) : AppController.audioPreviewSource
                 voicePreviewState: root.draftPreviewVoice.endsWith(":clone") ? "ready" : AppController.audioPreviewState
                 speakerMode: root.draftSpeakerMode
+                voiceSyncMode: root.draftVoiceSyncMode
+                voiceSyncOptions: AppController.voiceSyncModeOptions
+                voiceSyncIndex: root.draftVoiceSyncMode === "smart_slowdown" ? 1 : 0
                 removeOriginalSubtitles: root.draftRemoveOriginalSubtitles
                 subtitleRemovalMode: root.draftOriginalSubtitleRemovalMode
+                subtitleBlurStrength: root.draftOriginalSubtitleBlurStrength
+                subtitleBlurRadius: root.draftOriginalSubtitleBlurRadius
                 enableAudioSeparation: root.draftEnableAudioSeparation
                 outputFormat: root.draftOutputFormat
                 outputSpeed: root.draftOutputSpeed
@@ -395,6 +418,9 @@ FloatingToolDialog {
                 watermarkImagePath: root.draftWatermarkImagePath
                 watermarkVideoPath: root.draftWatermarkVideoPath
 
+                onSubtitleExtractionModeEdited: function(value) { root.draftSubtitleExtractionMode = value }
+                onOcrScanRegionRequested: batchOcrScanDialogLoader.invoke("openForSource", [
+                    root.previewSource, root.draftOcrSubtitleRegion])
                 onSpeechRecognitionEdited: function(value) { root.draftSpeechRecognitionModel = value }
                 onTranslationModelEdited: function(value) {
                     root.draftTranslationReasoningEffort = "";
@@ -430,8 +456,11 @@ FloatingToolDialog {
                 }
                 onCloneVoiceRequested: batchCloneDialogLoader.invoke("openForSelectedVideo", [])
                 onSpeakerModeEdited: function(value) { root.draftSpeakerMode = value }
+                onVoiceSyncModeEdited: function(value) { root.draftVoiceSyncMode = value }
                 onRemoveOriginalSubtitlesEdited: function(value) { root.draftRemoveOriginalSubtitles = value }
                 onSubtitleRemovalModeEdited: function(value) { root.draftOriginalSubtitleRemovalMode = value }
+                onSubtitleBlurStrengthEdited: function(value) { root.draftOriginalSubtitleBlurStrength = value }
+                onSubtitleBlurRadiusEdited: function(value) { root.draftOriginalSubtitleBlurRadius = value }
                 onSourceCoverRequested: batchSourceCoverDialogLoader.invoke("openForSource", [
                     AppController.sourceCoverPreviewMedia(String(root.previewSource.videoId || "")),
                     root.draftOriginalSubtitleRegion])
@@ -494,6 +523,28 @@ FloatingToolDialog {
                 Connections {
                     target: root
                     function onClosed() { batchSourceCoverDialogLoader.release(); }
+                }
+            }
+        }
+    }
+
+    LazyDialogLoader {
+        id: batchOcrScanDialogLoader
+        sourceComponent: Component {
+            SourceCoverDialog {
+                selectedOwner: false
+                toolTitle: qsTr("Chọn vùng quét OCR")
+                toolSubtitle: root.previewSource.fileName || ""
+                saveHandler: function(region) {
+                    if (!root.visible || root.openedProjectKey !== AppController.projectKey || AppController.isBatchRunning)
+                        return false;
+                    root.draftOcrSubtitleRegion = Object.assign({}, region);
+                    return true;
+                }
+                onClosed: batchOcrScanDialogLoader.release()
+                Connections {
+                    target: root
+                    function onClosed() { batchOcrScanDialogLoader.release(); }
                 }
             }
         }

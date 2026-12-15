@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Đóng gói IcebearSub theo cấu trúc Versioned Layout (Launcher + Updater + Core)
-  và xuất gói cập nhật Full (và Delta nếu truyền -BaseCore) vào dist\update-assets\.
+  Đóng gói IcebearSub theo cấu trúc Versioned Layout (Launcher + Updater + Core),
+  mặc định xuất bản Portable (dist\IcebearSubPortable và file .zip) cùng gói cập nhật trong dist\update-assets\.
 #>
 param(
   [string]$BaseCore = "",
   [switch]$SkipSmokeTest,
   [switch]$SkipCoreBuild,
-  [switch]$Portable
+  [switch]$Portable = $true
 )
 
 $ErrorActionPreference = "Stop"

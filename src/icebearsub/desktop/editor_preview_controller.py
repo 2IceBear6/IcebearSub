@@ -299,6 +299,8 @@ class EditorPreviewController:
             # Blur/patch/OCR are irrelevant while the source is unchanged.
             # Normalizing them gives "Giữ nguyên" one stable cache identity.
             "removal_mode": settings["removal_mode"] if removes_source_text else "keep",
+            **({"blur_strength": settings["blur_strength"]} if removes_source_text and settings.get("blur_strength", 100) != 100 else {}),
+            **({"blur_radius": settings["blur_radius"]} if removes_source_text and settings.get("blur_radius", 0) != 0 else {}),
             "watermark_text": settings["watermark_text"],
             "watermark_scale_percent": settings["watermark_scale_percent"],
             **({"watermark_moving": False} if not settings.get("watermark_moving", True) else {}),
@@ -323,6 +325,8 @@ class EditorPreviewController:
             "output_format": settings["output_format"],
             "remove_original_subtitles": removes_source_text,
             "removal_mode": settings["removal_mode"] if removes_source_text else "keep",
+            **({"blur_strength": settings["blur_strength"]} if removes_source_text and settings.get("blur_strength", 100) != 100 else {}),
+            **({"blur_radius": settings["blur_radius"]} if removes_source_text and settings.get("blur_radius", 0) != 0 else {}),
             # Manual preview composes the moving watermark as a direct QML
             # layer, just like its subtitles. Text/size edits are therefore
             # instant and do not invalidate the expensive source proxy.
@@ -588,6 +592,8 @@ class EditorPreviewController:
             "remove_original_subtitles": bool(getattr(video, "remove_original_subtitles", True)
                                               or ocr_region.get("treatment_layers")),
             "removal_mode": str(getattr(video, "original_subtitle_removal_mode", "patch") or "patch"),
+            "blur_strength": int(getattr(video, "original_subtitle_blur_strength", 100) or 100),
+            "blur_radius": int(getattr(video, "original_subtitle_blur_radius", 0) or 0),
             "watermark_text": str(getattr(video, "watermark_text", "") or ""),
             **({"watermark_moving": False} if not getattr(video, "watermark_moving", True) else {}),
             **({"watermark_position": video.watermark_position.model_dump()}
@@ -1371,6 +1377,8 @@ class EditorPreviewController:
                 watermark_text,
                 subtitle_layout_override,
                 original_subtitle_removal_mode=removal_mode,
+                original_subtitle_blur_strength=int(getattr(video, "original_subtitle_blur_strength", 100) or 100),
+                original_subtitle_blur_radius=int(getattr(video, "original_subtitle_blur_radius", 0) or 0),
                 source_start_seconds=source_start_seconds,
                 source_duration_seconds=duration,
                 process_registry_id=process_id,

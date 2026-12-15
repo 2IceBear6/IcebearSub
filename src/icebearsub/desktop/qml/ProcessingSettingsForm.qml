@@ -18,6 +18,9 @@ GridLayout {
         Theme.space8 + (availableHeight - 500) / 18))
     readonly property real mediaSpacing: Math.max(3, Math.min(Theme.space16,
         3 + (availableHeight - 500) / 24))
+    property string subtitleExtractionMode: "asr"
+    property var subtitleExtractionOptions: []
+    property int subtitleExtractionIndex: 0
     property string speechRecognitionModel: "small"
     property string translationModel: "q4"
     property string translationReasoningEffort: ""
@@ -40,8 +43,13 @@ GridLayout {
     property string voicePreviewSource: ""
     property string voicePreviewState: "idle"
     property string speakerMode: "single"
+    property string voiceSyncMode: "speed_up_voice"
+    property var voiceSyncOptions: []
+    property int voiceSyncIndex: 0
     property bool removeOriginalSubtitles: true
     property string subtitleRemovalMode: "patch"
+    property int subtitleBlurStrength: 100
+    property int subtitleBlurRadius: 0
     property bool enableAudioSeparation: true
     property string backgroundMusicPath: ""
     property bool backgroundMusicLoop: true
@@ -52,6 +60,8 @@ GridLayout {
     property string watermarkImagePath: ""
     property string watermarkVideoPath: ""
 
+    signal subtitleExtractionModeEdited(string value)
+    signal ocrScanRegionRequested()
     signal speechRecognitionEdited(string value)
     signal translationModelEdited(string value)
     signal translationSetupRequested(string provider)
@@ -61,8 +71,11 @@ GridLayout {
     signal ttsVoicePreviewRequested(string value)
     signal cloneVoiceRequested()
     signal speakerModeEdited(string value)
+    signal voiceSyncModeEdited(string value)
     signal removeOriginalSubtitlesEdited(bool value)
     signal subtitleRemovalModeEdited(string value)
+    signal subtitleBlurStrengthEdited(int value)
+    signal subtitleBlurRadiusEdited(int value)
     signal subtitleLayoutRequested()
     signal sourceCoverRequested()
     signal audioSeparationEdited(bool value)
@@ -118,12 +131,34 @@ GridLayout {
 
             SettingLabel {
                 Layout.fillWidth: true
+                text: qsTr("Nguồn lấy phụ đề")
+                helpText: qsTr("Âm thanh dùng Whisper; OCR quét chữ in trên video; Kết hợp ưu tiên chữ OCR và lấp đoạn thiếu bằng âm thanh.")
+            }
+            StudioComboBox {
+                Layout.fillWidth: true
+                enabled: root.editable
+                textRole: "label"
+                valueRole: "value"
+                model: root.subtitleExtractionOptions
+                currentIndex: root.subtitleExtractionIndex
+                onActivated: root.subtitleExtractionModeEdited(currentValue)
+            }
+            StudioButton {
+                Layout.fillWidth: true
+                visible: root.subtitleExtractionMode !== "asr"
+                text: qsTr("Chọn vùng quét OCR")
+                enabled: root.editable && root.hasSource
+                onClicked: root.ocrScanRegionRequested()
+            }
+
+            SettingLabel {
+                Layout.fillWidth: true
                 text: qsTr("Nhận dạng giọng nói")
                 helpText: qsTr("Turbo cần GPU NVIDIA. Small dùng được trên CPU và GPU.")
             }
             StudioComboBox {
                 Layout.fillWidth: true
-                enabled: root.editable
+                enabled: root.editable && root.subtitleExtractionMode !== "ocr"
                 textRole: "label"
                 valueRole: "value"
                 model: root.speechRecognitionOptions
@@ -223,6 +258,22 @@ GridLayout {
                 onCloneRequested: root.cloneVoiceRequested()
             }
 
+            SettingLabel {
+                Layout.fillWidth: true
+                text: qsTr("Đồng bộ giọng & video")
+                helpText: qsTr("Tua nhanh giọng giữ nguyên tốc độ video. Kết hợp thông minh: mượn khoảng lặng → tua nhẹ ≤ 1.2x → làm chậm video phần còn dư để nghe rõ chữ.")
+            }
+            StudioComboBox {
+                objectName: "voiceSyncModeCombo"
+                Layout.fillWidth: true
+                enabled: root.editable
+                textRole: "label"
+                valueRole: "value"
+                model: root.voiceSyncOptions
+                currentIndex: root.voiceSyncIndex
+                onActivated: root.voiceSyncModeEdited(currentValue)
+            }
+
         }
     }
 
@@ -310,6 +361,54 @@ GridLayout {
                         { "label": qsTr("Vá nền lân cận"), "value": "patch" }
                     ]
                     onActivated: function(value) { root.subtitleRemovalModeEdited(value) }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.removeOriginalSubtitles && root.subtitleRemovalMode === "blur"
+                spacing: Theme.space4
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space8
+                    SettingLabel {
+                        Layout.preferredWidth: 110
+                        text: qsTr("Độ mờ")
+                        helpText: qsTr("Tăng hoặc giảm cường độ làm mờ chữ phụ đề gốc (10% – 200%).")
+                    }
+                    ValueSlider {
+                        objectName: "subtitleBlurStrengthSlider"
+                        Layout.fillWidth: true
+                        enabled: root.editable
+                        from: 10
+                        to: 200
+                        stepSize: 5
+                        suffix: "%"
+                        value: root.subtitleBlurStrength
+                        onPreviewed: function(v) { root.subtitleBlurStrengthEdited(Math.round(v)) }
+                        onCommitted: function(_before, v) { root.subtitleBlurStrengthEdited(Math.round(v)) }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space8
+                    SettingLabel {
+                        Layout.preferredWidth: 110
+                        text: qsTr("Bo góc làm mờ")
+                        helpText: qsTr("Bo tròn 4 góc của vùng làm mờ (0% là góc vuông, 100% là bo tròn tối đa).")
+                    }
+                    ValueSlider {
+                        objectName: "subtitleBlurRadiusSlider"
+                        Layout.fillWidth: true
+                        enabled: root.editable
+                        from: 0
+                        to: 100
+                        stepSize: 5
+                        suffix: "%"
+                        value: root.subtitleBlurRadius
+                        onPreviewed: function(v) { root.subtitleBlurRadiusEdited(Math.round(v)) }
+                        onCommitted: function(_before, v) { root.subtitleBlurRadiusEdited(Math.round(v)) }
+                    }
                 }
             }
 

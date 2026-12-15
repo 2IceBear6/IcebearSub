@@ -1599,6 +1599,29 @@ Rectangle {
         }
 
         Rectangle {
+            objectName: pane === resultPane ? "visualPreviewRenderingNotice" : "sourceVisualPreviewRenderingNotice"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Theme.space12
+            width: Math.min(parent.width - Theme.space16, visualPreviewRenderingText.implicitWidth + Theme.space24)
+            height: 36
+            radius: Theme.radiusSmall
+            color: Theme.scrim
+            visible: pane === resultPane && root.previewBusy && !root.audioPreparationBusy
+            z: 9
+
+            Text {
+                id: visualPreviewRenderingText
+                anchors.centerIn: parent
+                text: qsTr("Đang dựng bản xem trước · %1%").arg(Math.round(root.previewProgress * 100))
+                color: Theme.text
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.caption
+                textFormat: Text.PlainText
+            }
+        }
+
+        Rectangle {
             objectName: pane === resultPane ? "audioPreparationNotice" : "sourceAudioPreparationNotice"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom

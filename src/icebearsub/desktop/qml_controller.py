@@ -123,6 +123,7 @@ class IcebearSubController(QObject):
     _THUMBNAIL_RETRY_INITIAL_DELAY_SECONDS = 15.0
     _EDITABLE_VIDEO_SETTING_FIELDS = (
         "target_language",
+        "subtitle_extraction_mode",
         "speech_recognition_model",
         "translation_model",
         "gemini_translation_instructions",
@@ -132,11 +133,15 @@ class IcebearSubController(QObject):
         "tts_provider",
         "tts_voice",
         "speaker_mode",
+        "voice_sync_mode",
         "subtitle_style",
         "subtitle_layout_override",
         "remove_original_subtitles",
         "original_subtitle_removal_mode",
+        "original_subtitle_blur_strength",
+        "original_subtitle_blur_radius",
         "original_subtitle_region_override",
+        "ocr_subtitle_region_override",
         "output_format",
         "output_speed",
         "crop",
@@ -164,6 +169,8 @@ class IcebearSubController(QObject):
     sourceReplacementRequested = Signal(str)
     videoThumbnailChanged = Signal()
     targetLanguageChanged = Signal()
+    subtitleExtractionModeChanged = Signal()
+    ocrSubtitleRegionChanged = Signal()
     speechRecognitionModelChanged = Signal()
     translationModelChanged = Signal()
     geminiGuidanceChanged = Signal()
@@ -174,6 +181,7 @@ class IcebearSubController(QObject):
     ttsVoiceOptionsChanged = Signal()
     ttsVoiceSelectionChanged = Signal()
     speakerModeChanged = Signal()
+    voiceSyncModeChanged = Signal()
     enableAudioSeparationChanged = Signal()
     originalVolumeChanged = Signal()
     backgroundMusicVolumeChanged = Signal()
@@ -302,6 +310,7 @@ class IcebearSubController(QObject):
         self._audio_ducking_enabled = False
         self._audio_ducking_reduction_db = -12.0
         self._tts_volume = 100
+        self._voice_sync_mode = "speed_up_voice"
         self._watermark_text = ""
         self._watermark_scale_percent = 100
         self._watermark_kind = "text"
@@ -317,7 +326,11 @@ class IcebearSubController(QObject):
         self._watermark_position = {}
         self._remove_original_subtitles = True
         self._original_subtitle_removal_mode = "patch"
+        self._original_subtitle_blur_strength = 100
+        self._original_subtitle_blur_radius = 0
         self._original_subtitle_region_override = {}
+        self._subtitle_extraction_mode = "asr"
+        self._ocr_subtitle_region_override = {}
         self._subtitle_style = SubtitleStyle()
         self._subtitle_layout_override = False
         self._crop_settings = CropSettings()
@@ -1494,6 +1507,71 @@ class IcebearSubController(QObject):
     def gpuModelsAvailable(self):
         return IcebearSubController._heavy_gpu_models_available(self)
 
+    @Property(str, notify=voiceSyncModeChanged)
+    def voiceSyncMode(self):
+        return str(getattr(self, "_voice_sync_mode", "speed_up_voice") or "speed_up_voice")
+
+    @voiceSyncMode.setter
+    def voiceSyncMode(self, value):
+        requested = str(value or "speed_up_voice").strip().lower()
+        if requested not in {"speed_up_voice", "smart_slowdown"}:
+            requested = "speed_up_voice"
+        if getattr(self, "_voice_sync_mode", "speed_up_voice") != requested:
+            self._voice_sync_mode = requested
+            self.voiceSyncModeChanged.emit()
+
+    @Property("QVariantList", notify=settingsChanged)
+    def voiceSyncModeOptions(self):
+        if getattr(self, "_settings_language", "en") == "vi":
+            return [
+                {"value": "speed_up_voice", "label": "Tua nhanh giọng (giữ nguyên video)"},
+                {"value": "smart_slowdown", "label": "Kết hợp thông minh (làm chậm video)"},
+            ]
+        return [
+            {"value": "speed_up_voice", "label": "Speed up voice (keep video speed)"},
+            {"value": "smart_slowdown", "label": "Smart sync (slow down video)"},
+        ]
+
+    @Property(int, notify=voiceSyncModeChanged)
+    def voiceSyncModeIndex(self):
+        return 1 if self.voiceSyncMode == "smart_slowdown" else 0
+
+    @Property(str, notify=subtitleExtractionModeChanged)
+    def subtitleExtractionMode(self):
+        return str(getattr(self, "_subtitle_extraction_mode", "asr") or "asr")
+
+    @subtitleExtractionMode.setter
+    def subtitleExtractionMode(self, value):
+        requested = str(value or "asr").strip().lower()
+        if requested not in {"asr", "ocr", "both"}:
+            requested = "asr"
+        if getattr(self, "_subtitle_extraction_mode", "asr") != requested:
+            self._subtitle_extraction_mode = requested
+            self.subtitleExtractionModeChanged.emit()
+
+    @Property("QVariantList", notify=settingsChanged)
+    def subtitleExtractionModeOptions(self):
+        if getattr(self, "_settings_language", "en") == "vi":
+            return [
+                {"value": "asr", "label": "Âm thanh (Whisper)"},
+                {"value": "ocr", "label": "Quét chữ trên video (OCR)"},
+                {"value": "both", "label": "Kết hợp (OCR + Âm thanh)"},
+            ]
+        return [
+            {"value": "asr", "label": "Audio (Whisper)"},
+            {"value": "ocr", "label": "Video text scan (OCR)"},
+            {"value": "both", "label": "Combined (OCR + Audio)"},
+        ]
+
+    @Property(int, notify=subtitleExtractionModeChanged)
+    def subtitleExtractionModeIndex(self):
+        mode = self.subtitleExtractionMode
+        return {"asr": 0, "ocr": 1, "both": 2}.get(mode, 0)
+
+    @Property("QVariantMap", notify=ocrSubtitleRegionChanged)
+    def ocrSubtitleRegionOverride(self):
+        return dict(getattr(self, "_ocr_subtitle_region_override", {}) or {})
+
     @Property(str, notify=speechRecognitionModelChanged)
     def speechRecognitionModel(self):
         return self._speech_recognition_model
@@ -2187,6 +2265,28 @@ class IcebearSubController(QObject):
     @Property(str, notify=subtitleSettingsChanged)
     def originalSubtitleRemovalMode(self):
         return self._original_subtitle_removal_mode
+
+    @Property(int, notify=subtitleSettingsChanged)
+    def originalSubtitleBlurStrength(self):
+        return int(getattr(self, "_original_subtitle_blur_strength", 100) or 100)
+
+    @originalSubtitleBlurStrength.setter
+    def originalSubtitleBlurStrength(self, value):
+        normalized = max(10, min(200, int(value)))
+        if int(getattr(self, "_original_subtitle_blur_strength", 100) or 100) != normalized:
+            self._original_subtitle_blur_strength = normalized
+            self.subtitleSettingsChanged.emit()
+
+    @Property(int, notify=subtitleSettingsChanged)
+    def originalSubtitleBlurRadius(self):
+        return int(getattr(self, "_original_subtitle_blur_radius", 0) or 0)
+
+    @originalSubtitleBlurRadius.setter
+    def originalSubtitleBlurRadius(self, value):
+        normalized = max(0, min(100, int(value)))
+        if int(getattr(self, "_original_subtitle_blur_radius", 0) or 0) != normalized:
+            self._original_subtitle_blur_radius = normalized
+            self.subtitleSettingsChanged.emit()
 
     @Property("QVariantMap", notify=subtitleSettingsChanged)
     def originalSubtitleRegionOverride(self):
@@ -4317,12 +4417,14 @@ class IcebearSubController(QObject):
         if (not requested or requested != self._selected_video_id
                 or requested != self._settings_owner_video_id
                 or project_key != self._selected_project_key
-                or self._processing_queue.contains(requested) or not self._remove_original_subtitles):
+                or self._processing_queue.contains(requested)):
             return False
         video = video_store.get_video(requested)
-        if (not video or video.project_type not in {"single", "batch"}
+        if (not video or video.project_type not in {"single", "batch", "manual"}
                 or video.project_key != project_key or not source_key
                 or source_cover.source_key(video) != source_key):
+            return False
+        if video.project_type != "manual" and not self._remove_original_subtitles:
             return False
         try:
             normalized = normalize_region(dict(region)) if region else {}
@@ -4337,8 +4439,43 @@ class IcebearSubController(QObject):
         if not saved:
             self._original_subtitle_region_override = previous
             return False
+        if video.project_type == "manual":
+            manual_artifacts.deactivate(requested, {"visual_proxy", "export"})
+            self.manualToolStateChanged.emit("image")
         self.subtitleSettingsChanged.emit()
         self.previewMediaChanged.emit()
+        return True
+
+    # Lưu vùng khung hình do người dùng chọn để quét OCR lấy phụ đề.
+    @Slot(str, str, str, "QVariantMap", result=bool)
+    def saveOcrSubtitleRegion(self, video_id, project_key, source_key, region):
+        from icebearsub.services import source_cover
+        from icebearsub.services.ocr_regions import normalize_region
+        requested = str(video_id or "")
+        if (not requested or requested != self._selected_video_id
+                or requested != self._settings_owner_video_id
+                or project_key != self._selected_project_key
+                or self._processing_queue.contains(requested)):
+            return False
+        video = video_store.get_video(requested)
+        if (not video or video.project_type not in {"single", "batch", "manual"}
+                or video.project_key != project_key or not source_key
+                or source_cover.source_key(video) != source_key):
+            return False
+        try:
+            normalized = normalize_region(dict(region)) if region else {}
+        except (TypeError, ValueError):
+            return False
+        previous = getattr(self, "_ocr_subtitle_region_override", {})
+        self._ocr_subtitle_region_override = normalized
+        try:
+            saved = self.persistVideoSettingsFor(requested)
+        except (OSError, ValueError):
+            saved = False
+        if not saved:
+            self._ocr_subtitle_region_override = previous
+            return False
+        self.ocrSubtitleRegionChanged.emit()
         return True
 
     @Slot(str, "QVariantMap", bool, result=bool)
@@ -5465,6 +5602,8 @@ class IcebearSubController(QObject):
         changes = {"remove_original_subtitles": normalized != "keep"}
         if normalized != "keep":
             changes["original_subtitle_removal_mode"] = normalized
+            changes["original_subtitle_blur_strength"] = int(getattr(self, "_original_subtitle_blur_strength", 100) or 100)
+            changes["original_subtitle_blur_radius"] = int(getattr(self, "_original_subtitle_blur_radius", 0) or 0)
         if region:
             try:
                 changes["original_subtitle_region_override"] = normalize_region(dict(region))
@@ -5664,6 +5803,21 @@ class IcebearSubController(QObject):
                 clip.enabled = True
 
         changed = self._apply_editor_mutation("update_ocr_layer", update, merge_key=f"ocr:{clip_id}")
+        blur_updates = {}
+        if mode == "blur":
+            strength = int(getattr(self, "_original_subtitle_blur_strength", 100) or 100)
+            radius = int(getattr(self, "_original_subtitle_blur_radius", 0) or 0)
+            if int(getattr(video, "original_subtitle_blur_strength", 100) or 100) != strength:
+                blur_updates["original_subtitle_blur_strength"] = strength
+            if int(getattr(video, "original_subtitle_blur_radius", 0) or 0) != radius:
+                blur_updates["original_subtitle_blur_radius"] = radius
+        if blur_updates:
+            refreshed = video_store.update_video(video.video_id, **blur_updates)
+            if refreshed:
+                self._selected_video_snapshot = refreshed
+                manual_artifacts.deactivate(video.video_id, {"visual_proxy", "export"})
+                self.subtitleSettingsChanged.emit()
+                changed = True
         if changed:
             self.selectedVideoChanged.emit()
         return changed
@@ -7652,15 +7806,20 @@ class IcebearSubController(QObject):
             "source_language": video.source_language,
             "target_language": video.target_language,
             "translator_provider": video.translator_provider,
+            "subtitle_extraction_mode": getattr(video, "subtitle_extraction_mode", "asr"),
             "speech_recognition_model": video.speech_recognition_model,
             "tts_provider": video.tts_provider,
             "tts_voice": video.tts_voice,
             "speaker_mode": video.speaker_mode,
+            "voice_sync_mode": getattr(video, "voice_sync_mode", "speed_up_voice"),
             "subtitle_style": video.subtitle_style,
             "subtitle_layout_override": video.subtitle_layout_override,
             "remove_original_subtitles": video.remove_original_subtitles,
             "original_subtitle_removal_mode": video.original_subtitle_removal_mode,
+            "original_subtitle_blur_strength": int(getattr(video, "original_subtitle_blur_strength", 100) or 100),
+            "original_subtitle_blur_radius": int(getattr(video, "original_subtitle_blur_radius", 0) or 0),
             "original_subtitle_region_override": dict(getattr(video, "original_subtitle_region_override", {}) or {}),
+            "ocr_subtitle_region_override": dict(getattr(video, "ocr_subtitle_region_override", {}) or {}),
             "output_format": video.output_format,
             "output_speed": getattr(video, "output_speed", 1.0),
             "crop": video.crop,
@@ -7702,6 +7861,7 @@ class IcebearSubController(QObject):
         if set(snapshot) == {"output_speed"} and video.project_type == "manual":
             return IcebearSubController.setManualOutputSpeed(self, float(snapshot["output_speed"]), False)
         ocr_fields = {"remove_original_subtitles", "original_subtitle_removal_mode",
+                      "original_subtitle_blur_strength", "original_subtitle_blur_radius",
                       "original_subtitle_region_override"}
         if snapshot and set(snapshot) <= ocr_fields:
             video_store.update_video(video_id, **snapshot)
@@ -7944,6 +8104,7 @@ class IcebearSubController(QObject):
             mode="A",
             source_language="auto",
             target_language=self._target_language,
+            subtitle_extraction_mode=getattr(self, "_subtitle_extraction_mode", "asr"),
             speech_recognition_model=self._speech_recognition_model,
             translation_model=translation_model,
             translator_provider=translation_provider(translation_model),
@@ -7954,11 +8115,15 @@ class IcebearSubController(QObject):
             tts_provider=self._tts_provider,
             tts_voice=self._tts_voice,
             speaker_mode=self._speaker_mode,
+            voice_sync_mode=getattr(self, "_voice_sync_mode", "speed_up_voice"),
             subtitle_style=self._subtitle_style,
             subtitle_layout_override=manual_subtitle_layout,
             remove_original_subtitles=self._remove_original_subtitles,
             original_subtitle_removal_mode=self._original_subtitle_removal_mode,
+            original_subtitle_blur_strength=int(getattr(self, "_original_subtitle_blur_strength", 100) or 100),
+            original_subtitle_blur_radius=int(getattr(self, "_original_subtitle_blur_radius", 0) or 0),
             original_subtitle_region_override=dict(getattr(self, "_original_subtitle_region_override", {}) or {}),
+            ocr_subtitle_region_override=dict(getattr(self, "_ocr_subtitle_region_override", {}) or {}),
             output_format=getattr(self, "_output_format", "keep_ratio"),
             output_speed=getattr(self, "_output_speed", 1.0),
             crop=self._crop_settings,
@@ -8132,11 +8297,16 @@ class IcebearSubController(QObject):
             "tts_provider": config.tts_provider,
             "tts_voice": config.tts_voice,
             "speaker_mode": config.speaker_mode,
+            "voice_sync_mode": config.voice_sync_mode,
             "subtitle_style": config.subtitle_style,
             "subtitle_layout_override": config.subtitle_layout_override,
             "remove_original_subtitles": config.remove_original_subtitles,
             "original_subtitle_removal_mode": config.original_subtitle_removal_mode,
+            "original_subtitle_blur_strength": config.original_subtitle_blur_strength,
+            "original_subtitle_blur_radius": config.original_subtitle_blur_radius,
             "original_subtitle_region_override": config.original_subtitle_region_override,
+            "ocr_subtitle_region_override": config.ocr_subtitle_region_override,
+            "subtitle_extraction_mode": config.subtitle_extraction_mode,
             "output_format": config.output_format,
             "output_speed": config.output_speed,
             "crop": config.crop,
@@ -8172,6 +8342,8 @@ class IcebearSubController(QObject):
                 (
                     changed("source_language", config.source_language),
                     changed("speech_recognition_model", config.speech_recognition_model),
+                    changed("subtitle_extraction_mode", config.subtitle_extraction_mode),
+                    changed("ocr_subtitle_region_override", config.ocr_subtitle_region_override),
                     changed("enable_audio_separation", config.enable_audio_separation),
                 )
             )
@@ -8200,6 +8372,8 @@ class IcebearSubController(QObject):
                     translation_model_changed,
                     guidance_changed,
                     changed("speech_recognition_model", config.speech_recognition_model),
+                    changed("subtitle_extraction_mode", config.subtitle_extraction_mode),
+                    changed("ocr_subtitle_region_override", config.ocr_subtitle_region_override),
                     changed("enable_audio_separation", config.enable_audio_separation),
                 )
             ):
@@ -8209,6 +8383,9 @@ class IcebearSubController(QObject):
                     changed("subtitle_style", config.subtitle_style),
                     changed("remove_original_subtitles", config.remove_original_subtitles),
                     changed("original_subtitle_removal_mode", config.original_subtitle_removal_mode),
+                    changed("original_subtitle_blur_strength", config.original_subtitle_blur_strength),
+                    changed("original_subtitle_blur_radius", config.original_subtitle_blur_radius),
+                    changed("voice_sync_mode", config.voice_sync_mode),
                     changed("original_subtitle_region_override", config.original_subtitle_region_override),
                     changed("subtitle_layout_override", config.subtitle_layout_override),
                 )

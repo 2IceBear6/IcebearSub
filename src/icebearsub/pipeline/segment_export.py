@@ -185,6 +185,8 @@ def render_segment(video, document, range_ms, output, token, progress):
             source_start_seconds=source_start, source_duration_seconds=duration, process_registry_id=process_id,
             subtitle_timeline_offset_seconds=start / 1000,
             original_subtitle_removal_mode=video.original_subtitle_removal_mode,
+            original_subtitle_blur_strength=getattr(video, "original_subtitle_blur_strength", 100),
+            original_subtitle_blur_radius=getattr(video, "original_subtitle_blur_radius", 0),
             subtitle_style_overrides=subtitle_style_overrides(cues), encoding_quality=quality,
             subtitle_language=str(getattr(video, "subtitle_language", "") or getattr(video, "target_language", "")),
             export_preset="source" if has_overlays else video.export_preset,

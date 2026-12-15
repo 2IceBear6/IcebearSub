@@ -32,6 +32,9 @@ InspectorPanel {
             hasSource: AppController.videoPath.length > 0
             showCloneAction: AppController.ttsProvider.indexOf("omnivoice") === 0
                 || AppController.ttsProvider.indexOf("vieneu") === 0
+            subtitleExtractionMode: AppController.subtitleExtractionMode
+            subtitleExtractionOptions: AppController.subtitleExtractionModeOptions
+            subtitleExtractionIndex: AppController.subtitleExtractionModeIndex
             speechRecognitionModel: AppController.speechRecognitionModel
             translationModel: AppController.translationModel
             translationReasoningEffort: AppController.translationReasoningEffort
@@ -58,8 +61,13 @@ InspectorPanel {
             voicePreviewSource: AppController.audioPreviewSource
             voicePreviewState: AppController.audioPreviewState
             speakerMode: AppController.speakerMode
+            voiceSyncMode: AppController.voiceSyncMode
+            voiceSyncOptions: AppController.voiceSyncModeOptions
+            voiceSyncIndex: AppController.voiceSyncModeIndex
             removeOriginalSubtitles: AppController.removeOriginalSubtitles
             subtitleRemovalMode: AppController.originalSubtitleRemovalMode
+            subtitleBlurStrength: AppController.originalSubtitleBlurStrength
+            subtitleBlurRadius: AppController.originalSubtitleBlurRadius
             enableAudioSeparation: AppController.enableAudioSeparation
             outputFormat: AppController.outputFormat
             outputSpeed: AppController.outputSpeed
@@ -78,6 +86,10 @@ InspectorPanel {
             onAudioDuckingEdited: function(value) { AppController.audioDuckingEnabled = value; root.scheduleVideoSettingsSave() }
             onAudioDuckingReductionEdited: function(value) { AppController.audioDuckingReductionDb = value; root.scheduleVideoSettingsSave() }
 
+            onSubtitleExtractionModeEdited: function(value) { AppController.subtitleExtractionMode = value; root.scheduleVideoSettingsSave() }
+            onOcrScanRegionRequested: ocrScanDialogLoader.invoke("openForSource", [
+                AppController.sourceCoverPreviewMedia(AppController.selectedVideoId),
+                AppController.ocrSubtitleRegionOverride])
             onSpeechRecognitionEdited: function(value) { AppController.speechRecognitionModel = value; root.scheduleVideoSettingsSave() }
             onTranslationModelEdited: function(value) {
                 AppController.translationModel = value
@@ -92,8 +104,11 @@ InspectorPanel {
             }
             onCloneVoiceRequested: voiceCloneDialogLoader.invoke("openForSelectedVideo", [])
             onSpeakerModeEdited: function(value) { AppController.speakerMode = value; root.scheduleVideoSettingsSave() }
+            onVoiceSyncModeEdited: function(value) { AppController.voiceSyncMode = value; root.scheduleVideoSettingsSave() }
             onRemoveOriginalSubtitlesEdited: function(value) { AppController.removeOriginalSubtitles = value; root.scheduleVideoSettingsSave() }
             onSubtitleRemovalModeEdited: function(value) { AppController.originalSubtitleRemovalMode = value; root.scheduleVideoSettingsSave() }
+            onSubtitleBlurStrengthEdited: function(value) { AppController.originalSubtitleBlurStrength = value; root.scheduleVideoSettingsSave() }
+            onSubtitleBlurRadiusEdited: function(value) { AppController.originalSubtitleBlurRadius = value; root.scheduleVideoSettingsSave() }
             onSourceCoverRequested: sourceCoverDialogLoader.invoke("openForSource", [
                 AppController.sourceCoverPreviewMedia(AppController.selectedVideoId),
                 AppController.originalSubtitleRegionOverride])
@@ -199,6 +214,24 @@ InspectorPanel {
                     return saved;
                 }
                 onClosed: sourceCoverDialogLoader.release()
+            }
+        }
+    }
+
+    LazyDialogLoader {
+        id: ocrScanDialogLoader
+        sourceComponent: Component {
+            SourceCoverDialog {
+                toolTitle: qsTr("Chọn vùng quét OCR")
+                saveHandler: function(region) {
+                    const saved = AppController.saveOcrSubtitleRegion(media.videoId, media.projectKey, media.sourceKey, region);
+                    if (saved) {
+                        videoSettingsSaveTimer.stop();
+                        root.pendingSettingsVideoId = "";
+                    }
+                    return saved;
+                }
+                onClosed: ocrScanDialogLoader.release()
             }
         }
     }

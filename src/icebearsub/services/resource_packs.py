@@ -842,7 +842,7 @@ class ResourcePackManager:
             return [*base, "--omnivoice-server"]
         if command_name == "demucs":
             return [*base, "--demucs-separate"]
-        if command_name in {"demucs_task", "transcribe", "subtitle_ocr", "speaker_identification"}:
+        if command_name in {"demucs_task", "transcribe", "subtitle_ocr", "ocr_extract_subtitles", "speaker_identification"}:
             return base
         if command_name == "runtime_probe":
             return [*base, "--runtime-probe"]

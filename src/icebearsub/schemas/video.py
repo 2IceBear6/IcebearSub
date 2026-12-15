@@ -18,6 +18,8 @@ TranslationReasoningEffort = Literal[
 ]
 TTSProvider = Literal["omnivoice", "omnivoice-gpu", "edge", "capcut", "vieneu", "vieneu-gpu"]
 SpeechRecognitionModel = Literal["small", "small-cpu", "small-gpu", "large-v3-turbo"]
+SubtitleExtractionMode = Literal["asr", "ocr", "both"]
+VoiceSyncMode = Literal["speed_up_voice", "smart_slowdown"]
 OutputFormat = Literal["keep_ratio", "tiktok_9_16_crop", "blur_background_9_16"]
 ProjectType = Literal["single", "manual", "batch"]
 OriginalSubtitleRemovalMode = Literal["blur", "patch"]
@@ -99,6 +101,7 @@ class VideoConfig(BaseModel):
     source_language: str = "auto"  # Automatic detection is performed for every speech segment.
     target_language: str = "vi"
     translator_provider: TranslatorProvider = "hymt2"
+    subtitle_extraction_mode: SubtitleExtractionMode = "asr"
     speech_recognition_model: SpeechRecognitionModel = "small"
     translation_model: TranslationModel = "q4"
     translation_reasoning_effort: TranslationReasoningEffort = ""
@@ -111,11 +114,15 @@ class VideoConfig(BaseModel):
         "vieneu-gpu" if data.get("target_language", "vi") == "vi" else "omnivoice")
     tts_voice: str = Field(default_factory=lambda data: default_tts_voice(data["tts_provider"]))
     speaker_mode: SpeakerMode = "single"
+    voice_sync_mode: VoiceSyncMode = "speed_up_voice"
     subtitle_style: SubtitleStyle = Field(default_factory=SubtitleStyle)
     subtitle_layout_override: bool = False
     remove_original_subtitles: bool = True
     original_subtitle_removal_mode: OriginalSubtitleRemovalMode = "patch"
+    original_subtitle_blur_strength: int = Field(default=100, ge=10, le=200)
+    original_subtitle_blur_radius: int = Field(default=0, ge=0, le=100)
     original_subtitle_region_override: Dict[str, float] = Field(default_factory=dict)
+    ocr_subtitle_region_override: Dict[str, float] = Field(default_factory=dict)
     output_format: OutputFormat = "keep_ratio"  # The desktop workflow preserves the original aspect ratio.
     output_speed: float = Field(default=1.0, ge=0.25, le=3.0, allow_inf_nan=False)
     crop: CropSettings = Field(default_factory=CropSettings)
@@ -150,7 +157,7 @@ class VideoConfig(BaseModel):
     project_key: str = ""
     review_approved: bool = False
 
-    @field_validator("original_subtitle_region_override")
+    @field_validator("original_subtitle_region_override", "ocr_subtitle_region_override")
     @classmethod
     def valid_original_subtitle_region(cls, value):
         from icebearsub.services.ocr_regions import normalize_region
@@ -159,6 +166,7 @@ class VideoConfig(BaseModel):
 
 class VideoInfo(BaseModel):
     original_subtitle_region_override: Dict[str, float] = Field(default_factory=dict)
+    ocr_subtitle_region_override: Dict[str, float] = Field(default_factory=dict)
     schema_version: int = VIDEO_METADATA_SCHEMA_VERSION
     metadata_type: str = VIDEO_METADATA_TYPE
     video_id: str
@@ -169,6 +177,7 @@ class VideoInfo(BaseModel):
     # Language of the published Manual text, not the next translation choice.
     subtitle_language: str = ""
     translator_provider: TranslatorProvider = "hymt2"
+    subtitle_extraction_mode: SubtitleExtractionMode = "asr"
     speech_recognition_model: SpeechRecognitionModel = "small"
     translation_model: TranslationModel = "q4"
     translation_reasoning_effort: TranslationReasoningEffort = ""
@@ -178,10 +187,13 @@ class VideoInfo(BaseModel):
     tts_provider: TTSProvider = "omnivoice"
     tts_voice: str
     speaker_mode: SpeakerMode = "single"
+    voice_sync_mode: VoiceSyncMode = "speed_up_voice"
     subtitle_style: SubtitleStyle
     subtitle_layout_override: bool = False
     remove_original_subtitles: bool = True
     original_subtitle_removal_mode: OriginalSubtitleRemovalMode = "patch"
+    original_subtitle_blur_strength: int = Field(default=100, ge=10, le=200)
+    original_subtitle_blur_radius: int = Field(default=0, ge=0, le=100)
     output_format: OutputFormat
     output_speed: float = Field(default=1.0, ge=0.25, le=3.0, allow_inf_nan=False)
     export_preset: Literal["source", "1080p", "1080p-high", "720p", "2160p"] = "source"

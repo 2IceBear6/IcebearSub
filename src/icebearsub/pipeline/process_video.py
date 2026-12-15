@@ -178,8 +178,14 @@ def _checkpoint_valid(video, name, signature, outputs):
 
 
 def _recognize_for_translation(video, reporter, audio_path, output_path):
+    from icebearsub.pipeline.manual_tools import recognize_subtitles
+
+    extraction_mode = str(getattr(video, "subtitle_extraction_mode", "asr") or "asr").strip().lower()
+    ocr_region = getattr(video, "ocr_subtitle_region_override", None) or {}
     signature = _signature(
         _file_state(video.files["video_input"]), video.source_language,
+        extraction_mode,
+        ocr_region if extraction_mode in {"ocr", "both"} else {},
         getattr(video, "speech_recognition_model", "small"), video.enable_audio_separation,
         TIMING_SOURCE, "recognition-progress-v1",
     )
@@ -193,13 +199,32 @@ def _recognize_for_translation(video, reporter, audio_path, output_path):
         if isinstance(segments, list) and segments and all(isinstance(row, dict) and row.get("text") for row in segments):
             reporter.update(48, "transcribing", "Reusing completed speech recognition")
             return segments, str(video.checkpoints.get("recognition_language") or segments[0].get("language") or "en")
-    reporter.update(24, "transcribing", "Preparing Whisper speech recognition")
-    result = transcribe(
-        audio_path, output_path, video.source_language, video.video_id,
+    reporter.update(
+        24,
+        "transcribing",
+        "Preparing OCR subtitle scan" if extraction_mode == "ocr" else "Preparing Whisper speech recognition",
+    )
+    result = recognize_subtitles(
+        video,
+        audio_path=audio_path,
+        output_json_path=output_path,
+        temp_dir=str(Path(output_path).parent),
         progress_callback=lambda event, detail: reporter.update(
-            {"loading_model": 25, "transcribing": 29, "transcribed": 39,
-             "loading_alignment": 40, "aligning": 41, "segmenting": 42,
-             "detecting_languages": 46, "saved": 48}.get(event, 24), "transcribing", detail,
+            {
+                "loading_model": 25,
+                "detecting_region": 25,
+                "sampling_frames": 28,
+                "transcribing": 29,
+                "ocr_scanning": 35,
+                "transcribed": 39,
+                "loading_alignment": 40,
+                "aligning": 41,
+                "segmenting": 42,
+                "detecting_languages": 46,
+                "saved": 48,
+            }.get(event, 24),
+            "transcribing",
+            detail,
         ),
         model_name=_execution_models(video)["speech_recognition_model"],
         checkpoint_path=str(Path(output_path).with_name("recognition-progress.json")),
@@ -986,6 +1011,7 @@ def _finish_after_translation(video, reporter, video_dir, original_audio_target,
         video_dir,
         original_audio_target,
     )
+    voice_sync_mode = str(getattr(video, "voice_sync_mode", "speed_up_voice") or "speed_up_voice")
     timeline_signature = _signature(
         voice_signature,
         # A missing clip can be regenerated with the same synthesis inputs
@@ -1001,22 +1027,53 @@ def _finish_after_translation(video, reporter, video_dir, original_audio_target,
         video.audio_ducking_enabled,
         video.audio_ducking_reduction_db,
         getattr(video, "tts_volume", 100),
+        *(["voice-sync-v1", voice_sync_mode] if voice_sync_mode != "speed_up_voice" else []),
         AUDIO_TIMELINE_VERSION,
         "exclusive-audio-source-v4-source-speech-window-sync",
     )
+    effective_video_input = video_input
+    effective_transcript_json = transcript_json
+    sync_plan = None
+    if voice_sync_mode == "smart_slowdown":
+        from icebearsub.pipeline.voice_sync import (
+            measure_trimmed_voice_durations_ms,
+            plan_smart_sync,
+            render_time_stretched_audio,
+            render_time_stretched_video,
+        )
+        from icebearsub.utils.atomic_file import atomic_json
+        from icebearsub.utils.ffmpeg import get_video_duration
+
+        voice_durations = measure_trimmed_voice_durations_ms(transcript_segments, voice_parts_dir)
+        sync_plan = plan_smart_sync(transcript_segments, voice_durations, get_video_duration(video_input))
+        mapped_path = os.path.join(video_dir, "temp", "smart_sync_transcript.json")
+        atomic_json(mapped_path, sync_plan.mapped_segments, indent=2)
+        effective_transcript_json = mapped_path
+        if sync_plan.has_video_slowdown:
+            stretched_video = os.path.join(video_dir, "temp", "smart_sync_video.mp4")
+            if not (_checkpoint_valid(video, "timeline", timeline_signature, [stretched_video, voice_output])):
+                reporter.update(83, "building_audio_timeline", "Adjusting video speed to fit dubbed voice")
+                effective_video_input = render_time_stretched_video(video_input, stretched_video, sync_plan, video_id)
+            else:
+                effective_video_input = stretched_video
+
     if _checkpoint_valid(video, "timeline", timeline_signature, [voice_output]) or _recovery_checkpoint_valid(
         video, "timeline", timeline_signature, [voice_output]
     ):
         reporter.update(87, "building_audio_timeline", "Reusing mixed audio checkpoint")
     else:
         reporter.update(83, "building_audio_timeline", "Fitting voices to the video timeline")
+        effective_mix_audio = mix_audio_path
+        if sync_plan is not None and sync_plan.has_video_slowdown and mix_audio_path:
+            stretched_bg = os.path.join(video_dir, "temp", "smart_sync_bg.wav")
+            effective_mix_audio = render_time_stretched_audio(mix_audio_path, stretched_bg, sync_plan, video_id)
         build_audio_timeline(
-            transcript_json,
+            effective_transcript_json,
             voice_parts_dir,
-            video_input,
+            effective_video_input,
             voice_output,
             video_id,
-            background_audio_path=mix_audio_path,
+            background_audio_path=effective_mix_audio,
             original_video_volume=mix_audio_volume,
             background_music_path=(video.files or {}).get("background_music") or None,
             background_music_volume=getattr(video, "background_music_volume", 30),
@@ -1033,7 +1090,7 @@ def _finish_after_translation(video, reporter, video_dir, original_audio_target,
 
     # Only presentation timing follows speech; editable source windows stay intact.
     generate_srt(
-        transcript_json, srt_output, subtitle_style.max_chars_per_line, video_id,
+        effective_transcript_json, srt_output, subtitle_style.max_chars_per_line, video_id,
         preserve_segment_boundaries=True, voice_parts_dir=voice_parts_dir,
     )
 
@@ -1049,6 +1106,10 @@ def _finish_after_translation(video, reporter, video_dir, original_audio_target,
     original_subtitle_intervals = _source_subtitle_intervals(
         os.path.join(video_dir, "temp", "source_segments.json")
     )
+    if sync_plan is not None and sync_plan.has_video_slowdown:
+        from icebearsub.pipeline.voice_sync import map_intervals
+
+        original_subtitle_intervals = map_intervals(original_subtitle_intervals, sync_plan)
     render_signature = _signature(
         *(["output-speed-v1", video.output_speed] if getattr(video, "output_speed", 1.0) != 1.0 else []),
         timeline_signature,
@@ -1064,6 +1125,11 @@ def _finish_after_translation(video, reporter, video_dir, original_audio_target,
         "absolute-libass-font-directory-v1",
         remove_original_subtitles,
         original_subtitle_removal_mode,
+        *(
+            ["blur-style-v1", getattr(video, "original_subtitle_blur_strength", 100), getattr(video, "original_subtitle_blur_radius", 0)]
+            if getattr(video, "original_subtitle_blur_strength", 100) != 100 or getattr(video, "original_subtitle_blur_radius", 0) != 0
+            else []
+        ),
         original_subtitle_region,
         original_subtitle_intervals,
         "watermark-media-and-text-style-v4",
@@ -1109,7 +1175,7 @@ def _finish_after_translation(video, reporter, video_dir, original_audio_target,
             )
 
         render_video(
-            video_input,
+            effective_video_input,
             voice_output,
             srt_output,
             final_video,
@@ -1123,6 +1189,8 @@ def _finish_after_translation(video, reporter, video_dir, original_audio_target,
             subtitle_language=str(getattr(video, "subtitle_language", "") or getattr(video, "target_language", "")),
             progress_callback=report_render_progress,
             original_subtitle_removal_mode=original_subtitle_removal_mode,
+            original_subtitle_blur_strength=getattr(video, "original_subtitle_blur_strength", 100),
+            original_subtitle_blur_radius=getattr(video, "original_subtitle_blur_radius", 0),
             original_subtitle_intervals=original_subtitle_intervals,
             watermark_scale_percent=getattr(video, "watermark_scale_percent", 100),
             watermark_kind=getattr(video, "watermark_kind", "text"),

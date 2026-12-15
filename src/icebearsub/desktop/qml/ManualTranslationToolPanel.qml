@@ -20,12 +20,38 @@ ColumnLayout {
     }
     SettingLabel {
         Layout.fillWidth: true
+        text: qsTr("Nguồn lấy phụ đề")
+        helpText: qsTr("Âm thanh dùng Whisper; OCR quét chữ in trên video; Kết hợp ưu tiên chữ OCR và lấp đoạn thiếu bằng âm thanh.")
+    }
+    AppComboBox {
+        Layout.fillWidth: true
+        enabled: root.inspector.editable && !AppController.manualHasImportedSrt
+        textRole: "label"
+        valueRole: "value"
+        model: AppController.subtitleExtractionModeOptions
+        currentIndex: AppController.subtitleExtractionModeIndex
+        onActivated: {
+            AppController.subtitleExtractionMode = currentValue;
+            root.inspector.scheduleSave();
+        }
+    }
+    StudioButton {
+        Layout.fillWidth: true
+        visible: AppController.subtitleExtractionMode !== "asr" && !AppController.manualHasImportedSrt
+        enabled: root.inspector.editable
+        text: qsTr("Chọn vùng quét OCR")
+        onClicked: manualOcrScanDialogLoader.invoke("openForSource", [
+            AppController.sourceCoverPreviewMedia(AppController.selectedVideoId),
+            AppController.ocrSubtitleRegionOverride])
+    }
+    SettingLabel {
+        Layout.fillWidth: true
         text: qsTr("Model nhận dạng")
         helpText: qsTr("Turbo cần GPU. Small dùng ít bộ nhớ hơn và hỗ trợ CPU.")
     }
     AppComboBox {
         Layout.fillWidth: true
-        enabled: root.inspector.editable && !AppController.manualHasImportedSrt
+        enabled: root.inspector.editable && !AppController.manualHasImportedSrt && AppController.subtitleExtractionMode !== "ocr"
         textRole: "label"
         valueRole: "value"
         model: AppController.speechRecognitionModelOptions
@@ -97,6 +123,18 @@ ColumnLayout {
         onSelected: function(code) {
             AppController.targetLanguage = code;
             root.inspector.scheduleSave();
+        }
+    }
+    LazyDialogLoader {
+        id: manualOcrScanDialogLoader
+        sourceComponent: Component {
+            SourceCoverDialog {
+                toolTitle: qsTr("Chọn vùng quét OCR")
+                saveHandler: function(region) {
+                    return AppController.saveOcrSubtitleRegion(media.videoId, media.projectKey, media.sourceKey, region);
+                }
+                onClosed: manualOcrScanDialogLoader.release()
+            }
         }
     }
 }

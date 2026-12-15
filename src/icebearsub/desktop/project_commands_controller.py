@@ -796,6 +796,7 @@ class ProjectCommandsController:
             return {
                 "workflowMode": "A",
                 "targetLanguage": host._target_language,
+                "subtitleExtractionMode": getattr(host, "_subtitle_extraction_mode", "asr"),
                 "speechRecognitionModel": getattr(host, "_speech_recognition_model", "small"),
                 "translationModel": getattr(host, "_translation_model", "auto"),
                 "geminiTranslationInstructions": str(getattr(host, "_gemini_translation_instructions", "") or ""),
@@ -805,6 +806,7 @@ class ProjectCommandsController:
                 "ttsProvider": host._tts_provider,
                 "ttsVoice": host._tts_voice,
                 "speakerMode": getattr(host, "_speaker_mode", "single"),
+                "voiceSyncMode": getattr(host, "_voice_sync_mode", "speed_up_voice"),
                 "enableAudioSeparation": host._enable_audio_separation,
                 "outputFormat": getattr(host, "_output_format", "keep_ratio"),
                 "outputSpeed": getattr(host, "_output_speed", 1.0),
@@ -818,7 +820,10 @@ class ProjectCommandsController:
                 "originalSubtitleRemovalMode": str(
                     getattr(host, "_original_subtitle_removal_mode", "patch") or "patch"
                 ),
+                "originalSubtitleBlurStrength": int(getattr(host, "_original_subtitle_blur_strength", 100) or 100),
+                "originalSubtitleBlurRadius": int(getattr(host, "_original_subtitle_blur_radius", 0) or 0),
                 "originalSubtitleRegion": dict(getattr(host, "_original_subtitle_region_override", {}) or {}),
+                "ocrSubtitleRegion": dict(getattr(host, "_ocr_subtitle_region_override", {}) or {}),
                 "subtitleStyle": {
                     **(getattr(host, "_subtitle_style", None) or SubtitleStyle()).model_dump(),
                     "manual": bool(getattr(host, "_subtitle_layout_override", False)),
@@ -895,6 +900,7 @@ class ProjectCommandsController:
         return {
             "workflowMode": "A",
             "targetLanguage": target_language,
+            "subtitleExtractionMode": str(getattr(baseline_video, "subtitle_extraction_mode", "asr") or "asr"),
             "speechRecognitionModel": str(speech_recognition_model or "small"),
             "translationModel": str(translation_model or "auto"),
             "geminiTranslationInstructions": str(getattr(baseline_video, "gemini_translation_instructions", "") or ""),
@@ -904,6 +910,7 @@ class ProjectCommandsController:
             "ttsProvider": tts_provider,
             "ttsVoice": host._normalized_voice_for_language(target_language, tts_voice, tts_provider),
             "speakerMode": "multiple" if speaker_mode == "multiple" else "single",
+            "voiceSyncMode": str(getattr(baseline_video, "voice_sync_mode", "speed_up_voice") or "speed_up_voice"),
             "enableAudioSeparation": bool(audio_separation),
             "outputFormat": getattr(baseline_video, "output_format", "keep_ratio"),
             "outputSpeed": getattr(baseline_video, "output_speed", 1.0),
@@ -916,7 +923,10 @@ class ProjectCommandsController:
                                   if getattr(baseline_video, "watermark_position", None) is not None else {}),
             "removeOriginalSubtitles": bool(remove_original_subtitles),
             "originalSubtitleRemovalMode": str(original_subtitle_removal_mode),
+            "originalSubtitleBlurStrength": int(getattr(baseline_video, "original_subtitle_blur_strength", 100) or 100),
+            "originalSubtitleBlurRadius": int(getattr(baseline_video, "original_subtitle_blur_radius", 0) or 0),
             "originalSubtitleRegion": dict(getattr(baseline_video, "original_subtitle_region_override", {}) or {}),
+            "ocrSubtitleRegion": dict(getattr(baseline_video, "ocr_subtitle_region_override", {}) or {}),
             "subtitleStyle": dict(subtitle_style_items),
             "backgroundMusicPath": background_music_path,
         }
@@ -1429,6 +1439,7 @@ class ProjectCommandsController:
         values = self.batch_settings_values()
         host._workflow_mode = values["workflowMode"]
         host._target_language = values["targetLanguage"]
+        host._subtitle_extraction_mode = str(values.get("subtitleExtractionMode") or "asr")
         host._speech_recognition_model = values["speechRecognitionModel"]
         host._translation_model = values["translationModel"]
         host._gemini_translation_instructions = str(values.get("geminiTranslationInstructions") or "")
@@ -1441,6 +1452,7 @@ class ProjectCommandsController:
         host._tts_provider = values["ttsProvider"]
         host._tts_voice = values["ttsVoice"]
         host._speaker_mode = values["speakerMode"]
+        host._voice_sync_mode = str(values.get("voiceSyncMode") or "speed_up_voice")
         host._enable_audio_separation = values["enableAudioSeparation"]
         host._output_format = values.get("outputFormat", "keep_ratio")
         host._output_speed = values.get("outputSpeed", 1.0)
@@ -1454,13 +1466,18 @@ class ProjectCommandsController:
             signal.emit()
         host._remove_original_subtitles = values["removeOriginalSubtitles"]
         host._original_subtitle_removal_mode = values["originalSubtitleRemovalMode"]
+        host._original_subtitle_blur_strength = int(values.get("originalSubtitleBlurStrength", 100) or 100)
+        host._original_subtitle_blur_radius = int(values.get("originalSubtitleBlurRadius", 0) or 0)
         host._original_subtitle_region_override = dict(values.get("originalSubtitleRegion") or {})
+        host._ocr_subtitle_region_override = dict(values.get("ocrSubtitleRegion") or {})
         subtitle_style = dict(values["subtitleStyle"])
         host._subtitle_layout_override = bool(subtitle_style.pop("manual", False))
         host._subtitle_style = SubtitleStyle(**subtitle_style)
         host._background_music_path = str(values.get("backgroundMusicPath") or "")
         host.workflowModeChanged.emit()
         host.targetLanguageChanged.emit()
+        host.subtitleExtractionModeChanged.emit()
+        host.ocrSubtitleRegionChanged.emit()
         host.speechRecognitionModelChanged.emit()
         host.translationModelChanged.emit()
         host.ttsProviderChanged.emit()
@@ -1468,6 +1485,7 @@ class ProjectCommandsController:
         host.ttsVoiceChanged.emit()
         host.ttsVoiceOptionsChanged.emit()
         host.speakerModeChanged.emit()
+        host.voiceSyncModeChanged.emit()
         host.enableAudioSeparationChanged.emit()
         host.outputFormatChanged.emit()
         host.outputSpeedChanged.emit()

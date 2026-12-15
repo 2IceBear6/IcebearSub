@@ -93,6 +93,7 @@ def core_root() -> Path:
     return project_root()
 
 
+# Tạo biến môi trường cho các engine con dựa trên thư mục cài đặt IcebearSub đã xác thực
 def engine_environment() -> dict[str, str]:
     """Give child engines the actual Core installation, not machine overrides."""
     environment = os.environ.copy()
@@ -104,6 +105,13 @@ def engine_environment() -> dict[str, str]:
             environment.pop(name, None)
         environment["ICEBEARSUB_ENGINE_APP_ROOT"] = str(root)
         environment["HAIZFLOW_ENGINE_APP_ROOT"] = str(root)
+        # Các gói engine prebuilt (HaizFlowEngine.exe) kiểm tra thư mục cài đặt
+        # theo tên HaizFlow cũ; truyền đường dẫn đã xác thực của IcebearSub qua
+        # HAIZFLOW_* để engine dùng đúng thư mục runtime/models của ứng dụng.
+        environment["HAIZFLOW_HOME"] = str(app_data_dir())
+        environment["HAIZFLOW_INSTALL_ROOT"] = str(root)
+        environment["HAIZFLOW_RESOURCE_ROOT"] = str(resource_storage_dir())
+        environment["HAIZFLOW_SMOKE_TEST"] = "1"
     elif not is_frozen():
         # Khi chạy từ mã nguồn, truyền biến môi trường cho bộ xử lý prebuilt
         environment.setdefault("HAIZFLOW_HOME", str(app_data_dir()))

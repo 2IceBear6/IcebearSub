@@ -98,6 +98,135 @@ def detect_original_subtitle_region(*args, **kwargs):
     return implementation(*args, **kwargs)
 
 
+# Gọi worker OCR tách biệt để trích xuất phụ đề trực tiếp từ khung hình video.
+def extract_subtitles_via_ocr(
+    video_path: str,
+    output_json_path: str,
+    video_id: str,
+    *,
+    temp_dir: str | None = None,
+    region: dict | None = None,
+    progress_callback=None,
+):
+    from icebearsub.services.external_engine import ExternalEngineError
+    from icebearsub.services.external_tasks import run_external_task
+
+    callback = progress_callback
+    try:
+        result = run_external_task(
+            "ocr",
+            "ocr_extract_subtitles",
+            {
+                "video_path": video_path,
+                "output_json_path": output_json_path,
+                "video_id": video_id,
+                "temp_dir": temp_dir or "",
+                "region": region or {},
+            },
+            str(video_id),
+            progress_callback=(
+                (lambda status: callback(str(status.get("stage") or "ocr_scanning"), str(status.get("detail") or "")))
+                if callback is not None
+                else None
+            ),
+        )
+    except (ExternalEngineError, RuntimeError) as exc:
+        if "Unsupported file task" not in str(exc):
+            raise
+        result = None
+    if result is not None:
+        return list(result.get("segments") or []), str(result.get("detected_language") or "en")
+    from icebearsub.pipeline.ocr_subtitle_extract import extract_subtitles_via_ocr as implementation
+
+    return implementation(
+        video_path,
+        output_json_path,
+        video_id,
+        temp_dir=temp_dir,
+        region=region,
+        progress_callback=progress_callback,
+    )
+
+
+# Thực hiện nhận diện phụ đề theo chế độ đã chọn: chỉ âm thanh (asr), chỉ OCR (ocr), hoặc kết hợp cả hai (both).
+def recognize_subtitles(
+    video,
+    *,
+    audio_path: str,
+    output_json_path: str,
+    temp_dir: str,
+    progress_callback=None,
+    model_name: str = "small",
+    checkpoint_path: str | None = None,
+    checkpoint_key: str = "",
+):
+    from icebearsub.pipeline.ocr_subtitle_extract import merge_ocr_with_asr
+    from icebearsub.utils.atomic_file import atomic_json
+
+    mode = str(getattr(video, "subtitle_extraction_mode", "asr") or "asr").strip().lower()
+    if mode not in {"asr", "ocr", "both"}:
+        mode = "asr"
+
+    region = getattr(video, "ocr_subtitle_region_override", None) or None
+    video_path = _video_input(video)
+
+    if mode == "ocr":
+        return extract_subtitles_via_ocr(
+            video_path,
+            output_json_path,
+            video.video_id,
+            temp_dir=temp_dir,
+            region=region,
+            progress_callback=progress_callback,
+        )
+
+    if mode == "asr":
+        return transcribe(
+            audio_path,
+            output_json_path,
+            getattr(video, "source_language", "auto"),
+            video.video_id,
+            progress_callback=progress_callback,
+            model_name=model_name,
+            checkpoint_path=checkpoint_path,
+            checkpoint_key=checkpoint_key,
+        )
+
+    # Chế độ kết hợp ("both"): chạy OCR lấy chữ chính + chạy WhisperX lấy timing/lấp đoạn thiếu.
+    ocr_json = str(Path(output_json_path).with_name("ocr-source-segments.json"))
+    asr_json = str(Path(output_json_path).with_name("asr-source-segments.json"))
+    ocr_segments, ocr_lang = extract_subtitles_via_ocr(
+        video_path,
+        ocr_json,
+        video.video_id,
+        temp_dir=temp_dir,
+        region=region,
+        progress_callback=progress_callback,
+    )
+    _release_recognition_runtime()
+    asr_segments, asr_lang = transcribe(
+        audio_path,
+        asr_json,
+        getattr(video, "source_language", "auto"),
+        video.video_id,
+        progress_callback=progress_callback,
+        model_name=model_name,
+        checkpoint_path=checkpoint_path,
+        checkpoint_key=checkpoint_key,
+    )
+    merged = merge_ocr_with_asr(ocr_segments, asr_segments)
+    atomic_json(output_json_path, merged, indent=2)
+    detected_language = ocr_lang or asr_lang or "en"
+    video_store.log_to_video(
+        video.video_id,
+        f"Merged {len(ocr_segments)} OCR segments with {len(asr_segments)} ASR segments -> {len(merged)} segments.",
+        component="OCR",
+    )
+    if progress_callback:
+        progress_callback("saved", f"Prepared {len(merged)} OCR+ASR sentences")
+    return merged, detected_language
+
+
 def transcribe(*args, **kwargs):
     from icebearsub.core.hardware import processing_device_preference
     from icebearsub.core.model_choices import recognition_context
@@ -327,9 +456,22 @@ def recognition_signature(video) -> str:
             *_source_generation_token(video),
             *_generation_token(video, "recognition"), "manual-imported-srt-v1",
         )
+    extraction_mode = str(getattr(video, "subtitle_extraction_mode", "asr") or "asr").strip().lower()
+    ocr_region = getattr(video, "ocr_subtitle_region_override", None) or {}
+    if extraction_mode == "ocr":
+        return manual_artifacts.signature(
+            source_signature(video),
+            extraction_mode,
+            ocr_region,
+            TIMING_SOURCE,
+            *_generation_token(video, "recognition"),
+            "manual-recognition-ocr-v1",
+        )
     input_signature = separation_signature(video) if video.enable_audio_separation else source_signature(video)
     return manual_artifacts.signature(
         input_signature,
+        extraction_mode,
+        ocr_region if extraction_mode == "both" else {},
         getattr(video, "speech_recognition_model", "small"),
         getattr(video, "source_language", "auto"),
         TIMING_SOURCE,
@@ -905,6 +1047,16 @@ def export_signature(video, *, validate: bool = True) -> str:
         _crop_dict(video),
         getattr(video, "remove_original_subtitles", True),
         getattr(video, "original_subtitle_removal_mode", "patch"),
+        *(
+            ["blur-style-v1", getattr(video, "original_subtitle_blur_strength", 100), getattr(video, "original_subtitle_blur_radius", 0)]
+            if getattr(video, "original_subtitle_blur_strength", 100) != 100 or getattr(video, "original_subtitle_blur_radius", 0) != 0
+            else []
+        ),
+        *(
+            ["voice-sync-v1", getattr(video, "voice_sync_mode", "speed_up_voice")]
+            if getattr(video, "voice_sync_mode", "speed_up_voice") != "speed_up_voice"
+            else []
+        ),
         getattr(video, "watermark_text", ""),
         getattr(video, "watermark_scale_percent", 100),
         getattr(video, "watermark_kind", "text"),
@@ -1706,16 +1858,19 @@ def _run_recognition(video, reporter) -> None:
         _update_files(video.video_id, source_segments=cached["resolved_outputs"]["segments"])
         return
     source = None
-    if video.enable_audio_separation:
-        source = manual_artifacts.resolve(video.video_id, "separation", separation_signature(video))
-        if not source:
-            raise RuntimeError("Hãy tách giọng trước khi nhận dạng bằng track giọng nói.")
-        audio_path = source["resolved_outputs"]["vocals"]
-    else:
-        # Whisper/FFmpeg can decode the source container directly.  Extracting
-        # a WAV is an optional cached source operation, not a fake prerequisite.
-        source = manual_artifacts.resolve(video.video_id, "source_audio", source_signature(video))
-        audio_path = source["resolved_outputs"]["audio"] if source else _video_input(video)
+    extraction_mode = str(getattr(video, "subtitle_extraction_mode", "asr") or "asr").strip().lower()
+    audio_path = _video_input(video)
+    if extraction_mode != "ocr":
+        if video.enable_audio_separation:
+            source = manual_artifacts.resolve(video.video_id, "separation", separation_signature(video))
+            if not source:
+                raise RuntimeError("Hãy tách giọng trước khi nhận dạng bằng track giọng nói.")
+            audio_path = source["resolved_outputs"]["vocals"]
+        else:
+            # Whisper/FFmpeg can decode the source container directly.  Extracting
+            # a WAV is an optional cached source operation, not a fake prerequisite.
+            source = manual_artifacts.resolve(video.video_id, "source_audio", source_signature(video))
+            audio_path = source["resolved_outputs"]["audio"] if source else _video_input(video)
     expected = recognition_signature(video)
     cached = manual_artifacts.resolve(video.video_id, "recognition", expected)
     if not cached:
@@ -1727,14 +1882,18 @@ def _run_recognition(video, reporter) -> None:
             from icebearsub.pipeline.omnivoice_tts import clear_runtime
 
             clear_runtime()
-            reporter.update(5, "manual_recognition", "Đang nhận dạng lời thoại")
+            reporter.update(
+                5,
+                "manual_recognition",
+                "Đang quét phụ đề bằng OCR" if extraction_mode == "ocr" else "Đang nhận dạng lời thoại",
+            )
             from icebearsub.services.recognition_progress import manual_progress_path as recognition_progress_path
 
-            transcribe(
-                audio_path,
-                str(staging / "source-segments.json"),
-                getattr(video, "source_language", "auto"),
-                video.video_id,
+            recognize_subtitles(
+                video,
+                audio_path=audio_path,
+                output_json_path=str(staging / "source-segments.json"),
+                temp_dir=str(staging),
                 progress_callback=lambda _event, detail: reporter.update(30, "manual_recognition", detail),
                 model_name=getattr(video, "speech_recognition_model", "small"),
                 checkpoint_path=str(recognition_progress_path(video.video_id)),
@@ -2491,6 +2650,66 @@ def _run_export(video, reporter) -> None:
                 except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
                     intervals = []
             intervals = map_source_intervals(editor_document, intervals)
+            if getattr(video, "voice_sync_mode", "speed_up_voice") == "smart_slowdown" and subtitle:
+                tts_record = manual_artifacts.active(video, "tts_manifest")
+                voice_dir = str((tts_record or {}).get("resolved_outputs", {}).get("parts_dir") or "")
+                seg_file = str(subtitle.get("resolved_outputs", {}).get("segments") or "")
+                if voice_dir and os.path.isdir(voice_dir) and seg_file and os.path.isfile(seg_file):
+                    from icebearsub.pipeline.voice_sync import (
+                        map_intervals,
+                        measure_trimmed_voice_durations_ms,
+                        plan_smart_sync,
+                        render_time_stretched_audio,
+                        render_time_stretched_video,
+                    )
+                    from icebearsub.utils.atomic_file import atomic_json
+                    from icebearsub.utils.ffmpeg import get_video_duration
+
+                    manual_segments = json.loads(Path(seg_file).read_text(encoding="utf-8"))
+                    if isinstance(manual_segments, list) and manual_segments:
+                        durations = measure_trimmed_voice_durations_ms(manual_segments, voice_dir)
+                        plan = plan_smart_sync(manual_segments, durations, get_video_duration(render_input))
+                        mapped_seg_path = staging / "smart-sync-segments.json"
+                        atomic_json(str(mapped_seg_path), plan.mapped_segments, indent=2)
+                        generate_srt(
+                            str(mapped_seg_path),
+                            str(export_srt),
+                            int(_style_dict(video).get("max_chars_per_line", 32)),
+                            video.video_id,
+                            preserve_segment_boundaries=True,
+                            voice_parts_dir=voice_dir,
+                        )
+                        sep = manual_artifacts.active(video, "separation") if video.enable_audio_separation else None
+                        bg_audio = (
+                            str(sep["resolved_outputs"]["no_vocals"])
+                            if sep and sep.get("resolved_outputs", {}).get("no_vocals")
+                            else render_input
+                        )
+                        if plan.has_video_slowdown:
+                            reporter.update(10, "manual_export_preparing", "Đang làm chậm video theo giọng đọc")
+                            render_input = render_time_stretched_video(
+                                render_input, str(staging / "smart-sync-video.mp4"), plan, video.video_id
+                            )
+                            bg_audio = render_time_stretched_audio(
+                                bg_audio, str(staging / "smart-sync-bg.wav"), plan, video.video_id
+                            )
+                            intervals = map_intervals(intervals, plan)
+                        render_audio = str(staging / "smart-sync-audio.wav")
+                        build_audio_timeline(
+                            str(mapped_seg_path),
+                            voice_dir,
+                            render_input,
+                            render_audio,
+                            video.video_id,
+                            background_audio_path=bg_audio,
+                            original_video_volume=getattr(video, "original_video_volume", 60),
+                            background_music_path=(video.files or {}).get("background_music") or None,
+                            background_music_volume=getattr(video, "background_music_volume", 30),
+                            background_music_loop=getattr(video, "background_music_loop", True),
+                            ducking_enabled=getattr(video, "audio_ducking_enabled", False),
+                            ducking_reduction_db=getattr(video, "audio_ducking_reduction_db", -12.0),
+                            tts_volume=getattr(video, "tts_volume", 100),
+                        )
             reporter.update(20, "manual_export_preparing", "Đang khởi tạo bộ mã hóa")
             render_video(
                 render_input,
@@ -2510,6 +2729,8 @@ def _run_export(video, reporter) -> None:
                     "Đang dựng video" if fraction > 0 else "Đang khởi tạo bộ mã hóa"
                 ),
                 original_subtitle_removal_mode=video.original_subtitle_removal_mode,
+                original_subtitle_blur_strength=getattr(video, "original_subtitle_blur_strength", 100),
+                original_subtitle_blur_radius=getattr(video, "original_subtitle_blur_radius", 0),
                 original_subtitle_intervals=intervals,
                 watermark_scale_percent=getattr(video, "watermark_scale_percent", 100),
                 watermark_kind=getattr(video, "watermark_kind", "text"),

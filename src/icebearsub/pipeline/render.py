@@ -1254,13 +1254,16 @@ def _source_subtitle_removal_region(
     return (x, y, width, height) if width >= 2 and height >= 2 else None
 
 
-def _subtitle_blur_filter(width: int, height: int) -> str:
+# Tạo filter làm mờ Gaussian theo kích thước vùng che và cường độ người dùng chọn (10% - 200%).
+def _subtitle_blur_filter(width: int, height: int, *, blur_strength: int = 100) -> str:
     """Build a strong blur that fully suppresses burned-in subtitle detail."""
     shortest_side = max(2, min(width, height))
+    strength = max(10, min(200, int(blur_strength if blur_strength is not None else 100)))
     # Outlined meme captions retain a recognizable silhouette with a small
     # radius. Scale aggressively with the detected text row while keeping the
     # operation bounded because it runs only on the cropped subtitle region.
-    sigma = max(3, min(64, round(shortest_side * 0.18)))
+    base_sigma = shortest_side * 0.18 * (strength / 100.0)
+    sigma = max(1, min(120, round(base_sigma))) if strength != 100 else max(3, min(64, round(shortest_side * 0.18)))
     return f"gblur=sigma={sigma}:steps=4"
 
 
@@ -1301,11 +1304,16 @@ def _feathered_blur_region(
     return exact_x, exact_y, exact_width, exact_height, feather
 
 
+# Tạo chuỗi filter FFmpeg làm mờ vùng phụ đề với tùy chọn độ mờ và bo góc.
 def _subtitle_blur_prefix(
     region: tuple[int, int, int, int],
     source_width: int,
     source_height: int,
     enable_expression: str = "",
+    *,
+    blur_strength: int = 100,
+    blur_radius: int = 0,
+    static_mask: bool = False,
 ) -> str:
     """Build one stable blur that completely suppresses text inside the OCR box."""
     x, y, width, height, feather = _feathered_blur_region(
@@ -1313,7 +1321,7 @@ def _subtitle_blur_prefix(
         source_width,
         source_height,
     )
-    blur_filter = _subtitle_blur_filter(width, height)
+    blur_filter = _subtitle_blur_filter(width, height, blur_strength=blur_strength)
     # Blur an expanded sample so glyphs touching an OCR-box edge can mix with
     # real neighbouring picture pixels. Crop back to the exact OCR box before
     # overlaying, so stronger removal never enlarges the visible replacement.
@@ -1332,8 +1340,30 @@ def _subtitle_blur_prefix(
     # Keep a subtle edge transition without restoring high-contrast source
     # glyphs. The previous zero weight at the boundary left letters visible.
     blur_weight = f"0.94+0.06*min(1,{edge_distance}/{feather})"
-    blend_filter = f"blend=all_expr='A*(1-({blur_weight}))+B*({blur_weight})'"
+    radius_pct = max(0, min(100, int(blur_radius if blur_radius is not None else 0)))
+    corner_r = round((min(width, height) / 2.0) * (radius_pct / 100.0)) if radius_pct > 0 else 0
+    if corner_r > 0:
+        corner_mask = (
+            f"min(1,max(0,{corner_r}+0.5-hypot("
+            f"max(0,max({corner_r}-X,X-(W-1-{corner_r}))),"
+            f"max(0,max({corner_r}-Y,Y-(H-1-{corner_r}))))))"
+        )
+        effective_weight = f"({corner_mask})*({blur_weight})"
+    else:
+        effective_weight = blur_weight
     overlay_enable = f":enable='{enable_expression}'" if enable_expression else ""
+    if static_mask:
+        # Tính mặt nạ mờ/bo góc đúng 1 lần trên 1 frame tĩnh thay vì chạy biểu thức cho mọi frame.
+        return (
+            f"[0:v]split=2[source_clean][source_blur];"
+            f"[source_blur]crop={sample_width}:{sample_height}:{sample_x}:{sample_y},"
+            f"{blur_filter},crop={width}:{height}:{inner_x}:{inner_y},format=yuva420p[subtitle_blur];"
+            f"color=c=black:s={width}x{height}:r=25:d=0.04,format=gray,"
+            f"geq=lum='255*({effective_weight})'[blur_mask];"
+            f"[subtitle_blur][blur_mask]alphamerge[subtitle_blended];"
+            f"[source_clean][subtitle_blended]overlay={x}:{y}{overlay_enable}[source_without_original];"
+        )
+    blend_filter = f"blend=all_expr='A*(1-({effective_weight}))+B*({effective_weight})'"
     return (
         f"[0:v]split=3[source_clean][source_region][source_blur];"
         f"[source_region]crop={width}:{height}:{x}:{y}[original_region];"
@@ -1455,11 +1485,21 @@ def _original_subtitle_removal_prefix(
     mode: str,
     enable_expression: str = "",
     *, static_mask: bool = False,
+    blur_strength: int = 100,
+    blur_radius: int = 0,
 ) -> str:
     if str(mode or "").strip().lower() in {"patch", "inpaint"}:
         return _subtitle_patch_prefix(region, source_width, source_height, enable_expression, static_mask=static_mask)
     expanded_region = _expand_blur_region(region, source_width, source_height)
-    return _subtitle_blur_prefix(expanded_region, source_width, source_height, enable_expression)
+    return _subtitle_blur_prefix(
+        expanded_region,
+        source_width,
+        source_height,
+        enable_expression,
+        blur_strength=blur_strength,
+        blur_radius=blur_radius,
+        static_mask=static_mask,
+    )
 
 
 # Tạo chuỗi filter FFmpeg che/làm mờ vùng phụ đề gốc theo thứ tự lớp và theo thời gian có phụ đề
@@ -1473,6 +1513,8 @@ def _ordered_subtitle_removal_prefix(
     static_mask=False,
     source_duration_seconds: float | None = None,
     original_subtitle_intervals: list[tuple[float, float]] | None = None,
+    blur_strength: int = 100,
+    blur_radius: int = 0,
 ):
     """Compose each timed mask onto the result of the layer below it."""
     has_intervals = bool(original_subtitle_intervals)
@@ -1503,9 +1545,17 @@ def _ordered_subtitle_removal_prefix(
                 mode,
                 subtitle_enable,
                 static_mask=static_mask,
+                blur_strength=blur_strength,
+                blur_radius=blur_radius,
             )
         return _original_subtitle_removal_prefix(
-            region, source_width, source_height, mode, static_mask=static_mask
+            region,
+            source_width,
+            source_height,
+            mode,
+            static_mask=static_mask,
+            blur_strength=blur_strength,
+            blur_radius=blur_radius,
         )
     offset = float(payload.get("timeline_offset_seconds", source_start_seconds))
     prefixes = []
@@ -1525,7 +1575,14 @@ def _ordered_subtitle_removal_prefix(
                 continue
             enable = f"({enable})*({subtitle_enable})"
         prefix = _original_subtitle_removal_prefix(
-            region, source_width, source_height, layer.get("mode", mode), enable, static_mask=static_mask,
+            region,
+            source_width,
+            source_height,
+            layer.get("mode", mode),
+            enable,
+            static_mask=static_mask,
+            blur_strength=blur_strength,
+            blur_radius=blur_radius,
         )
         # Namespace all temporary labels because FFmpeg forbids consuming
         # one source pad twice or defining an output label more than once.
@@ -1685,6 +1742,8 @@ def render_video(
     subtitle_layout_override: bool = False,
     progress_callback: Callable[[float], None] | None = None,
     original_subtitle_removal_mode: str = "patch",
+    original_subtitle_blur_strength: int = 100,
+    original_subtitle_blur_radius: int = 0,
     source_start_seconds: float = 0.0,
     source_duration_seconds: float | None = None,
     process_registry_id: str | None = None,
@@ -1920,6 +1979,8 @@ def render_video(
         static_mask=True,
         source_duration_seconds=source_duration,
         original_subtitle_intervals=original_subtitle_intervals,
+        blur_strength=original_subtitle_blur_strength,
+        blur_radius=original_subtitle_blur_radius,
     )
     if removal_region and removal_prefix:
         x, y, width, height = removal_region

@@ -374,6 +374,21 @@ def run_file_request(request_path: Path) -> int:
                 progress_callback=progress,
             )
             result = {"region": region}
+        elif operation == "ocr_extract_subtitles":
+            from icebearsub.pipeline.ocr_subtitle_extract import extract_subtitles_via_ocr
+
+            def progress(stage, detail):
+                _status(status_path, stage=str(stage), detail=str(detail))
+
+            segments, primary_language = extract_subtitles_via_ocr(
+                str(payload["video_path"]),
+                str(payload["output_json_path"]),
+                str(payload["video_id"]),
+                temp_dir=str(payload.get("temp_dir") or "") or None,
+                region=payload.get("region") if isinstance(payload.get("region"), dict) else None,
+                progress_callback=progress,
+            )
+            result = {"segments": segments, "detected_language": primary_language}
         elif operation == "demucs_task":
             separate = _demucs_main()
 

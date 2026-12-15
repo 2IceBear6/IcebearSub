@@ -20,6 +20,8 @@ AppDialog {
         case "outputFormat": return qsTr("Khung hình đầu ra");
         case "targetLanguage": return qsTr("Ngôn ngữ đích");
         case "speechRecognitionModel": return qsTr("Model nhận dạng");
+        case "subtitleExtractionMode": return qsTr("Nguồn lấy phụ đề");
+        case "ocrSubtitleRegion": return qsTr("Vùng quét OCR");
         case "translationModel": return qsTr("Model dịch");
         case "geminiTranslationInstructions": return qsTr("Hướng dẫn dịch");
         case "geminiTranslationGlossary": return qsTr("Tên nhân vật và xưng hô");
@@ -28,6 +30,7 @@ AppDialog {
         case "ttsProvider": return qsTr("Model giọng đọc");
         case "ttsVoice": case "voice": return qsTr("Giọng đọc");
         case "speakerMode": case "speakers": return qsTr("Người nói");
+        case "voiceSyncMode": return qsTr("Đồng bộ giọng & video");
         case "enableAudioSeparation": case "audioSource": return qsTr("Tách giọng");
         case "originalVolume": case "sourceVolume": return qsTr("Âm lượng nguồn");
         case "backgroundMusicVolume": return qsTr("Âm lượng nhạc nền");
@@ -39,6 +42,8 @@ AppDialog {
         case "removeOriginalSubtitles": case "originalSubtitles": return qsTr("Che phụ đề");
         case "originalSubtitleRemovalMode": case "subtitleRemovalMode": return qsTr("Cách che phụ đề");
         case "originalSubtitleRegion": return qsTr("Vùng che phụ đề gốc");
+        case "originalSubtitleBlurStrength": return qsTr("Độ mờ phụ đề gốc");
+        case "originalSubtitleBlurRadius": return qsTr("Bo góc vùng làm mờ");
         case "subtitleStyle": case "subtitleLayout": return qsTr("Kiểu và vị trí phụ đề");
         case "outputSpeed": return qsTr("Tốc độ đầu ra");
         case "watermarkText": return qsTr("Nội dung watermark");
