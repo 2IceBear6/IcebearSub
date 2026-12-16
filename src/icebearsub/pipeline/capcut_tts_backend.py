@@ -28,7 +28,8 @@ CAPCUT_CACHE_VERSION = "capcut-8.7.0-verified-v1"
 CAPCUT_BASE_URL = "https://editor-api-sg.capcutapi.com"
 ATTEMPT_TIMEOUT = 45.0
 POLL_INTERVAL = 0.7
-RETRY_DELAYS = (1.0, 3.0)
+INITIAL_POLL_DELAY = 0.6
+RETRY_DELAYS = (1.0, 2.0, 4.0)
 MAX_CONCURRENCY = 2
 _SERVICE_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENCY)
 
@@ -342,6 +343,8 @@ async def _download(text: str, voice_type: str, resource_id: str, path: Path, re
         query_url = f"{query_path}?{urlencode(_common_query(device, None, include_region=False))}"
 
         speech_url = ""
+        transient_query_errors = 0
+        await asyncio.sleep(INITIAL_POLL_DELAY)
         while True:
             check_cancellation(registry_id)
             query_headers = _build_headers(device, query_body, query_path)
@@ -349,6 +352,10 @@ async def _download(text: str, voice_type: str, resource_id: str, path: Path, re
                 qresp.raise_for_status()
                 query_data = await qresp.json(content_type=None)
             qret = query_data.get("ret") if isinstance(query_data, dict) else None
+            if str(qret) in {"3100", "1014"} and transient_query_errors < 6:
+                transient_query_errors += 1
+                await asyncio.sleep(POLL_INTERVAL)
+                continue
             if str(qret) not in {"0", "None", ""}:
                 raise CapCutAudioError(f"CapCut query error (ret={qret})")
             qtasks = (query_data.get("data") or {}).get("tasks") or []
@@ -441,7 +448,7 @@ async def _synthesize(
                             log_to_video(
                                 video_id,
                                 f"[CAPCUT_TTS] chunk={chunk_index} attempt={attempt} "
-                                f"error={type(exc).__name__} retry={retry} concurrency={policy.limit}",
+                                f"error={type(exc).__name__} ({exc}) retry={retry} concurrency={policy.limit}",
                             )
                         if not retry:
                             if _retryable(exc):
