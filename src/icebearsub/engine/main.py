@@ -386,6 +386,8 @@ def run_file_request(request_path: Path) -> int:
                 str(payload["video_id"]),
                 temp_dir=str(payload.get("temp_dir") or "") or None,
                 region=payload.get("region") if isinstance(payload.get("region"), dict) else None,
+                brightness_threshold=int(payload.get("brightness_threshold") or 0),
+                ssim_threshold=int(payload.get("ssim_threshold") or 92),
                 progress_callback=progress,
             )
             result = {"segments": segments, "detected_language": primary_language}

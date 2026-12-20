@@ -213,6 +213,7 @@ class ManualPreviewAudioController(QObject):
         self._busy = False
         self._progress = 0.0
         self._decode_lock = threading.Lock()
+        self._smart_sync_lock = threading.Lock()
         self._decode_process = None
         self._pcm_directory = tempfile.TemporaryDirectory(
             prefix="manual-preview-pcm-", dir=TMP_DIR, ignore_cleanup_errors=True,
@@ -702,6 +703,7 @@ class ManualPreviewAudioController(QObject):
             video.video_id,
             bool(active_voice),
             active_voice_signature,
+            str(getattr(video, "voice_sync_mode", "speed_up_voice") or "speed_up_voice"),
             video.enable_audio_separation,
             {name: file_identity(path) for name, path in audio_inputs.items()},
             active_audio_artifacts,
@@ -755,6 +757,38 @@ class ManualPreviewAudioController(QObject):
                 background, _, _ = manual_tools._audio_background(video, validate=False)
                 if generation != self._generation:
                     return generation, [], ""
+                from icebearsub.pipeline.voice_sync import render_time_stretched_audio, resolve_manual_smart_sync
+
+                source_video_path = manual_tools._video_input(video)
+                sync_result = resolve_manual_smart_sync(
+                    video,
+                    segments,
+                    source_duration_s=(document.sequence.duration_ms / 1000.0 if document else 0.0),
+                    source_path=source_video_path or background or "",
+                )
+                if sync_result and sync_result.plan.has_video_slowdown and background:
+                    sync_audio_dir = Path(background).parent / "smart-sync-preview"
+                    sync_audio_dir.mkdir(parents=True, exist_ok=True)
+                    sync_bg_path = sync_audio_dir / f"bg-{sync_result.signature}.wav"
+                    with self._smart_sync_lock:
+                        if generation != self._generation:
+                            return generation, [], ""
+                        if not sync_bg_path.is_file() or sync_bg_path.stat().st_size <= 44:
+                            staged_bg = sync_audio_dir / f"bg-{sync_result.signature}.{generation}.wav"
+                            try:
+                                render_time_stretched_audio(
+                                    background,
+                                    str(staged_bg),
+                                    sync_result.plan,
+                                    f"preview-smart-sync-{video.video_id}-{generation}",
+                                )
+                                os.replace(staged_bg, sync_bg_path)
+                            except subprocess.CalledProcessError:
+                                pass
+                            finally:
+                                staged_bg.unlink(missing_ok=True)
+                    if sync_bg_path.is_file() and sync_bg_path.stat().st_size > 44:
+                        background = str(sync_bg_path)
                 tracks = []
                 editor_tracks = {track.track_id: track for track in document.tracks} if document else {}
                 def audible(track_id):
@@ -876,6 +910,15 @@ class ManualPreviewAudioController(QObject):
                 voice_starts = sorted({clip.start_ms for clip in voice_by_segment.values() if clip.enabled})
                 video_end = (document.sequence.duration_ms if document
                              else int(max((s["end"] for s in segments), default=0) * 1000))
+                mapped_segments = (
+                    sync_result.plan.mapped_segments
+                    if sync_result and sync_result.plan.has_video_slowdown
+                    and len(sync_result.plan.mapped_segments) == len(segments)
+                    else None
+                )
+                if mapped_segments is not None:
+                    voice_starts = sorted({int(round(float(item["start"]) * 1000)) for item in mapped_segments})
+                    video_end = max(video_end, int(round(sync_result.plan.total_output_duration_s * 1000)))
                 voice_plans = []
                 for index, segment in enumerate(segments):
                     if generation != self._generation:
@@ -895,13 +938,18 @@ class ManualPreviewAudioController(QObject):
                     if not clip_path:
                         continue
                     from icebearsub.pipeline.audio_timeline import _segment_slot_end_ms
-                    start = voice_clip.start_ms if voice_clip else int(segment["start"] * 1000)
-                    end = start + (voice_clip.duration_ms if voice_clip else int(
-                        (segment["end"] - segment["start"]) * 1000))
-                    next_index = bisect.bisect_right(voice_starts, start)
-                    next_start = voice_starts[next_index] if next_index < len(voice_starts) else video_end
-                    duration = _segment_slot_end_ms(start, end, next_start, video_end,
-                                                   is_last=next_start >= video_end) - start
+                    if mapped_segments is not None:
+                        start = int(round(float(mapped_segments[index]["start"]) * 1000))
+                        end = int(round(float(mapped_segments[index]["end"]) * 1000))
+                        duration = max(0, end - start)
+                    else:
+                        start = voice_clip.start_ms if voice_clip else int(segment["start"] * 1000)
+                        end = start + (voice_clip.duration_ms if voice_clip else int(
+                            (segment["end"] - segment["start"]) * 1000))
+                        next_index = bisect.bisect_right(voice_starts, start)
+                        next_start = voice_starts[next_index] if next_index < len(voice_starts) else video_end
+                        duration = _segment_slot_end_ms(start, end, next_start, video_end,
+                                                       is_last=next_start >= video_end) - start
                     if duration <= 0:
                         continue
                     baseline = max(1, int(video.tts_volume or 100))

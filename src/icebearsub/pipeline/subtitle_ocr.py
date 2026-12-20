@@ -387,11 +387,67 @@ def select_subtitle_region(candidates: list[TextCandidate], sample_count: int = 
     }
 
 
+# Trả về thư mục chứa model OCR đóng gói sẵn bên trong Core (nếu có).
+def _bundled_ocr_dir() -> Path:
+    import sys
+
+    from icebearsub.core.paths import bundle_root, project_root
+
+    base = bundle_root() / "models" if getattr(sys, "frozen", False) else project_root() / "build" / "bundled-models"
+    return base / "subtitle-ocr"
+
+
+# Đồng bộ model OCR đóng gói sẵn sang thư mục MODELS_DIR nếu bản tại máy đang thiếu hoặc cũ.
+def _sync_bundled_ocr_to_runtime(bundled_dir: Path, runtime_dir: Path) -> None:
+    import shutil
+
+    try:
+        verify_subtitle_ocr_models(runtime_dir)
+        return
+    except (OSError, RuntimeError):
+        pass
+    try:
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+        for name in ("subtitle-det.onnx", "subtitle-cls.onnx", "subtitle-rec.onnx"):
+            src = bundled_dir / name
+            if src.is_file():
+                shutil.copy2(src, runtime_dir / name)
+        verify_subtitle_ocr_models(runtime_dir)
+    except (OSError, RuntimeError):
+        pass
+
+
+# Khởi tạo runtime OCR; ưu tiên model đóng gói trong Core, nếu thiếu/cũ sẽ tự tải cập nhật.
 @lru_cache(maxsize=1)
 def _ocr_engine():
+    from icebearsub.core.bundled_models import verify_bundled_subtitle_ocr
+    from icebearsub.core.model_integrity import ModelIntegrityError
     from icebearsub.pipeline.ocr_runtime import SubtitleOCRRuntime
 
-    model_dir = verify_subtitle_ocr_models(Path(MODELS_DIR) / "subtitle-ocr")
+    ocr_dir = Path(MODELS_DIR) / "subtitle-ocr"
+    bundled_dir = _bundled_ocr_dir()
+    try:
+        model_dir = verify_bundled_subtitle_ocr(bundled_dir)
+        _sync_bundled_ocr_to_runtime(bundled_dir, ocr_dir)
+        return SubtitleOCRRuntime(model_dir)
+    except (OSError, RuntimeError):
+        pass
+
+    try:
+        model_dir = verify_subtitle_ocr_models(ocr_dir)
+    except ModelIntegrityError:
+        from icebearsub.services.model_bootstrap import install_model_assets, required_assets
+
+        ocr_assets = [asset for asset in required_assets("cpu") if asset.component == "subtitle-ocr"]
+        if not ocr_assets:
+            raise
+        install_model_assets(
+            Path(MODELS_DIR),
+            ocr_assets,
+            progress=lambda *_args, **_kwargs: None,
+            verify_complete=lambda root: verify_subtitle_ocr_models(root / "subtitle-ocr"),
+        )
+        model_dir = verify_subtitle_ocr_models(ocr_dir)
     return SubtitleOCRRuntime(model_dir)
 
 

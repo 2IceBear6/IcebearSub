@@ -124,6 +124,8 @@ class IcebearSubController(QObject):
     _EDITABLE_VIDEO_SETTING_FIELDS = (
         "target_language",
         "subtitle_extraction_mode",
+        "ocr_brightness_threshold",
+        "ocr_ssim_threshold",
         "speech_recognition_model",
         "translation_model",
         "gemini_translation_instructions",
@@ -169,6 +171,7 @@ class IcebearSubController(QObject):
     sourceReplacementRequested = Signal(str)
     videoThumbnailChanged = Signal()
     targetLanguageChanged = Signal()
+    manualSetupModeChanged = Signal()
     subtitleExtractionModeChanged = Signal()
     ocrSubtitleRegionChanged = Signal()
     speechRecognitionModelChanged = Signal()
@@ -331,6 +334,8 @@ class IcebearSubController(QObject):
         self._original_subtitle_region_override = {}
         self._subtitle_extraction_mode = "asr"
         self._ocr_subtitle_region_override = {}
+        self._ocr_brightness_threshold = 0
+        self._ocr_ssim_threshold = 92
         self._subtitle_style = SubtitleStyle()
         self._subtitle_layout_override = False
         self._crop_settings = CropSettings()
@@ -465,6 +470,7 @@ class IcebearSubController(QObject):
         # workspace is actually mounted; otherwise a background progress
         # update can decode audio again after the user has left the editor.
         self._manual_editor_active = False
+        self._manual_setup_requested = False
         self._manual_editing_segment_id = ""
         self._loaded_manual_subtitle_source: tuple[str, str] | None = None
         self._manual_voice_refresh_timer = QTimer(self)
@@ -556,6 +562,8 @@ class IcebearSubController(QObject):
         self._thumbnail_retry_failures: dict[str, tuple[str, int, float]] = {}
         self._thumbnail_retry_lock = threading.Lock()
         self._dimension_probe = VideoDimensionProbe(self._on_video_dimensions_ready)
+        self.selectedVideoChanged.connect(self.manualSetupModeChanged.emit)
+        self.processingChanged.connect(self.manualSetupModeChanged.emit)
         from icebearsub.desktop.douyin_session_controller import DouyinSessionController
         self._douyin_session = DouyinSessionController(self)
         self._project_url_imports = ProjectUrlImportRegistry(
@@ -1518,6 +1526,7 @@ class IcebearSubController(QObject):
             requested = "speed_up_voice"
         if getattr(self, "_voice_sync_mode", "speed_up_voice") != requested:
             self._voice_sync_mode = requested
+            self._smart_sync_preview_cache = None
             self.voiceSyncModeChanged.emit()
 
     @Property("QVariantList", notify=settingsChanged)
@@ -1571,6 +1580,28 @@ class IcebearSubController(QObject):
     @Property("QVariantMap", notify=ocrSubtitleRegionChanged)
     def ocrSubtitleRegionOverride(self):
         return dict(getattr(self, "_ocr_subtitle_region_override", {}) or {})
+
+    @Property(int, notify=ocrSubtitleRegionChanged)
+    def ocrBrightnessThreshold(self):
+        return int(getattr(self, "_ocr_brightness_threshold", 0) or 0)
+
+    @ocrBrightnessThreshold.setter
+    def ocrBrightnessThreshold(self, value):
+        normalized = max(0, min(255, int(value)))
+        if int(getattr(self, "_ocr_brightness_threshold", 0) or 0) != normalized:
+            self._ocr_brightness_threshold = normalized
+            self.ocrSubtitleRegionChanged.emit()
+
+    @Property(int, notify=ocrSubtitleRegionChanged)
+    def ocrSsimThreshold(self):
+        return int(getattr(self, "_ocr_ssim_threshold", 92) or 92)
+
+    @ocrSsimThreshold.setter
+    def ocrSsimThreshold(self, value):
+        normalized = max(70, min(99, int(value)))
+        if int(getattr(self, "_ocr_ssim_threshold", 92) or 92) != normalized:
+            self._ocr_ssim_threshold = normalized
+            self.ocrSubtitleRegionChanged.emit()
 
     @Property(str, notify=speechRecognitionModelChanged)
     def speechRecognitionModel(self):
@@ -2959,6 +2990,83 @@ class IcebearSubController(QObject):
     def editorPreviewDuration(self):
         return self._editor_preview.duration_seconds
 
+    # Ánh xạ danh sách phụ đề sang trục thời gian làm chậm khi chế độ smart_slowdown đang bật.
+    @Slot("QVariantList", result="QVariantList")
+    def previewSmartSyncSegments(self, segments):
+        video = self._selected_video()
+        items = list(segments or [])
+        if not video or not items or getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown":
+            return items
+        plan = self._cached_smart_sync_plan(video, items)
+        if plan is None or not plan.has_video_slowdown or len(plan.mapped_segments) != len(items):
+            return items
+        return plan.mapped_segments
+
+    # Ánh xạ các clip trên timeline (phụ đề, voice, nguồn) sang trục thời gian làm chậm khi xem trước.
+    @Slot("QVariantList", "QVariantList", result="QVariantList")
+    def previewSmartSyncTimelineClips(self, clips, segments):
+        video = self._selected_video()
+        clip_list = list(clips or [])
+        seg_list = list(segments or [])
+        if not video or not clip_list or not seg_list or getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown":
+            return clip_list
+        plan = self._cached_smart_sync_plan(video, seg_list)
+        if plan is None or not plan.has_video_slowdown:
+            return clip_list
+        from icebearsub.pipeline.voice_sync import map_time
+
+        mapped_by_id = {
+            str(item.get("segment_id") or ""): item
+            for item in plan.mapped_segments
+            if isinstance(item, dict) and item.get("segment_id")
+        }
+        result = []
+        for clip in clip_list:
+            if not isinstance(clip, dict):
+                result.append(clip)
+                continue
+            updated = dict(clip)
+            track_id = str(updated.get("track_id") or "")
+            seg_id = str(updated.get("segment_id") or "")
+            if track_id in {"subtitles", "voice"} and seg_id in mapped_by_id:
+                mapped = mapped_by_id[seg_id]
+                start_ms = max(0, int(round(float(mapped.get("start", 0.0) or 0.0) * 1000)))
+                end_ms = max(start_ms + 50, int(round(float(mapped.get("end", 0.0) or 0.0) * 1000)))
+                updated["start_ms"] = start_ms
+                updated["duration_ms"] = end_ms - start_ms
+            elif track_id in {"source-video", "source-audio", "ocr"}:
+                start_s = float(updated.get("start_ms", 0) or 0) / 1000.0
+                end_s = start_s + float(updated.get("duration_ms", 0) or 0) / 1000.0
+                mapped_start_ms = max(0, int(round(map_time(start_s, plan) * 1000)))
+                mapped_end_ms = max(mapped_start_ms + 50, int(round(map_time(end_s, plan) * 1000)))
+                updated["start_ms"] = mapped_start_ms
+                updated["duration_ms"] = mapped_end_ms - mapped_start_ms
+            result.append(updated)
+        return result
+
+    # Trả về SyncPlan đã cache cho Preview để QML không phải đo lại MP3 mỗi lần render.
+    def _cached_smart_sync_plan(self, video, segments: list[dict]):
+        from icebearsub.pipeline import manual_tools
+        from icebearsub.pipeline.voice_sync import resolve_manual_smart_sync
+        from icebearsub.services import manual_artifacts
+
+        active_voice = manual_artifacts.peek_active(video, "tts_manifest")
+        voice_sig = str((active_voice or {}).get("signature") or "")
+        if not voice_sig:
+            return None
+        cache_key = (video.video_id, voice_sig, len(segments), self._editor_preview.duration_seconds)
+        cached = getattr(self, "_smart_sync_preview_cache", None)
+        if cached and cached[0] == cache_key:
+            return cached[1]
+        resolved = resolve_manual_smart_sync(
+            video,
+            segments,
+            source_path=manual_tools._video_input(video),
+        )
+        plan = resolved.plan if resolved else None
+        self._smart_sync_preview_cache = (cache_key, plan)
+        return plan
+
     @Property(float, notify=editorPreviewChanged)
     def editorPreviewProgress(self):
         return self._editor_preview.progress
@@ -3740,10 +3848,11 @@ class IcebearSubController(QObject):
                 logging.getLogger(__name__).exception("Could not save editor layout")
         future.add_done_callback(report_failure)
 
+    # Lưu lại kích thước bố cục trình chỉnh sửa thủ công (chiều rộng panel phải, chiều cao timeline, chế độ so sánh)
     @Slot(int, int, bool)
     def saveManualEditorLayout(self, inspector_width, timeline_height, compare):
         layout = {
-            "inspectorWidth": max(300, min(520, int(inspector_width))),
+            "inspectorWidth": max(300, min(960, int(inspector_width))),
             "timelineHeight": max(200, min(520, int(timeline_height))),
             "compare": bool(compare),
         }
@@ -5143,7 +5252,7 @@ class IcebearSubController(QObject):
         )
 
         tool_id = str(tool_id or "").strip().lower()
-        allowed = {"source", "separation", "translation", "subtitle", "image", "voice", "audio", "export"}
+        allowed = {"source", "separation", "translation", "subtitle", "image", "voice", "audio", "prepare", "export"}
         video = self._selected_video()
         if not video or self._project_type != "manual" or video.project_type != "manual":
             self.appAlertRequested.emit("Thủ công", "Hãy nhập video vào dự án Thủ công trước.", "warning")
@@ -5183,7 +5292,7 @@ class IcebearSubController(QObject):
                     self.appAlertRequested.emit(*notice, "warning")
                     return False
         if (
-            tool_id == "translation"
+            tool_id in {"translation", "prepare"}
             and str(getattr(effective_config, "translation_model", "auto")).startswith("gemini-")
             and not self.geminiKeyConfigured
         ):
@@ -5362,6 +5471,9 @@ class IcebearSubController(QObject):
         video_store.log_to_video(video.video_id, f"Manual tool queued: {tool_id}.")
         queued = self._enqueue_video(video.video_id)
         if queued:
+            if tool_id == "prepare":
+                self._manual_setup_requested = False
+                self.manualSetupModeChanged.emit()
             self.manualToolStateChanged.emit(tool_id)
             self.selectedVideoChanged.emit()
             self.refreshVideos()
@@ -5513,7 +5625,8 @@ class IcebearSubController(QObject):
             files["manual_voice_overrides"] = overrides
         else:
             files.pop("manual_voice_overrides", None)
-        video_store.update_video(video.video_id, files=files)
+        sync_mode = str(getattr(self, "voiceSyncMode", None) or getattr(video, "voice_sync_mode", "speed_up_voice") or "speed_up_voice")
+        video_store.update_video(video.video_id, files=files, voice_sync_mode=sync_mode)
         video = video_store.get_video(video.video_id) or video
         if selected_scope == "all":
             self._apply_setup_to_video(video, review_approved=True)
@@ -5698,6 +5811,7 @@ class IcebearSubController(QObject):
     @Slot()
     def releaseEditorPreview(self):
         self._manual_editor_active = False
+        self._manual_setup_requested = False
         self._editor_preview.release()
         self._manual_audio.release()
         self._subtitle_overlay.release()
@@ -7185,6 +7299,25 @@ class IcebearSubController(QObject):
         accepted = self._apply_editor_mutation("replace_subtitle_text", replace)
         return changed_count if accepted else 0
 
+    @Property(bool, notify=manualSetupModeChanged)
+    def manualSetupMode(self):
+        video = self._selected_video()
+        if not video or getattr(video, "project_type", "single") != "manual":
+            return False
+        if getattr(self, "_manual_setup_requested", False):
+            return True
+        if self._processing_queue.contains(video.video_id) and str(getattr(video, "manual_target_tool", "") or "") == "prepare":
+            return True
+        return len(self.reviewSegments) == 0
+
+    # Chuyển qua lại giữa màn hình thiết lập 1 bước và màn hình chỉnh sửa dự án thủ công.
+    @Slot(bool)
+    def setManualSetupMode(self, visible):
+        flag = bool(visible)
+        if getattr(self, "_manual_setup_requested", False) != flag:
+            self._manual_setup_requested = flag
+            self.manualSetupModeChanged.emit()
+
     @Slot()
     def refreshManualPreviewAudio(self):
         if not self._manual_editor_active:
@@ -7807,6 +7940,8 @@ class IcebearSubController(QObject):
             "target_language": video.target_language,
             "translator_provider": video.translator_provider,
             "subtitle_extraction_mode": getattr(video, "subtitle_extraction_mode", "asr"),
+            "ocr_brightness_threshold": int(getattr(video, "ocr_brightness_threshold", 0) or 0),
+            "ocr_ssim_threshold": int(getattr(video, "ocr_ssim_threshold", 92) or 92),
             "speech_recognition_model": video.speech_recognition_model,
             "tts_provider": video.tts_provider,
             "tts_voice": video.tts_voice,
@@ -8105,6 +8240,8 @@ class IcebearSubController(QObject):
             source_language="auto",
             target_language=self._target_language,
             subtitle_extraction_mode=getattr(self, "_subtitle_extraction_mode", "asr"),
+            ocr_brightness_threshold=int(getattr(self, "_ocr_brightness_threshold", 0) or 0),
+            ocr_ssim_threshold=int(getattr(self, "_ocr_ssim_threshold", 92) or 92),
             speech_recognition_model=self._speech_recognition_model,
             translation_model=translation_model,
             translator_provider=translation_provider(translation_model),
@@ -8306,6 +8443,8 @@ class IcebearSubController(QObject):
             "original_subtitle_blur_radius": config.original_subtitle_blur_radius,
             "original_subtitle_region_override": config.original_subtitle_region_override,
             "ocr_subtitle_region_override": config.ocr_subtitle_region_override,
+            "ocr_brightness_threshold": config.ocr_brightness_threshold,
+            "ocr_ssim_threshold": config.ocr_ssim_threshold,
             "subtitle_extraction_mode": config.subtitle_extraction_mode,
             "output_format": config.output_format,
             "output_speed": config.output_speed,
@@ -8344,6 +8483,8 @@ class IcebearSubController(QObject):
                     changed("speech_recognition_model", config.speech_recognition_model),
                     changed("subtitle_extraction_mode", config.subtitle_extraction_mode),
                     changed("ocr_subtitle_region_override", config.ocr_subtitle_region_override),
+                    changed("ocr_brightness_threshold", config.ocr_brightness_threshold),
+                    changed("ocr_ssim_threshold", config.ocr_ssim_threshold),
                     changed("enable_audio_separation", config.enable_audio_separation),
                 )
             )
@@ -8374,6 +8515,8 @@ class IcebearSubController(QObject):
                     changed("speech_recognition_model", config.speech_recognition_model),
                     changed("subtitle_extraction_mode", config.subtitle_extraction_mode),
                     changed("ocr_subtitle_region_override", config.ocr_subtitle_region_override),
+                    changed("ocr_brightness_threshold", config.ocr_brightness_threshold),
+                    changed("ocr_ssim_threshold", config.ocr_ssim_threshold),
                     changed("enable_audio_separation", config.enable_audio_separation),
                 )
             ):
@@ -8397,6 +8540,10 @@ class IcebearSubController(QObject):
                 manual_artifacts_to_deactivate.update({"visual_proxy", "export"})
                 if changed("subtitle_style", config.subtitle_style):
                     manual_visual_sections_to_sync.add("subtitle")
+                if changed("voice_sync_mode", config.voice_sync_mode):
+                    self._smart_sync_preview_cache = None
+                    self._refresh_manual_preview_audio()
+                    self.previewMediaChanged.emit()
             if any(
                 (
                     changed("tts_provider", config.tts_provider),

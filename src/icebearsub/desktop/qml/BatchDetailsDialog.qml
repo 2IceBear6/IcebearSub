@@ -22,6 +22,8 @@ AppDialog {
         case "speechRecognitionModel": return qsTr("Model nhận dạng");
         case "subtitleExtractionMode": return qsTr("Nguồn lấy phụ đề");
         case "ocrSubtitleRegion": return qsTr("Vùng quét OCR");
+        case "ocrBrightnessThreshold": return qsTr("Lọc nền tối OCR");
+        case "ocrSsimThreshold": return qsTr("Lọc trùng SSIM OCR");
         case "translationModel": return qsTr("Model dịch");
         case "geminiTranslationInstructions": return qsTr("Hướng dẫn dịch");
         case "geminiTranslationGlossary": return qsTr("Tên nhân vật và xưng hô");

@@ -12,6 +12,7 @@ GridLayout {
     property bool cpuOnly: false
     property bool hasSource: false
     property bool showCloneAction: false
+    property bool showVoiceSettings: true
     property bool showMusicPlaybackSettings: true
     property real availableHeight: 0
     readonly property real voiceSpacing: Math.max(Theme.space8, Math.min(Theme.space20,
@@ -21,6 +22,8 @@ GridLayout {
     property string subtitleExtractionMode: "asr"
     property var subtitleExtractionOptions: []
     property int subtitleExtractionIndex: 0
+    property int ocrBrightnessThreshold: 0
+    property int ocrSsimThreshold: 92
     property string speechRecognitionModel: "small"
     property string translationModel: "q4"
     property string translationReasoningEffort: ""
@@ -62,6 +65,8 @@ GridLayout {
 
     signal subtitleExtractionModeEdited(string value)
     signal ocrScanRegionRequested()
+    signal ocrBrightnessThresholdEdited(int value)
+    signal ocrSsimThresholdEdited(int value)
     signal speechRecognitionEdited(string value)
     signal translationModelEdited(string value)
     signal translationSetupRequested(string provider)
@@ -150,6 +155,52 @@ GridLayout {
                 enabled: root.editable && root.hasSource
                 onClicked: root.ocrScanRegionRequested()
             }
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.subtitleExtractionMode !== "asr"
+                spacing: Theme.space4
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space8
+                    SettingLabel {
+                        Layout.preferredWidth: 118
+                        text: qsTr("Lọc nền tối")
+                        helpText: qsTr("Tô đen pixel tối hơn ngưỡng (0 = tắt, ~180–220 cho chữ trắng trên nền rối).")
+                    }
+                    ValueSlider {
+                        objectName: "ocrBrightnessThresholdSlider"
+                        Layout.fillWidth: true
+                        enabled: root.editable
+                        from: 0
+                        to: 255
+                        stepSize: 5
+                        value: root.ocrBrightnessThreshold
+                        onPreviewed: function(v) { root.ocrBrightnessThresholdEdited(Math.round(v)) }
+                        onCommitted: function(_before, v) { root.ocrBrightnessThresholdEdited(Math.round(v)) }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.space8
+                    SettingLabel {
+                        Layout.preferredWidth: 118
+                        text: qsTr("Lọc trùng SSIM")
+                        helpText: qsTr("Bỏ qua frame có độ giống nhau vượt ngưỡng để tăng tốc độ quét OCR (70% – 99%).")
+                    }
+                    ValueSlider {
+                        objectName: "ocrSsimThresholdSlider"
+                        Layout.fillWidth: true
+                        enabled: root.editable
+                        from: 70
+                        to: 99
+                        stepSize: 1
+                        suffix: "%"
+                        value: root.ocrSsimThreshold
+                        onPreviewed: function(v) { root.ocrSsimThresholdEdited(Math.round(v)) }
+                        onCommitted: function(_before, v) { root.ocrSsimThresholdEdited(Math.round(v)) }
+                    }
+                }
+            }
 
             SettingLabel {
                 Layout.fillWidth: true
@@ -210,68 +261,74 @@ GridLayout {
                 onSelected: function(code) { root.targetLanguageEdited(code) }
             }
 
-            SettingLabel {
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: qsTr("Công cụ giọng đọc")
-            }
-            StudioComboBox {
-                Layout.fillWidth: true
-                enabled: root.editable
-                model: root.ttsProviderOptions
-                textRole: "label"
-                valueRole: "provider"
-                currentIndex: root.ttsProviderIndex
-                onActivated: {
-                    root.ttsProviderEdited(currentValue);
-                    currentIndex = Qt.binding(function() { return root.ttsProviderIndex; });
-                }
-            }
-            SettingLabel {
-                Layout.fillWidth: true
-                text: qsTr("Giọng đọc")
-                helpText: qsTr("Nhận diện nhiều người nói chọn giọng thư viện ổn định cho từng người; kết quả có thể cần chỉnh lại. Giọng nhân bản dùng mẫu do bạn cung cấp.")
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: root.ttsProvider === "edge" || root.ttsProvider === "capcut"
-                text: root.ttsProvider === "capcut"
-                    ? qsTr("Cần Internet. Nội dung phụ đề được gửi tới CapCut để tạo giọng.")
-                    : qsTr("Cần Internet. Nội dung phụ đề được gửi tới Microsoft để tạo giọng.")
-                color: Theme.textMuted
-                font.pixelSize: TypeScale.metadata
-                wrapMode: Text.Wrap
-            }
-            VoicePicker {
-                Layout.fillWidth: true
-                enabled: root.editable
-                model: root.ttsVoiceOptions
-                currentValue: root.speakerMode === "multiple" ? "omnivoice:multiple" : root.ttsVoice
-                allowMultipleSpeakers: root.ttsProvider.indexOf("omnivoice") === 0 || root.ttsProvider.indexOf("vieneu") === 0
-                allowVoiceClone: root.showCloneAction && (root.ttsProvider.indexOf("omnivoice") === 0 || root.ttsProvider.indexOf("vieneu") === 0)
-                previewSource: root.voicePreviewSource
-                previewState: root.voicePreviewState
-                onSelected: function(voice) {
-                    root.speakerModeEdited(voice === "omnivoice:multiple" ? "multiple" : "single");
-                    root.ttsVoiceEdited(voice === "omnivoice:multiple" ? "omnivoice:female" : voice);
-                }
-                onPreviewRequested: function(voice) { root.ttsVoicePreviewRequested(voice) }
-                onCloneRequested: root.cloneVoiceRequested()
-            }
+                visible: root.showVoiceSettings
+                spacing: root.voiceSpacing
 
-            SettingLabel {
-                Layout.fillWidth: true
-                text: qsTr("Đồng bộ giọng & video")
-                helpText: qsTr("Tua nhanh giọng giữ nguyên tốc độ video. Kết hợp thông minh: mượn khoảng lặng → tua nhẹ ≤ 1.2x → làm chậm video phần còn dư để nghe rõ chữ.")
-            }
-            StudioComboBox {
-                objectName: "voiceSyncModeCombo"
-                Layout.fillWidth: true
-                enabled: root.editable
-                textRole: "label"
-                valueRole: "value"
-                model: root.voiceSyncOptions
-                currentIndex: root.voiceSyncIndex
-                onActivated: root.voiceSyncModeEdited(currentValue)
+                SettingLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Công cụ giọng đọc")
+                }
+                StudioComboBox {
+                    Layout.fillWidth: true
+                    enabled: root.editable
+                    model: root.ttsProviderOptions
+                    textRole: "label"
+                    valueRole: "provider"
+                    currentIndex: root.ttsProviderIndex
+                    onActivated: {
+                        root.ttsProviderEdited(currentValue);
+                        currentIndex = Qt.binding(function() { return root.ttsProviderIndex; });
+                    }
+                }
+                SettingLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Giọng đọc")
+                    helpText: qsTr("Nhận diện nhiều người nói chọn giọng thư viện ổn định cho từng người; kết quả có thể cần chỉnh lại. Giọng nhân bản dùng mẫu do bạn cung cấp.")
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.ttsProvider === "edge" || root.ttsProvider === "capcut"
+                    text: root.ttsProvider === "capcut"
+                        ? qsTr("Cần Internet. Nội dung phụ đề được gửi tới CapCut để tạo giọng.")
+                        : qsTr("Cần Internet. Nội dung phụ đề được gửi tới Microsoft để tạo giọng.")
+                    color: Theme.textMuted
+                    font.pixelSize: TypeScale.metadata
+                    wrapMode: Text.Wrap
+                }
+                VoicePicker {
+                    Layout.fillWidth: true
+                    enabled: root.editable
+                    model: root.ttsVoiceOptions
+                    currentValue: root.speakerMode === "multiple" ? "omnivoice:multiple" : root.ttsVoice
+                    allowMultipleSpeakers: root.ttsProvider.indexOf("omnivoice") === 0 || root.ttsProvider.indexOf("vieneu") === 0
+                    allowVoiceClone: root.showCloneAction && (root.ttsProvider.indexOf("omnivoice") === 0 || root.ttsProvider.indexOf("vieneu") === 0)
+                    previewSource: root.voicePreviewSource
+                    previewState: root.voicePreviewState
+                    onSelected: function(voice) {
+                        root.speakerModeEdited(voice === "omnivoice:multiple" ? "multiple" : "single");
+                        root.ttsVoiceEdited(voice === "omnivoice:multiple" ? "omnivoice:female" : voice);
+                    }
+                    onPreviewRequested: function(voice) { root.ttsVoicePreviewRequested(voice) }
+                    onCloneRequested: root.cloneVoiceRequested()
+                }
+
+                SettingLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Đồng bộ giọng & video")
+                    helpText: qsTr("Tua nhanh giọng giữ nguyên tốc độ video. Kết hợp thông minh: mượn khoảng lặng → tua nhẹ ≤ 1.2x → làm chậm video phần còn dư để nghe rõ chữ.")
+                }
+                StudioComboBox {
+                    objectName: "voiceSyncModeCombo"
+                    Layout.fillWidth: true
+                    enabled: root.editable
+                    textRole: "label"
+                    valueRole: "value"
+                    model: root.voiceSyncOptions
+                    currentIndex: root.voiceSyncIndex
+                    onActivated: root.voiceSyncModeEdited(currentValue)
+                }
             }
 
         }

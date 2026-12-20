@@ -1190,9 +1190,13 @@ Rectangle {
                 }
             }
             const masterPosition = root.sourceMsForSequence(root.sequenceMsForResult(resultPlayer.position));
-            if (!scrubController.scrubbing && !scrubController.pending
-                    && root.synchronizedPlayback && Math.abs(inputPlayer.position - masterPosition) > 220)
+            if (inputPlayer.duration > 0 && masterPosition >= inputPlayer.duration - 50) {
+                if (inputPlayer.playbackState === MediaPlayer.PlayingState)
+                    inputPlayer.pause();
+            } else if (!scrubController.scrubbing && !scrubController.pending
+                    && root.synchronizedPlayback && Math.abs(inputPlayer.position - masterPosition) > 220) {
                 inputPlayer.position = masterPosition;
+            }
             if (root.synchronizedPlayback && root.editedSourceTimeline) {
                 if (root.sourceGap)
                     inputPlayer.pause();

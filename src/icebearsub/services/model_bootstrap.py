@@ -204,7 +204,7 @@ def required_assets(device: str) -> tuple[ModelAsset, ...]:
     )
     ocr_paths = {
         "subtitle-det.onnx": "det/ch_PP-OCRv5_det_mobile.onnx",
-        "subtitle-rec.onnx": "rec/ch_PP-OCRv5_rec_mobile.onnx",
+        "subtitle-rec.onnx": "rec/ch_PP-OCRv5_rec_server.onnx",
         "subtitle-cls.onnx": "cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx",
     }
     assets.extend(

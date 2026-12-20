@@ -81,6 +81,28 @@ ColumnLayout {
                 Qt.callLater(root.focusEditor);
             }
         }
+        Rectangle {
+            Layout.fillWidth: true
+            visible: root.segment !== null && String(root.segment.source_text || "").trim().length > 0
+            implicitHeight: Math.min(72, sourceTextPreview.implicitHeight + 12)
+            radius: Theme.radiusSmall
+            color: Theme.surfaceMuted
+            border.width: 1
+            border.color: Theme.outline
+
+            TextEdit {
+                id: sourceTextPreview
+                anchors.fill: parent
+                anchors.margins: 6
+                readOnly: true
+                selectByMouse: true
+                wrapMode: Text.Wrap
+                color: Theme.textMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: TypeScale.metadata
+                text: root.segment ? String(root.segment.source_text || "") : ""
+            }
+        }
         SubtitleTextEditor {
             id: subtitleEditor
             objectName: "manualInlineSubtitleEditor"
@@ -174,6 +196,14 @@ ColumnLayout {
                 onClicked: subtitleEditor.discard()
             }
             Item { Layout.fillWidth: true }
+            StudioButton {
+                objectName: "manualSubtitleRegenerateVoiceButton"
+                text: root.inspector.hasCurrentCache("voice") ? qsTr("Tạo lại giọng") : qsTr("Tạo giọng")
+                variant: root.inspector.hasCurrentCache("voice") ? "secondary" : "primary"
+                enabled: root.writable && !subtitleEditor.hasChanges && subtitleEditor.saveStatus === "saved"
+                    && root.inspector.subtitleSegments.length > 0
+                onClicked: root.inspector.openVoiceDialog()
+            }
             StudioButton {
                 objectName: "manualInlineSubtitleSaveButton"
                 text: subtitleEditor.saveStatus === "error" ? qsTr("Thử lưu") : qsTr("Lưu")

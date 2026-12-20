@@ -44,6 +44,58 @@ ColumnLayout {
             AppController.sourceCoverPreviewMedia(AppController.selectedVideoId),
             AppController.ocrSubtitleRegionOverride])
     }
+    ColumnLayout {
+        Layout.fillWidth: true
+        visible: AppController.subtitleExtractionMode !== "asr" && !AppController.manualHasImportedSrt
+        spacing: Theme.space4
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.space8
+            SettingLabel {
+                Layout.preferredWidth: 108
+                text: qsTr("Lọc nền tối")
+                helpText: qsTr("Tô đen pixel tối hơn ngưỡng (0 = tắt, ~180–220 cho chữ trắng trên nền rối).")
+            }
+            ValueSlider {
+                objectName: "manualOcrBrightnessSlider"
+                Layout.fillWidth: true
+                enabled: root.inspector.editable
+                from: 0
+                to: 255
+                stepSize: 5
+                value: AppController.ocrBrightnessThreshold
+                onPreviewed: function(v) { AppController.ocrBrightnessThreshold = Math.round(v) }
+                onCommitted: function(_before, v) {
+                    AppController.ocrBrightnessThreshold = Math.round(v);
+                    root.inspector.scheduleSave();
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.space8
+            SettingLabel {
+                Layout.preferredWidth: 108
+                text: qsTr("Lọc trùng SSIM")
+                helpText: qsTr("Bỏ qua frame có độ giống nhau vượt ngưỡng để tăng tốc độ quét OCR (70% – 99%).")
+            }
+            ValueSlider {
+                objectName: "manualOcrSsimSlider"
+                Layout.fillWidth: true
+                enabled: root.inspector.editable
+                from: 70
+                to: 99
+                stepSize: 1
+                suffix: "%"
+                value: AppController.ocrSsimThreshold
+                onPreviewed: function(v) { AppController.ocrSsimThreshold = Math.round(v) }
+                onCommitted: function(_before, v) {
+                    AppController.ocrSsimThreshold = Math.round(v);
+                    root.inspector.scheduleSave();
+                }
+            }
+        }
+    }
     SettingLabel {
         Layout.fillWidth: true
         text: qsTr("Model nhận dạng")

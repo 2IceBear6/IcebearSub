@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -17,7 +18,7 @@ from icebearsub.utils.ffmpeg import _binary
 
 GAP_BUFFER_SECONDS = 0.12
 MAX_SMART_VOICE_SPEED = 1.20
-MIN_SMART_VIDEO_SPEED = 0.50
+MIN_SMART_VIDEO_SPEED = 0.15
 _MIN_INTERVAL_SECONDS = 0.01
 
 
@@ -36,6 +37,51 @@ class SyncPlan:
     mapped_segments: list[dict]
     total_output_duration_s: float
     has_video_slowdown: bool
+
+
+@dataclass(frozen=True)
+class ManualSmartSync:
+    plan: SyncPlan
+    signature: str
+
+
+# Tính toán kế hoạch đồng bộ thông minh cho dự án thủ công dựa trên voice đang kích hoạt.
+def resolve_manual_smart_sync(
+    video,
+    segments: list[dict],
+    *,
+    source_duration_s: float = 0.0,
+    source_path: str = "",
+) -> ManualSmartSync | None:
+    if getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown" or not segments:
+        return None
+    from icebearsub.services import manual_artifacts
+    from icebearsub.utils.ffmpeg import get_video_duration
+
+    active_voice = manual_artifacts.peek_active(video, "tts_manifest")
+    if not active_voice:
+        return None
+    manifest_path = str((active_voice.get("resolved_outputs") or {}).get("manifest") or "")
+    if not manifest_path:
+        return None
+    parts_dir = Path(manifest_path).parent / "parts"
+    if not parts_dir.is_dir():
+        return None
+    duration_s = float(source_duration_s or 0.0)
+    if duration_s <= 0.0 and source_path and os.path.isfile(source_path):
+        duration_s = get_video_duration(source_path)
+    if duration_s <= 0.0:
+        return None
+    durations = measure_trimmed_voice_durations_ms(segments, str(parts_dir))
+    if not any(item is not None and item > 0 for item in durations):
+        return None
+    plan = plan_smart_sync(segments, durations, duration_s)
+    sig_payload = (
+        f"{active_voice.get('signature', '')}:{MAX_SMART_VOICE_SPEED}:{MIN_SMART_VIDEO_SPEED}:"
+        f"{duration_s:.3f}:{len(segments)}:cfr-v2"
+    )
+    signature = hashlib.sha256(sig_payload.encode("utf-8")).hexdigest()[:20]
+    return ManualSmartSync(plan=plan, signature=signature)
 
 
 # Đo thời lượng thực tế (sau khi cắt khoảng lặng đầu/cuối) của từng file giọng đọc TTS.
@@ -198,12 +244,14 @@ def map_intervals(intervals: list[tuple[float, float]] | None, plan: SyncPlan) -
     return mapped
 
 
-# Dùng FFmpeg dựng video trung gian đã làm chậm đúng các đoạn thoại cần thêm thời gian.
+# Dùng FFmpeg dựng video trung gian đã làm chậm đúng các đoạn thoại cần thêm thời gian (xuất CFR mượt).
 def render_time_stretched_video(
     video_path: str,
     output_path: str,
     plan: SyncPlan,
     video_id: str,
+    *,
+    preview_mode: bool = False,
 ) -> str:
     if not plan.has_video_slowdown:
         return video_path
@@ -219,7 +267,17 @@ def render_time_stretched_video(
             f"setpts=(PTS-STARTPTS)*{pts_scale:.6f}{label}"
         )
         labels.append(label)
-    filter_script = ";\n".join(parts) + f";\n{''.join(labels)}concat=n={len(labels)}:v=1:a=0[vout]\n"
+    if preview_mode:
+        post_chain = (
+            "scale=w='min(1280,iw)':h='min(1280,ih)':"
+            "force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30,format=yuv420p"
+        )
+    else:
+        post_chain = "fps=30,format=yuv420p"
+    filter_script = (
+        ";\n".join(parts)
+        + f";\n{''.join(labels)}concat=n={len(labels)}:v=1:a=0,{post_chain}[vout]\n"
+    )
 
     handle, script_path = tempfile.mkstemp(prefix="sync-video-", suffix=".ffscript", dir=str(Path(output_path).parent))
     os.close(handle)
@@ -227,14 +285,18 @@ def render_time_stretched_video(
         Path(script_path).write_text(filter_script, encoding="utf-8")
         log_to_video(
             video_id,
-            f"Applying smart video slowdown ({len(plan.timeline_segments)} segments -> {plan.total_output_duration_s:.2f}s).",
+            f"Applying smart video slowdown ({len(plan.timeline_segments)} segments -> "
+            f"{plan.total_output_duration_s:.2f}s, preview={preview_mode}).",
             component="RENDER",
         )
+        preset = "ultrafast" if preview_mode else "veryfast"
+        crf = "23" if preview_mode else "16"
         command = [
             _binary("ffmpeg"), "-y", "-v", "error", "-i", video_path,
             "-filter_complex_script", script_path,
             "-map", "[vout]", "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
+            "-fps_mode", "cfr", "-r", "30",
+            "-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p",
             output_path,
         ]
         process = subprocess.Popen(

@@ -33,14 +33,14 @@ DEMUCS_MODEL_SIZE = 84_141_911
 DEMUCS_MODEL_SHA256 = "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4"
 # PP-OCRv5 Mobile is intentionally external to the frozen application.  The
 # small ONNX bundle is checksum-pinned and fetched once by model_bootstrap.
-SUBTITLE_OCR_REVISION = "rapidocr-v3.8.0-pp-ocrv5-chinese-mobile"
+SUBTITLE_OCR_REVISION = "rapidocr-v3.8.0-pp-ocrv5-chinese-server-rec"
 SUBTITLE_OCR_BASE_URL = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.8.0/onnx/PP-OCRv5/"
 SUBTITLE_OCR_FILES = {
     "subtitle-det.onnx": (4_819_576, "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"),
     # Use the Chinese/English recognizer rather than the Latin-only model.
     # Subtitle removal needs reliable text identity (not just polygons) to
     # distinguish changing CJK captions from a moving creator watermark.
-    "subtitle-rec.onnx": (16_631_306, "5825fc7ebf84ae7a412be049820b4d86d77620f204a041697b0494669b1742c5"),
+    "subtitle-rec.onnx": (84_577_022, "e09385400eaaaef34ceff54aeb7c4f0f1fe014c27fa8b9905d4709b65746562a"),
     "subtitle-cls.onnx": (1_018_508, "54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7"),
 }
 # OmniVoice is the multilingual local TTS backend.  The complete checkpoint is

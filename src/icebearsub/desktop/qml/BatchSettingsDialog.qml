@@ -17,6 +17,8 @@ FloatingToolDialog {
     property string draftTargetLanguage: "vi"
     property string draftSubtitleExtractionMode: "asr"
     property var draftOcrSubtitleRegion: ({})
+    property int draftOcrBrightnessThreshold: 0
+    property int draftOcrSsimThreshold: 92
     property string draftSpeechRecognitionModel: "small"
     property string draftTranslationModel: "auto"
     property string draftTranslationReasoningEffort: ""
@@ -160,6 +162,8 @@ FloatingToolDialog {
         draftTargetLanguage = settings.targetLanguage || "vi"
         draftSubtitleExtractionMode = settings.subtitleExtractionMode || "asr"
         draftOcrSubtitleRegion = Object.assign({}, settings.ocrSubtitleRegion || ({}));
+        draftOcrBrightnessThreshold = Number(settings.ocrBrightnessThreshold !== undefined ? settings.ocrBrightnessThreshold : 0)
+        draftOcrSsimThreshold = Number(settings.ocrSsimThreshold !== undefined ? settings.ocrSsimThreshold : 92)
         draftSpeechRecognitionModel = settings.speechRecognitionModel || "small"
         draftTranslationModel = settings.translationModel || "q4"
         draftTranslationReasoningEffort = settings.translationReasoningEffort || "";
@@ -204,6 +208,8 @@ FloatingToolDialog {
             "targetLanguage": draftTargetLanguage,
             "subtitleExtractionMode": draftSubtitleExtractionMode,
             "ocrSubtitleRegion": draftOcrSubtitleRegion,
+            "ocrBrightnessThreshold": draftOcrBrightnessThreshold,
+            "ocrSsimThreshold": draftOcrSsimThreshold,
             "speechRecognitionModel": draftSpeechRecognitionModel,
             "translationModel": draftTranslationModel,
             "translationReasoningEffort": draftTranslationReasoningEffort,
@@ -372,6 +378,8 @@ FloatingToolDialog {
                 subtitleExtractionMode: root.draftSubtitleExtractionMode
                 subtitleExtractionOptions: AppController.subtitleExtractionModeOptions
                 subtitleExtractionIndex: ({"asr": 0, "ocr": 1, "both": 2})[root.draftSubtitleExtractionMode] || 0
+                ocrBrightnessThreshold: root.draftOcrBrightnessThreshold
+                ocrSsimThreshold: root.draftOcrSsimThreshold
                 speechRecognitionModel: root.draftSpeechRecognitionModel
                 translationModel: root.draftTranslationModel
                 translationReasoningEffort: root.draftTranslationReasoningEffort
@@ -421,6 +429,8 @@ FloatingToolDialog {
                 onSubtitleExtractionModeEdited: function(value) { root.draftSubtitleExtractionMode = value }
                 onOcrScanRegionRequested: batchOcrScanDialogLoader.invoke("openForSource", [
                     root.previewSource, root.draftOcrSubtitleRegion])
+                onOcrBrightnessThresholdEdited: function(value) { root.draftOcrBrightnessThreshold = value }
+                onOcrSsimThresholdEdited: function(value) { root.draftOcrSsimThreshold = value }
                 onSpeechRecognitionEdited: function(value) { root.draftSpeechRecognitionModel = value }
                 onTranslationModelEdited: function(value) {
                     root.draftTranslationReasoningEffort = "";

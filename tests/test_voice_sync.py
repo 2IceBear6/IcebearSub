@@ -81,8 +81,119 @@ def test_render_time_stretched_video_and_audio_with_ffmpeg(tmp_path):
     assert out_audio.is_file() and out_audio.stat().st_size > 0
     assert abs(get_video_duration(str(out_video)) - plan.total_output_duration_s) < 0.25
 
+    preview_video = tmp_path / "preview.mp4"
+    render_time_stretched_video(str(src_video), str(preview_video), plan, "test-vid", preview_mode=True)
+    assert preview_video.is_file() and preview_video.stat().st_size > 0
+    assert abs(get_video_duration(str(preview_video)) - plan.total_output_duration_s) < 0.25
+
 
 # Kiểm tra schema VideoConfig chấp nhận chế độ voice_sync_mode.
 def test_video_config_voice_sync_mode():
     cfg = VideoConfig(voice_sync_mode="smart_slowdown")
     assert cfg.voice_sync_mode == "smart_slowdown"
+
+
+# Kiểm tra tác vụ gộp _run_prepare chạy separation -> translation -> image mà không chạy voice/audio/export để khách kiểm tra phụ đề trước.
+def test_manual_run_prepare_executes_full_pipeline_except_export(monkeypatch):
+    from types import SimpleNamespace
+    from icebearsub.pipeline import manual_tools
+
+    calls = []
+    fake_video = SimpleNamespace(
+        video_id="vid-1",
+        enable_audio_separation=True,
+        remove_original_subtitles=True,
+    )
+    monkeypatch.setattr(manual_tools.video_store, "get_video", lambda _vid: fake_video)
+    monkeypatch.setattr(manual_tools, "_run_separation", lambda _v, _r: calls.append("separation"))
+    monkeypatch.setattr(manual_tools, "_run_translation", lambda _v, _r: calls.append("translation"))
+    monkeypatch.setattr(manual_tools, "_run_image", lambda _v, _r: calls.append("image"))
+    monkeypatch.setattr(manual_tools, "_run_voice", lambda _v, _r: calls.append("voice"))
+    monkeypatch.setattr(manual_tools, "_run_audio", lambda _v, _r: calls.append("audio"))
+    monkeypatch.setattr(manual_tools, "_run_export", lambda _v, _r: calls.append("export"))
+
+    progress_updates = []
+    reporter = SimpleNamespace(update=lambda p, s, d="", c=0, t=0: progress_updates.append((p, s)))
+    manual_tools._run_prepare(fake_video, reporter)
+    assert calls == ["separation", "translation", "image"]
+    assert "voice" not in calls
+    assert "audio" not in calls
+    assert "export" not in calls
+
+
+# Kiểm tra câu thoại dài trên khung sub rất ngắn (0.35s) vẫn giữ tốc độ giọng <= 1.2x nhờ làm chậm video sâu hơn 0.5x.
+def test_plan_smart_sync_caps_voice_speed_at_1_2x_for_very_short_slots():
+    segments = [{"start": 1.0, "end": 1.35, "text": "Câu rất dài trên khung rất ngắn"}]
+    plan = plan_smart_sync(segments, [2520], video_duration_s=2.0)
+    assert plan.has_video_slowdown is True
+    mapped_slot_s = plan.mapped_segments[0]["end"] - plan.mapped_segments[0]["start"]
+    assert 2.52 / mapped_slot_s <= 1.21
+
+
+# Kiểm tra resolve_manual_smart_sync chỉ kích hoạt khi chọn smart_slowdown và trả về kế hoạch giãn khung kèm signature ổn định.
+def test_resolve_manual_smart_sync_for_preview(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from icebearsub.pipeline import voice_sync
+    from icebearsub.services import manual_artifacts
+
+    parts_dir = tmp_path / "parts"
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    manifest_file = tmp_path / "manifest.json"
+    manifest_file.write_text("{}", encoding="utf-8")
+
+    segments = [{"start": 1.0, "end": 1.35, "text": "Câu dài"}]
+    monkeypatch.setattr(
+        manual_artifacts,
+        "peek_active",
+        lambda _v, kind: (
+            {"signature": "voice-sig-1", "resolved_outputs": {"manifest": str(manifest_file)}}
+            if kind == "tts_manifest"
+            else None
+        ),
+    )
+    monkeypatch.setattr(voice_sync, "measure_trimmed_voice_durations_ms", lambda _s, _d: [2520])
+
+    speed_up_video = SimpleNamespace(video_id="v1", voice_sync_mode="speed_up_voice")
+    assert voice_sync.resolve_manual_smart_sync(speed_up_video, segments, source_duration_s=2.0) is None
+
+    slow_video = SimpleNamespace(video_id="v1", voice_sync_mode="smart_slowdown")
+    resolved = voice_sync.resolve_manual_smart_sync(slow_video, segments, source_duration_s=2.0)
+    assert resolved is not None
+    assert resolved.plan.has_video_slowdown is True
+    assert len(resolved.signature) == 20
+    assert (resolved.plan.mapped_segments[0]["end"] - resolved.plan.mapped_segments[0]["start"]) >= 2.09
+
+
+# Kiểm tra previewSmartSyncSegments và previewSmartSyncTimelineClips ánh xạ đúng cả phụ đề lẫn clip timeline sang trục thời gian làm chậm.
+def test_preview_smart_sync_maps_segments_and_timeline_clips(monkeypatch):
+    from types import SimpleNamespace
+    from icebearsub.desktop.qml_controller import IcebearSubController
+    from icebearsub.pipeline.voice_sync import plan_smart_sync
+
+    segments = [
+        {"segment_id": "seg-1", "start": 1.0, "end": 1.35, "text": "Câu dài"},
+        {"segment_id": "seg-2", "start": 1.5, "end": 2.0, "text": "Câu sau"},
+    ]
+    plan = plan_smart_sync(segments, [2520, 400], video_duration_s=3.0)
+    assert plan.has_video_slowdown is True
+
+    fake_video = SimpleNamespace(video_id="v1", voice_sync_mode="smart_slowdown")
+    fake_host = SimpleNamespace(
+        _selected_video=lambda: fake_video,
+        _cached_smart_sync_plan=lambda _v, _s: plan,
+    )
+
+    mapped_segs = IcebearSubController.previewSmartSyncSegments(fake_host, segments)
+    assert len(mapped_segs) == 2
+    assert mapped_segs[0]["end"] - mapped_segs[0]["start"] >= 2.09
+    assert mapped_segs[1]["start"] > 2.2
+
+    clips = [
+        {"clip_id": "v", "track_id": "source-video", "start_ms": 0, "duration_ms": 3000},
+        {"clip_id": "s1", "track_id": "subtitles", "segment_id": "seg-1", "start_ms": 1000, "duration_ms": 350},
+        {"clip_id": "v1", "track_id": "voice", "segment_id": "seg-1", "start_ms": 1000, "duration_ms": 350},
+    ]
+    mapped_clips = IcebearSubController.previewSmartSyncTimelineClips(fake_host, clips, segments)
+    assert mapped_clips[0]["duration_ms"] > 3000
+    assert mapped_clips[1]["duration_ms"] >= 2090
+    assert mapped_clips[2]["duration_ms"] >= 2090

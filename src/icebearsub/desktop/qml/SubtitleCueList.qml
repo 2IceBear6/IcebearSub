@@ -37,7 +37,8 @@ ColumnLayout {
         const origin = selectedIndex >= 0 ? selectedIndex : direction > 0 ? -1 : 0;
         for (let step = 1; step <= segments.length; ++step) {
             const index = ((origin + step * direction) % segments.length + segments.length) % segments.length;
-            if (String(segments[index].text || "").toLocaleLowerCase().includes(query)) {
+            if (String(segments[index].text || "").toLocaleLowerCase().includes(query)
+                    || String(segments[index].source_text || "").toLocaleLowerCase().includes(query)) {
                 searchStatus = "";
                 segmentSelected(index);
                 return;
@@ -164,6 +165,19 @@ ColumnLayout {
                                 textFormat: Text.PlainText
                                 elide: Text.ElideRight
                             }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            visible: String(cue.segment.source_text || "").trim().length > 0
+                                && String(cue.segment.source_text || "").trim() !== String(cue.segment.text || "").trim()
+                            text: String(cue.segment.source_text || "")
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: TypeScale.metadata
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
                         }
                         Text {
                             Layout.fillWidth: true

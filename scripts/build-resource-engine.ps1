@@ -160,7 +160,7 @@ try {
     # only the separately checksum-pinned subtitle OCR assets.
     $Arguments += @("--collect-binaries", "onnxruntime")
     $Arguments += @("--copy-metadata", "onnxruntime-directml")
-    $Arguments += @("--hidden-import", "rapidocr", "--hidden-import", "icebearsub.pipeline.subtitle_ocr")
+    $Arguments += @("--hidden-import", "rapidocr", "--hidden-import", "icebearsub.pipeline.subtitle_ocr", "--hidden-import", "icebearsub.pipeline.ocr_subtitle_extract", "--hidden-import", "cv2", "--hidden-import", "numpy")
     foreach ($Module in @("torch", "torchaudio", "torchvision", "whisperx", "transformers", "demucs")) {
       $Arguments += @("--exclude-module", $Module)
     }

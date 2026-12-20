@@ -75,22 +75,30 @@ def generate_srt(*args, **kwargs):
     return implementation(*args, **kwargs)
 
 
+# Gọi engine OCR tìm vùng phụ đề gốc trên video; tự fallback về xử lý cục bộ nếu engine ngoài dùng checksum model cũ.
 def detect_original_subtitle_region(*args, **kwargs):
+    from icebearsub.services.external_engine import ExternalEngineError
     from icebearsub.services.external_tasks import run_external_task
 
     video_path, temp_dir, video_id = args[:3]
     callback = kwargs.get("progress_callback")
-    result = run_external_task(
-        "ocr",
-        "subtitle_ocr",
-        {"video_path": video_path, "temp_dir": temp_dir, "video_id": video_id},
-        str(video_id),
-        progress_callback=(
-            (lambda status: callback(int(status.get("current", 0)), int(status.get("total", 0))))
-            if callback is not None
-            else None
-        ),
-    )
+    try:
+        result = run_external_task(
+            "ocr",
+            "subtitle_ocr",
+            {"video_path": video_path, "temp_dir": temp_dir, "video_id": video_id},
+            str(video_id),
+            progress_callback=(
+                (lambda status: callback(int(status.get("current", 0)), int(status.get("total", 0))))
+                if callback is not None
+                else None
+            ),
+        )
+    except (ExternalEngineError, RuntimeError) as exc:
+        message = str(exc)
+        if "Unsupported file task" not in message and "subtitle OCR file is missing or has the wrong size" not in message:
+            raise
+        result = None
     if result is not None:
         return result.get("region")
     from icebearsub.pipeline.subtitle_ocr import detect_original_subtitle_region as implementation
@@ -106,6 +114,8 @@ def extract_subtitles_via_ocr(
     *,
     temp_dir: str | None = None,
     region: dict | None = None,
+    brightness_threshold: int = 0,
+    ssim_threshold: int = 92,
     progress_callback=None,
 ):
     from icebearsub.services.external_engine import ExternalEngineError
@@ -122,6 +132,8 @@ def extract_subtitles_via_ocr(
                 "video_id": video_id,
                 "temp_dir": temp_dir or "",
                 "region": region or {},
+                "brightness_threshold": int(brightness_threshold or 0),
+                "ssim_threshold": int(ssim_threshold or 92),
             },
             str(video_id),
             progress_callback=(
@@ -131,7 +143,8 @@ def extract_subtitles_via_ocr(
             ),
         )
     except (ExternalEngineError, RuntimeError) as exc:
-        if "Unsupported file task" not in str(exc):
+        message = str(exc)
+        if "Unsupported file task" not in message and "subtitle OCR file is missing or has the wrong size" not in message:
             raise
         result = None
     if result is not None:
@@ -144,6 +157,8 @@ def extract_subtitles_via_ocr(
         video_id,
         temp_dir=temp_dir,
         region=region,
+        brightness_threshold=int(brightness_threshold or 0),
+        ssim_threshold=int(ssim_threshold or 92),
         progress_callback=progress_callback,
     )
 
@@ -168,6 +183,8 @@ def recognize_subtitles(
         mode = "asr"
 
     region = getattr(video, "ocr_subtitle_region_override", None) or None
+    brightness_threshold = int(getattr(video, "ocr_brightness_threshold", 0) or 0)
+    ssim_threshold = int(getattr(video, "ocr_ssim_threshold", 92) or 92)
     video_path = _video_input(video)
 
     if mode == "ocr":
@@ -177,6 +194,8 @@ def recognize_subtitles(
             video.video_id,
             temp_dir=temp_dir,
             region=region,
+            brightness_threshold=brightness_threshold,
+            ssim_threshold=ssim_threshold,
             progress_callback=progress_callback,
         )
 
@@ -201,6 +220,8 @@ def recognize_subtitles(
         video.video_id,
         temp_dir=temp_dir,
         region=region,
+        brightness_threshold=brightness_threshold,
+        ssim_threshold=ssim_threshold,
         progress_callback=progress_callback,
     )
     _release_recognition_runtime()
@@ -374,6 +395,7 @@ _TOOL_PROGRESS = {
     "image": 100,
     "voice": 100,
     "audio": 100,
+    "prepare": 100,
     "export": 100,
 }
 
@@ -458,11 +480,15 @@ def recognition_signature(video) -> str:
         )
     extraction_mode = str(getattr(video, "subtitle_extraction_mode", "asr") or "asr").strip().lower()
     ocr_region = getattr(video, "ocr_subtitle_region_override", None) or {}
+    ocr_brightness = int(getattr(video, "ocr_brightness_threshold", 0) or 0)
+    ocr_ssim = int(getattr(video, "ocr_ssim_threshold", 92) or 92)
     if extraction_mode == "ocr":
         return manual_artifacts.signature(
             source_signature(video),
             extraction_mode,
             ocr_region,
+            ocr_brightness,
+            ocr_ssim,
             TIMING_SOURCE,
             *_generation_token(video, "recognition"),
             "manual-recognition-ocr-v1",
@@ -472,6 +498,8 @@ def recognition_signature(video) -> str:
         input_signature,
         extraction_mode,
         ocr_region if extraction_mode == "both" else {},
+        ocr_brightness if extraction_mode == "both" else 0,
+        ocr_ssim if extraction_mode == "both" else 92,
         getattr(video, "speech_recognition_model", "small"),
         getattr(video, "source_language", "auto"),
         TIMING_SOURCE,
@@ -1053,7 +1081,7 @@ def export_signature(video, *, validate: bool = True) -> str:
             else []
         ),
         *(
-            ["voice-sync-v1", getattr(video, "voice_sync_mode", "speed_up_voice")]
+            ["voice-sync-v2", getattr(video, "voice_sync_mode", "speed_up_voice")]
             if getattr(video, "voice_sync_mode", "speed_up_voice") != "speed_up_voice"
             else []
         ),
@@ -2323,6 +2351,25 @@ def _run_voice(video, reporter) -> None:
         ready_segments = [item for index, item in enumerate(segments, 1)
                           if str(resolved_outputs.get(f"clip_{index}") or "")]
         editor_documents.mark_voice_clips_ready(current, ready_segments, clip_paths)
+        if getattr(current, "voice_sync_mode", "speed_up_voice") == "smart_slowdown" and not any(
+            not key for key in clip_signatures
+        ):
+            parts_dir_path = str(Path(manifest_path).parent / "parts")
+            if os.path.isdir(parts_dir_path) and segments:
+                from icebearsub.pipeline.voice_sync import measure_trimmed_voice_durations_ms, plan_smart_sync
+                from icebearsub.utils.atomic_file import atomic_json
+                from icebearsub.utils.ffmpeg import get_video_duration
+
+                reporter.update(97, "manual_voice", "Đang xử lý đồng bộ giọng & video")
+                durations = measure_trimmed_voice_durations_ms(segments, parts_dir_path)
+                plan = plan_smart_sync(segments, durations, get_video_duration(_video_input(current)))
+                atomic_json(str(Path(manifest_path).parent / "smart-sync-segments.json"), plan.mapped_segments, indent=2)
+                video_store.log_to_video(
+                    current.video_id,
+                    f"Voice-video sync (smart_slowdown) processed: {len(plan.mapped_segments)} segments, "
+                    f"has_video_slowdown={plan.has_video_slowdown}.",
+                    component="VOICE",
+                )
     if selection is not None:
         files = dict(current.files or {})
         files.pop("manual_voice_selection", None)
@@ -2650,13 +2697,21 @@ def _run_export(video, reporter) -> None:
                 except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
                     intervals = []
             intervals = map_source_intervals(editor_document, intervals)
+            export_ocr_region = _ocr_region(video)
             if getattr(video, "voice_sync_mode", "speed_up_voice") == "smart_slowdown" and subtitle:
                 tts_record = manual_artifacts.active(video, "tts_manifest")
-                voice_dir = str((tts_record or {}).get("resolved_outputs", {}).get("parts_dir") or "")
+                resolved_tts = dict((tts_record or {}).get("resolved_outputs") or {})
+                manifest_path = str(resolved_tts.get("manifest") or "")
+                voice_dir = (
+                    str(Path(manifest_path).parent / "parts")
+                    if manifest_path
+                    else str(resolved_tts.get("parts_dir") or (video.files or {}).get("voice_parts_dir") or "")
+                )
                 seg_file = str(subtitle.get("resolved_outputs", {}).get("segments") or "")
                 if voice_dir and os.path.isdir(voice_dir) and seg_file and os.path.isfile(seg_file):
                     from icebearsub.pipeline.voice_sync import (
                         map_intervals,
+                        map_time,
                         measure_trimmed_voice_durations_ms,
                         plan_smart_sync,
                         render_time_stretched_audio,
@@ -2694,6 +2749,24 @@ def _run_export(video, reporter) -> None:
                                 bg_audio, str(staging / "smart-sync-bg.wav"), plan, video.video_id
                             )
                             intervals = map_intervals(intervals, plan)
+                            if isinstance(export_ocr_region, dict):
+                                raw_layers = export_ocr_region.get("treatment_layers")
+                                if isinstance(raw_layers, list) and raw_layers:
+                                    mapped_layers = []
+                                    for layer in raw_layers:
+                                        if not isinstance(layer, dict):
+                                            mapped_layers.append(layer)
+                                            continue
+                                        start_s = float(layer.get("start_ms", 0) or 0) / 1000.0
+                                        end_s = start_s + float(layer.get("duration_ms", 0) or 0) / 1000.0
+                                        new_start_ms = max(0, int(round(map_time(start_s, plan) * 1000)))
+                                        new_end_ms = max(new_start_ms + 50, int(round(map_time(end_s, plan) * 1000)))
+                                        mapped_layers.append({
+                                            **layer,
+                                            "start_ms": new_start_ms,
+                                            "duration_ms": new_end_ms - new_start_ms,
+                                        })
+                                    export_ocr_region = {**export_ocr_region, "treatment_layers": mapped_layers}
                         render_audio = str(staging / "smart-sync-audio.wav")
                         build_audio_timeline(
                             str(mapped_seg_path),
@@ -2720,7 +2793,7 @@ def _run_export(video, reporter) -> None:
                 resolved_subtitle_style(editor_document, video.subtitle_style),
                 video.crop,
                 video.video_id,
-                _ocr_region(video),
+                export_ocr_region,
                 video.watermark_text,
                 subtitle_layout_override=bool(video.subtitle_layout_override),
                 subtitle_language=str(getattr(video, "subtitle_language", "") or getattr(video, "target_language", "")),
@@ -2786,6 +2859,31 @@ def _run_export(video, reporter) -> None:
     _update_files(video.video_id, final_video=cached["resolved_outputs"]["video"])
 
 
+# Bộ báo cáo tiến độ ánh xạ theo khoảng phần trăm cho từng bước trong tác vụ gộp prepare.
+class _ScaledReporter:
+    def __init__(self, reporter, start_pct: int, end_pct: int):
+        self._reporter = reporter
+        self._start = int(start_pct)
+        self._span = max(1, int(end_pct) - int(start_pct))
+
+    def update(self, progress, step, detail="", current=0, total=0):
+        pct = max(0, min(100, int(round(float(progress or 0)))))
+        scaled = self._start + round(self._span * pct / 100.0)
+        self._reporter.update(scaled, step, detail, current, total)
+
+
+# Chạy trọn gói bước chuẩn bị cho dự án thủ công: tách âm (nếu bật) → nhận dạng & dịch → che phụ đề; chưa tạo giọng để khách kiểm tra phụ đề trước.
+def _run_prepare(video, reporter) -> None:
+    vid = video.video_id
+    if getattr(video, "enable_audio_separation", False):
+        _run_separation(video, _ScaledReporter(reporter, 0, 25))
+        video = video_store.get_video(vid) or video
+    _run_translation(video, _ScaledReporter(reporter, 25, 75))
+    video = video_store.get_video(vid) or video
+    if getattr(video, "remove_original_subtitles", True):
+        _run_image(video, _ScaledReporter(reporter, 75, 100))
+
+
 _RUNNERS = {
     "source": _run_source,
     "separation": _run_separation,
@@ -2795,6 +2893,7 @@ _RUNNERS = {
     "image": _run_image,
     "voice": _run_voice,
     "audio": _run_audio,
+    "prepare": _run_prepare,
     "export": _run_export,
 }
 
@@ -2809,6 +2908,7 @@ def _requested_artifact(video, tool_id: str, *, validate: bool = True) -> tuple[
         "image": "ocr_region",
         "voice": "tts_manifest",
         "audio": "audio_mix",
+        "prepare": "translation",
         "export": "export",
     }[tool_id]
     expected = {
@@ -2820,6 +2920,7 @@ def _requested_artifact(video, tool_id: str, *, validate: bool = True) -> tuple[
         "image": ocr_signature,
         "voice": lambda current: voice_signature(current, validate=validate),
         "audio": lambda current: audio_signature(current, validate=validate),
+        "prepare": translation_signature,
         "export": lambda current: export_signature(current, validate=validate),
     }[tool_id](video)
     return kind, expected
@@ -2841,6 +2942,7 @@ def prepare_manual_rerun(video_id: str, tool_id: str, *, force: bool = False) ->
         "image": "image",
         "voice": "voice",
         "audio": "audio",
+        "prepare": "separation" if getattr(video_store.get_video(video_id), "enable_audio_separation", False) else "recognition",
         "export": "export",
     }.get(tool_id)
     if not generation_key:
@@ -3075,6 +3177,7 @@ def run_manual_tool_sync(
                 "image": _image_ready,
                 "voice": _voice_ready,
                 "audio": _audio_ready,
+                "prepare": _translation_ready,
                 "export": lambda current: _artifact_ready(current, "export", export_signature(current)),
             }[tool_id](video)
         except (AttributeError, FileNotFoundError, OSError, RuntimeError, TypeError, ValueError):

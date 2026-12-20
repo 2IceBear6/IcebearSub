@@ -56,6 +56,7 @@ def _provider_options(provider: str) -> dict:
 
 def _create_engine(model_dir: Path, provider: str):
     import onnxruntime as ort
+    import rapidocr
     from omegaconf import flag_override
     from rapidocr import RapidOCR
 
@@ -83,17 +84,26 @@ def _create_engine(model_dir: Path, provider: str):
                     cfg[stage].session = session
             return cfg
 
-    return LocalSubtitleOCR(
-        params={
-            "Global.model_root_dir": str(model_dir),
-            "Global.use_cls": False,
-            "Global.log_level": "error",
-            "Rec.rec_batch_num": 4,
-            "Det.model_path": str(model_dir / "subtitle-det.onnx"),
-            "Rec.model_path": str(model_dir / "subtitle-rec.onnx"),
-            "Cls.model_path": str(model_dir / "subtitle-cls.onnx"),
-        }
-    )
+    params = {
+        "Global.model_root_dir": str(model_dir),
+        "Global.use_cls": False,
+        "Global.log_level": "error",
+        "Det.limit_type": "max",
+        "Det.limit_side_len": 1280,
+        "Rec.rec_batch_num": 4,
+        "Det.model_path": str(model_dir / "subtitle-det.onnx"),
+        "Rec.model_path": str(model_dir / "subtitle-rec.onnx"),
+        "Cls.model_path": str(model_dir / "subtitle-cls.onnx"),
+    }
+    ocr_version_cls = getattr(rapidocr, "OCRVersion", None)
+    model_type_cls = getattr(rapidocr, "ModelType", None)
+    if ocr_version_cls is not None:
+        params["Det.ocr_version"] = ocr_version_cls.PPOCRV5
+        params["Rec.ocr_version"] = ocr_version_cls.PPOCRV5
+    if model_type_cls is not None:
+        params["Rec.model_type"] = model_type_cls.SERVER
+
+    return LocalSubtitleOCR(params=params)
 
 
 class SubtitleOCRRuntime:

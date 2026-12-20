@@ -20,6 +20,25 @@ ColumnLayout {
         textFormat: Text.PlainText
     }
 
+    SettingLabel {
+        Layout.fillWidth: true
+        text: qsTr("Đồng bộ giọng & video")
+        helpText: qsTr("Tua nhanh giọng giữ nguyên tốc độ video. Kết hợp thông minh: mượn khoảng lặng → tua nhẹ ≤ 1.2x → làm chậm video phần còn dư khi xuất.")
+    }
+    AppComboBox {
+        objectName: "manualVoiceSyncModeCombo"
+        Layout.fillWidth: true
+        enabled: root.inspector.editable && !root.inspector.taskQueued
+        textRole: "label"
+        valueRole: "value"
+        model: AppController.voiceSyncModeOptions
+        currentIndex: AppController.voiceSyncModeIndex
+        onActivated: {
+            AppController.voiceSyncMode = currentValue;
+            root.inspector.scheduleSave();
+        }
+    }
+
     StudioButton {
         Layout.fillWidth: true
         visible: !root.inspector.hasPublishedVoice

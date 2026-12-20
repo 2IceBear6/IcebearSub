@@ -18,6 +18,7 @@ Item {
     property int selectedStageIndex: 0
     property int selectedSubtitleIndex: -1
     property bool comparing: Boolean(AppController.manualEditorLayout.compare)
+    property bool timelineVisible: true
     property real previewZoomPercent: 100
     readonly property var dockPlacements: ({ "tools": "left", "properties": "right", "tasks": "right" })
     property string rightActivePanel: String(AppController.manualEditorWorkspace.rightActive || "tasks")
@@ -88,10 +89,16 @@ Item {
         layoutSaveTimer.restart();
     }
     readonly property bool subtitleOwnerMatches: AppController.manualSubtitleModel.videoId === AppController.selectedVideoId
-    readonly property var segments: subtitleOwnerMatches ? AppController.manualSubtitleModel.displaySegments : []
+    readonly property var rawSegments: subtitleOwnerMatches ? AppController.manualSubtitleModel.displaySegments : []
+    readonly property bool smartSlowdownActive: AppController.voiceSyncMode === "smart_slowdown"
+        && AppController.editorPreviewDuration > (root.editorModel.durationMs / 1000) + 0.05
+    readonly property var segments: smartSlowdownActive
+        ? AppController.previewSmartSyncSegments(rawSegments) : rawSegments
     readonly property var subtitleSearchIndex: TimelineViewport.buildIndex(segments, false)
     readonly property var editorModel: AppController.manualEditorDocumentModel
     readonly property var captionSegments: {
+        if (smartSlowdownActive)
+            return segments;
         if (editorModel.videoId !== AppController.selectedVideoId)
             return segments;
         const captions = editorModel.subtitleSegments;
@@ -146,9 +153,11 @@ Item {
     readonly property var timelineEditorTracks: (editorModel.tracks || []).filter(function(track) {
         return root.unresolvedOcrTrackIds.indexOf(String(track.track_id)) < 0;
     })
-    readonly property var timelineEditorClips: (editorModel.clips || []).filter(function(clip) {
+    readonly property var rawTimelineEditorClips: (editorModel.clips || []).filter(function(clip) {
         return root.unresolvedOcrTrackIds.indexOf(String(clip.track_id)) < 0;
     })
+    readonly property var timelineEditorClips: smartSlowdownActive
+        ? AppController.previewSmartSyncTimelineClips(rawTimelineEditorClips, rawSegments) : rawTimelineEditorClips
     readonly property string selectedOcrLayerId: String(selectedEditorClip.kind || "") === "ocr"
         ? String(selectedEditorClip.clip_id) : "ocr-source-region"
     readonly property var selectedOcrLayer: ocrLayers.find(function(layer) {
@@ -301,7 +310,7 @@ Item {
                 || root.editorModel.videoId !== videoId)
             return;
         previewTimer.stop();
-        AppController.requestEditorPreview(JSON.stringify(root.segments), comparePreview.positionSeconds);
+        AppController.requestEditorPreview(JSON.stringify(root.rawSegments), comparePreview.positionSeconds);
     }
 
     function commitSubtitleTiming(index, start, end) {
@@ -482,7 +491,9 @@ Item {
         layoutSaveTimer.stop();
         if (layoutReady)
             AppController.saveManualEditorLayout(
-                Math.round(rightDock.width), Math.round(manualSubtitleTimeline.height), comparing);
+                Math.round(rightDock.width),
+                root.timelineVisible ? Math.round(manualSubtitleTimeline.height) : root.timelineDesiredHeight,
+                comparing);
         if (layoutReady)
             saveWorkspaceLayout();
         // Close the explicit-save editor before detaching native preview
@@ -500,7 +511,9 @@ Item {
         onTriggered: {
             if (root.layoutReady && AppController.hasSelectedVideo)
                 AppController.saveManualEditorLayout(
-                    Math.round(rightDock.width), Math.round(manualSubtitleTimeline.height), root.comparing);
+                    Math.round(rightDock.width),
+                    root.timelineVisible ? Math.round(manualSubtitleTimeline.height) : root.timelineDesiredHeight,
+                    root.comparing);
             if (root.layoutReady && AppController.hasSelectedVideo)
                 root.saveWorkspaceLayout();
         }
@@ -510,7 +523,7 @@ Item {
         id: previewTimer
         interval: root.initialMediaLoad ? 200 : 100
         repeat: false
-        onTriggered: AppController.requestEditorPreview(JSON.stringify(root.segments), comparePreview.positionSeconds)
+        onTriggered: AppController.requestEditorPreview(JSON.stringify(root.rawSegments), comparePreview.positionSeconds)
     }
 
     Timer {
@@ -585,9 +598,18 @@ Item {
             root.schedulePreview();
         }
 
+        function onManualToolStateChanged(toolId) {
+            if (toolId === "prepare" && !AppController.manualSetupMode) {
+                root.selectedStageIndex = 2;
+                root.reloadSegments();
+                root.syncVolumes();
+                root.schedulePreview();
+            }
+        }
         function onManualSubtitleSaved() { root.schedulePreview(); }
         function onManualToolPreviewReady(videoId) { Qt.callLater(root.refreshCompletedPreview, videoId); }
         function onPreviewMediaChanged() { root.schedulePreview(); }
+        function onVoiceSyncModeChanged() { root.schedulePreview(); }
         function onOriginalVolumeChanged() { root.syncVolumes(); }
         function onTtsVolumeChanged() { root.syncVolumes(); }
         function onBackgroundMusicVolumeChanged() { root.syncVolumes(); }
@@ -650,8 +672,22 @@ Item {
         }
     }
 
+    ManualSetupPanel {
+        id: manualSetupContainer
+        anchors.fill: parent
+        visible: AppController.manualSetupMode
+        onRequestUrlImport: root.requestUrlImport()
+        onRequestDownloadProjectImport: root.requestDownloadProjectImport()
+        onPrepareRequested: {
+            AppController.persistVideoSettingsFor(AppController.selectedVideoId);
+            root.selectedStageIndex = 2;
+            AppController.runManualTool("prepare");
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
+        visible: !AppController.manualSetupMode
         spacing: Theme.space8
 
         ManualEditorToolbar {
@@ -672,6 +708,7 @@ Item {
             hasSelection: root.editorHasSelection
             sourceSelected: root.editorSourceSelected
             comparing: root.comparing
+            timelineVisible: root.timelineVisible
             previewZoomPercent: root.previewZoomPercent
             outputFormat: AppController.outputFormat
             outputSpeed: AppController.outputSpeed
@@ -688,6 +725,7 @@ Item {
             onUndoRequested: AppController.undoEdit()
             onRedoRequested: AppController.redoEdit()
             onCompareToggled: root.comparing = !root.comparing
+            onTimelineToggled: root.timelineVisible = !root.timelineVisible
             onPreviewZoomInRequested: root.previewZoomPercent = Math.min(400, root.previewZoomPercent + 25)
             onPreviewZoomOutRequested: root.previewZoomPercent = Math.max(50, root.previewZoomPercent - 25)
             onSeekRequested: function(offset) {
@@ -844,7 +882,9 @@ Item {
                         ? AppController.manualPreviewComposition.overlays : []
                     selectedEditorClipIds: root.selectedEditorClipIds
                     sourceEditDecisions: root.editorModel.sourceEditDecisions
-                    sequenceDurationSeconds: root.editorModel.durationMs / 1000
+                    sequenceDurationSeconds: root.smartSlowdownActive
+                        ? Math.max(root.editorModel.durationMs / 1000, AppController.editorPreviewDuration)
+                        : root.editorModel.durationMs / 1000
                     resultUsesSequenceTimeline: String(AppController.editorPreviewBaseSource || "").length > 0
                     onPositionSecondsChanged: {
                         AppController.manualPreviewComposition.setTime(positionSeconds);
@@ -893,11 +933,13 @@ Item {
                 EditorDockGroup {
                     id: rightDock
                     SplitView.fillHeight: true
-                    SplitView.preferredWidth: root.width < 1500 ? (root.selectedStageIndex === 2 ? 340 : 296)
-                        : Math.max(root.selectedStageIndex === 2 ? 380 : 300, Math.min(480,
+                    SplitView.preferredWidth: root.width < 1500
+                        ? Math.max(root.selectedStageIndex === 2 ? 340 : 296, Math.min(720,
+                            Number(AppController.manualEditorLayout.inspectorWidth || 340)))
+                        : Math.max(root.selectedStageIndex === 2 ? 380 : 300, Math.min(960,
                             Number(AppController.manualEditorLayout.inspectorWidth || 340)))
                     SplitView.minimumWidth: 260
-                    SplitView.maximumWidth: 480
+                    SplitView.maximumWidth: Math.max(480, Math.round(root.width * 0.55))
                     panelIds: root.panelsFor("right")
                     activePanelId: root.activePanelFor("right")
                     onPanelActivated: function(panelId) { root.activatePanel(panelId, "right"); }
@@ -907,6 +949,7 @@ Item {
 
             SubtitleTimeline {
                 id: manualSubtitleTimeline
+                visible: root.timelineVisible
                 SplitView.fillWidth: true
                 SplitView.preferredHeight: root.height < 780
                     ? Math.max(200, Math.min(220, root.timelineDesiredHeight))
@@ -914,7 +957,7 @@ Item {
                 SplitView.minimumHeight: 200
                 SplitView.maximumHeight: 520
                 onHeightChanged: {
-                    if (root.layoutReady)
+                    if (root.layoutReady && root.timelineVisible)
                         layoutSaveTimer.restart();
                 }
                 segments: root.segments

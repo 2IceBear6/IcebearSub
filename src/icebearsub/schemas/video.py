@@ -102,6 +102,8 @@ class VideoConfig(BaseModel):
     target_language: str = "vi"
     translator_provider: TranslatorProvider = "hymt2"
     subtitle_extraction_mode: SubtitleExtractionMode = "asr"
+    ocr_brightness_threshold: int = Field(default=0, ge=0, le=255)
+    ocr_ssim_threshold: int = Field(default=92, ge=70, le=99)
     speech_recognition_model: SpeechRecognitionModel = "small"
     translation_model: TranslationModel = "q4"
     translation_reasoning_effort: TranslationReasoningEffort = ""
@@ -123,6 +125,8 @@ class VideoConfig(BaseModel):
     original_subtitle_blur_radius: int = Field(default=0, ge=0, le=100)
     original_subtitle_region_override: Dict[str, float] = Field(default_factory=dict)
     ocr_subtitle_region_override: Dict[str, float] = Field(default_factory=dict)
+    ocr_brightness_threshold: int = Field(default=0, ge=0, le=255)
+    ocr_ssim_threshold: int = Field(default=92, ge=70, le=99)
     output_format: OutputFormat = "keep_ratio"  # The desktop workflow preserves the original aspect ratio.
     output_speed: float = Field(default=1.0, ge=0.25, le=3.0, allow_inf_nan=False)
     crop: CropSettings = Field(default_factory=CropSettings)
@@ -167,6 +171,8 @@ class VideoConfig(BaseModel):
 class VideoInfo(BaseModel):
     original_subtitle_region_override: Dict[str, float] = Field(default_factory=dict)
     ocr_subtitle_region_override: Dict[str, float] = Field(default_factory=dict)
+    ocr_brightness_threshold: int = Field(default=0, ge=0, le=255)
+    ocr_ssim_threshold: int = Field(default=92, ge=70, le=99)
     schema_version: int = VIDEO_METADATA_SCHEMA_VERSION
     metadata_type: str = VIDEO_METADATA_TYPE
     video_id: str
@@ -178,6 +184,8 @@ class VideoInfo(BaseModel):
     subtitle_language: str = ""
     translator_provider: TranslatorProvider = "hymt2"
     subtitle_extraction_mode: SubtitleExtractionMode = "asr"
+    ocr_brightness_threshold: int = Field(default=0, ge=0, le=255)
+    ocr_ssim_threshold: int = Field(default=92, ge=70, le=99)
     speech_recognition_model: SpeechRecognitionModel = "small"
     translation_model: TranslationModel = "q4"
     translation_reasoning_effort: TranslationReasoningEffort = ""

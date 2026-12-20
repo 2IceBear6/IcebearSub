@@ -797,6 +797,8 @@ class ProjectCommandsController:
                 "workflowMode": "A",
                 "targetLanguage": host._target_language,
                 "subtitleExtractionMode": getattr(host, "_subtitle_extraction_mode", "asr"),
+                "ocrBrightnessThreshold": int(getattr(host, "_ocr_brightness_threshold", 0) or 0),
+                "ocrSsimThreshold": int(getattr(host, "_ocr_ssim_threshold", 92) or 92),
                 "speechRecognitionModel": getattr(host, "_speech_recognition_model", "small"),
                 "translationModel": getattr(host, "_translation_model", "auto"),
                 "geminiTranslationInstructions": str(getattr(host, "_gemini_translation_instructions", "") or ""),
@@ -901,6 +903,8 @@ class ProjectCommandsController:
             "workflowMode": "A",
             "targetLanguage": target_language,
             "subtitleExtractionMode": str(getattr(baseline_video, "subtitle_extraction_mode", "asr") or "asr"),
+            "ocrBrightnessThreshold": int(getattr(baseline_video, "ocr_brightness_threshold", 0) or 0),
+            "ocrSsimThreshold": int(getattr(baseline_video, "ocr_ssim_threshold", 92) or 92),
             "speechRecognitionModel": str(speech_recognition_model or "small"),
             "translationModel": str(translation_model or "auto"),
             "geminiTranslationInstructions": str(getattr(baseline_video, "gemini_translation_instructions", "") or ""),
@@ -1440,6 +1444,8 @@ class ProjectCommandsController:
         host._workflow_mode = values["workflowMode"]
         host._target_language = values["targetLanguage"]
         host._subtitle_extraction_mode = str(values.get("subtitleExtractionMode") or "asr")
+        host._ocr_brightness_threshold = int(values.get("ocrBrightnessThreshold", 0) or 0)
+        host._ocr_ssim_threshold = int(values.get("ocrSsimThreshold", 92) or 92)
         host._speech_recognition_model = values["speechRecognitionModel"]
         host._translation_model = values["translationModel"]
         host._gemini_translation_instructions = str(values.get("geminiTranslationInstructions") or "")

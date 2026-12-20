@@ -182,10 +182,14 @@ def _recognize_for_translation(video, reporter, audio_path, output_path):
 
     extraction_mode = str(getattr(video, "subtitle_extraction_mode", "asr") or "asr").strip().lower()
     ocr_region = getattr(video, "ocr_subtitle_region_override", None) or {}
+    ocr_brightness = int(getattr(video, "ocr_brightness_threshold", 0) or 0)
+    ocr_ssim = int(getattr(video, "ocr_ssim_threshold", 92) or 92)
     signature = _signature(
         _file_state(video.files["video_input"]), video.source_language,
         extraction_mode,
         ocr_region if extraction_mode in {"ocr", "both"} else {},
+        ocr_brightness if extraction_mode in {"ocr", "both"} else 0,
+        ocr_ssim if extraction_mode in {"ocr", "both"} else 92,
         getattr(video, "speech_recognition_model", "small"), video.enable_audio_separation,
         TIMING_SOURCE, "recognition-progress-v1",
     )

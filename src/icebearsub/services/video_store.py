@@ -262,6 +262,8 @@ def create_video(video_id: str, original_filename: str, config: VideoConfig, vid
         original_subtitle_blur_radius=config.original_subtitle_blur_radius,
         original_subtitle_region_override=config.original_subtitle_region_override,
         ocr_subtitle_region_override=config.ocr_subtitle_region_override,
+        ocr_brightness_threshold=config.ocr_brightness_threshold,
+        ocr_ssim_threshold=config.ocr_ssim_threshold,
         output_format=config.output_format,
         output_speed=config.output_speed,
         crop=config.crop,

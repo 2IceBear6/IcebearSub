@@ -221,6 +221,8 @@ class ProjectWorkspaceController:
         host._original_subtitle_region_override = dict(getattr(video, "original_subtitle_region_override", {}) or {})
         host._subtitle_extraction_mode = str(getattr(video, "subtitle_extraction_mode", "asr") or "asr")
         host._ocr_subtitle_region_override = dict(getattr(video, "ocr_subtitle_region_override", {}) or {})
+        host._ocr_brightness_threshold = int(getattr(video, "ocr_brightness_threshold", 0) or 0)
+        host._ocr_ssim_threshold = int(getattr(video, "ocr_ssim_threshold", 92) or 92)
         host._subtitle_style = video.subtitle_style
         host._subtitle_layout_override = bool(getattr(video, "subtitle_layout_override", False))
         stored_crop = getattr(video, "crop", None)

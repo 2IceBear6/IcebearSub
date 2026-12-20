@@ -12,6 +12,7 @@ AppDialog {
     property string draftProvider: "omnivoice"
     property string draftVoice: ""
     property string draftSpeakerMode: "single"
+    property string draftVoiceSyncMode: "speed_up_voice"
     property string globalProvider: "omnivoice"
     property string globalVoice: ""
     property string openedVideoId: ""
@@ -52,6 +53,7 @@ AppDialog {
         globalProvider = String(configuration.globalProvider || configuration.provider || "omnivoice");
         globalVoice = String(configuration.globalVoice || configuration.voice || "");
         draftSpeakerMode = String(configuration.speakerMode || "single");
+        draftVoiceSyncMode = String(AppController.voiceSyncMode || "speed_up_voice");
         draftProvider = globalProvider;
         refreshVoices(globalVoice);
         scopePicker.reset(AppController.manualSubtitleModel.segments, String(configuration.segmentId || ""));
@@ -180,6 +182,21 @@ AppDialog {
                         AppController.previewVoiceSample(root.draftProvider, voice, AppController.manualVoiceLanguage);
                     }
                 }
+
+                SettingLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Đồng bộ giọng & video")
+                    helpText: qsTr("Tua nhanh giọng giữ nguyên tốc độ video. Kết hợp thông minh: mượn khoảng lặng → tua nhẹ ≤ 1.2x → làm chậm video phần còn dư.")
+                }
+                StudioComboBox {
+                    objectName: "manualVoiceDialogSyncModeCombo"
+                    Layout.fillWidth: true
+                    textRole: "label"
+                    valueRole: "value"
+                    model: AppController.voiceSyncModeOptions
+                    currentIndex: root.draftVoiceSyncMode === "smart_slowdown" ? 1 : 0
+                    onActivated: root.draftVoiceSyncMode = String(currentValue || "speed_up_voice")
+                }
             }
         }
     }
@@ -200,6 +217,7 @@ AppDialog {
                     provider: root.draftProvider,
                     voice: root.draftVoice,
                     speakerMode: root.draftSpeakerMode,
+                    voiceSyncMode: root.draftVoiceSyncMode,
                     scope: scopePicker.scope,
                     segmentId: scopePicker.currentSegmentId,
                     segmentIds: scopePicker.targetIds()
@@ -207,6 +225,7 @@ AppDialog {
             onExecute: context => {
                 if (!context || context.videoId !== root.openedVideoId || context.videoId !== String(AppController.selectedVideoId || ""))
                     return;
+                AppController.voiceSyncMode = String(context.voiceSyncMode || "speed_up_voice");
                 root.confirmed(context.provider, context.voice, context.scope, context.segmentId, context.speakerMode, context.segmentIds);
                 root.close();
             }

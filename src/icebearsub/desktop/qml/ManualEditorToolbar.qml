@@ -19,6 +19,7 @@ Rectangle {
     property bool sourceSelected: false
     property bool resultSelected: false
     property bool comparing: false
+    property bool timelineVisible: true
     property real previewZoomPercent: 100
     property string outputFormat: "keep_ratio"
     property real outputSpeed: 1.0
@@ -30,6 +31,7 @@ Rectangle {
     signal undoRequested()
     signal redoRequested()
     signal compareToggled()
+    signal timelineToggled()
     signal previewZoomInRequested()
     signal previewZoomOutRequested()
     signal seekRequested(real offset)
@@ -114,6 +116,17 @@ Rectangle {
             checkable: true
             toolTipText: qsTr("Hiện hoặc ẩn video nguồn")
             onClicked: root.compareToggled()
+        }
+        StudioButton {
+            objectName: "manualTimelineToggleButton"
+            visible: root.hasVideo
+            text: qsTr("Timeline")
+            iconName: root.timelineVisible ? "show" : "hide"
+            variant: root.timelineVisible ? "secondary" : "ghost"
+            checked: root.timelineVisible
+            checkable: true
+            toolTipText: root.timelineVisible ? qsTr("Ẩn thanh timeline") : qsTr("Hiện thanh timeline")
+            onClicked: root.timelineToggled()
         }
         StudioIconButton {
             objectName: "manualPreviewZoomOutButton"

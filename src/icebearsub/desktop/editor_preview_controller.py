@@ -345,6 +345,16 @@ class EditorPreviewController:
             # the mask renderer deliberately ignores these speech intervals.
             "original_subtitle_intervals": settings.get("original_subtitle_intervals", [])
                 if removes_source_text and not timed_masks else [],
+            **(
+                {
+                    "voice_sync_mode": settings.get("voice_sync_mode", "speed_up_voice"),
+                    "voice_sync_signature": (settings.get("voice_state") or {}).get("signature", ""),
+                    "smart_sync_preview_version": 2,
+                }
+                if not live_watermark and settings.get("voice_sync_mode") == "smart_slowdown"
+                and (settings.get("voice_state") or {}).get("ready")
+                else {}
+            ),
         }
 
     @staticmethod
@@ -642,6 +652,7 @@ class EditorPreviewController:
                 }
             ),
             "ocr_region": ocr_region,
+            "voice_sync_mode": str(getattr(video, "voice_sync_mode", "speed_up_voice") or "speed_up_voice"),
             "image_generation": int((getattr(video, "manual_tool_generations", {}) or {}).get("image", 0)),
             "original_subtitle_intervals": original_subtitle_intervals,
             # Version the proxy cache when its encoding contract changes.
@@ -859,6 +870,55 @@ class EditorPreviewController:
                 return
             if total_duration <= 0:
                 raise RuntimeError("The source video duration could not be read")
+            smart_sync_plan = None
+            if (
+                settings.get("independent_manual_preview")
+                and settings.get("voice_sync_mode") == "smart_slowdown"
+                and settings.get("segments")
+            ):
+                from icebearsub.pipeline.voice_sync import (
+                    map_intervals,
+                    map_time,
+                    render_time_stretched_video,
+                    resolve_manual_smart_sync,
+                )
+
+                sync_result = resolve_manual_smart_sync(
+                    video,
+                    settings["segments"],
+                    source_duration_s=total_duration,
+                    source_path=settings["source_path"],
+                )
+                if sync_result and sync_result.plan.has_video_slowdown:
+                    smart_sync_plan = sync_result.plan
+                    sync_dir = preview_dir / f"smart-sync-{sync_result.signature}"
+                    sync_dir.mkdir(parents=True, exist_ok=True)
+                    sync_video = sync_dir / "video.mp4"
+                    sync_marker = sync_dir / "video.complete.json"
+                    if not self._preview_cache_is_complete(sync_video, sync_marker, sync_result.plan.total_output_duration_s):
+                        staged_sync = sync_dir / f"video-{generation}.rendering.mp4"
+                        try:
+                            render_time_stretched_video(
+                                settings["source_path"],
+                                str(staged_sync),
+                                sync_result.plan,
+                                process_id,
+                                preview_mode=True,
+                            )
+                            if not self._request_is_current(generation, process_id):
+                                return
+                            os.replace(staged_sync, sync_video)
+                            self._write_completion_marker(
+                                sync_marker, sync_video, sync_result.plan.total_output_duration_s
+                            )
+                        finally:
+                            staged_sync.unlink(missing_ok=True)
+                    settings["source_path"] = str(sync_video)
+                    settings["original_subtitle_intervals"] = map_intervals(
+                        settings.get("original_subtitle_intervals", []), sync_result.plan
+                    )
+                    source_start = 0.0
+                    total_duration = sync_result.plan.total_output_duration_s
             settings["preview_source_start"] = source_start
             # The playhead is deliberately absent from the signature. Seeking
             # must reuse the same proxy instead of creating a new FFmpeg job.
@@ -872,6 +932,24 @@ class EditorPreviewController:
                     separators=(",", ":"),
                 ).encode("utf-8")
             ).hexdigest()[:20]
+            if smart_sync_plan is not None and isinstance(settings.get("ocr_region"), dict):
+                raw_layers = settings["ocr_region"].get("treatment_layers")
+                if isinstance(raw_layers, list) and raw_layers:
+                    mapped_layers = []
+                    for layer in raw_layers:
+                        if not isinstance(layer, dict):
+                            mapped_layers.append(layer)
+                            continue
+                        start_s = float(layer.get("start_ms", 0) or 0) / 1000.0
+                        end_s = start_s + float(layer.get("duration_ms", 0) or 0) / 1000.0
+                        new_start_ms = max(0, int(round(map_time(start_s, smart_sync_plan) * 1000)))
+                        new_end_ms = max(new_start_ms + 50, int(round(map_time(end_s, smart_sync_plan) * 1000)))
+                        mapped_layers.append({
+                            **layer,
+                            "start_ms": new_start_ms,
+                            "duration_ms": new_end_ms - new_start_ms,
+                        })
+                    settings["ocr_region"] = {**settings["ocr_region"], "treatment_layers": mapped_layers}
             visual_signature = hashlib.sha256(
                 json.dumps(
                     self._visual_cache_payload(settings),

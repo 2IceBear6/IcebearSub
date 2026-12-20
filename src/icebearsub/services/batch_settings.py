@@ -39,6 +39,8 @@ FIELDS = {
     "originalSubtitleBlurRadius": "original_subtitle_blur_radius",
     "originalSubtitleRegion": "original_subtitle_region_override",
     "ocrSubtitleRegion": "ocr_subtitle_region_override",
+    "ocrBrightnessThreshold": "ocr_brightness_threshold",
+    "ocrSsimThreshold": "ocr_ssim_threshold",
 }
 ASSETS = {"backgroundMusicPath": "background_music", "voiceReferencePath": "voice_reference",
           "watermarkImagePath": "watermark_image", "watermarkVideoPath": "watermark_video"}

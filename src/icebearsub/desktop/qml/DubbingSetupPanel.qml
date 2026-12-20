@@ -7,6 +7,7 @@ import "."
 InspectorPanel {
     id: root
     property string pendingSettingsVideoId: ""
+    property bool showVoiceSettings: true
 
     title: qsTr("Cài đặt xử lý")
     showTitle: false
@@ -30,11 +31,14 @@ InspectorPanel {
             editable: AppController.canEditSelectedVideo
             cpuOnly: AppController.cpuOnly
             hasSource: AppController.videoPath.length > 0
+            showVoiceSettings: root.showVoiceSettings
             showCloneAction: AppController.ttsProvider.indexOf("omnivoice") === 0
                 || AppController.ttsProvider.indexOf("vieneu") === 0
             subtitleExtractionMode: AppController.subtitleExtractionMode
             subtitleExtractionOptions: AppController.subtitleExtractionModeOptions
             subtitleExtractionIndex: AppController.subtitleExtractionModeIndex
+            ocrBrightnessThreshold: AppController.ocrBrightnessThreshold
+            ocrSsimThreshold: AppController.ocrSsimThreshold
             speechRecognitionModel: AppController.speechRecognitionModel
             translationModel: AppController.translationModel
             translationReasoningEffort: AppController.translationReasoningEffort
@@ -90,6 +94,8 @@ InspectorPanel {
             onOcrScanRegionRequested: ocrScanDialogLoader.invoke("openForSource", [
                 AppController.sourceCoverPreviewMedia(AppController.selectedVideoId),
                 AppController.ocrSubtitleRegionOverride])
+            onOcrBrightnessThresholdEdited: function(value) { AppController.ocrBrightnessThreshold = value; root.scheduleVideoSettingsSave() }
+            onOcrSsimThresholdEdited: function(value) { AppController.ocrSsimThreshold = value; root.scheduleVideoSettingsSave() }
             onSpeechRecognitionEdited: function(value) { AppController.speechRecognitionModel = value; root.scheduleVideoSettingsSave() }
             onTranslationModelEdited: function(value) {
                 AppController.translationModel = value

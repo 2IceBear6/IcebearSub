@@ -228,7 +228,6 @@ def verify_installer_eligibility(artifact_directory: Path, *, engineering: bool 
             *((filename.lower(), size) for _bundle, filename, size, _digest in ALIGNMENT_MODELS.values()),
         }
     )
-    forbidden_model_files.update((filename.lower(), size) for filename, (size, _digest) in SUBTITLE_OCR_FILES.items())
     # RapidOCR's wheel includes unpinned default ONNX files.  The executable
     # may carry the library and its YAML configuration, never its model data.
     forbidden_model_files.update(

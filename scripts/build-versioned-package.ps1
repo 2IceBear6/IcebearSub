@@ -49,12 +49,18 @@ $BuildMetadata = Join-Path $Root "build\release-metadata"
 $VersionFile = Join-Path $BuildMetadata "IcebearSub-version.txt"
 $CompliancePath = Join-Path $Root "build\release-compliance"
 $BundledModelsPath = Join-Path $Root "build\bundled-models\speaker-identification"
+$BundledOcrModelsPath = Join-Path $Root "build\bundled-models\subtitle-ocr"
 
 if (!$SkipCoreBuild) {
 Invoke-CheckedPython -Arguments @((Join-Path $PSScriptRoot "generate-version-resource.py"), "--output", $VersionFile) -Label "Version resource"
 Invoke-CheckedPython -Arguments @((Join-Path $PSScriptRoot "generate-third-party-notices.py"), "--output", $CompliancePath) -Label "Third-party notices"
 Invoke-CheckedPython -Arguments @((Join-Path $PSScriptRoot "prepare-bundled-speaker-model.py"), "--download") -Label "Speaker model"
 Invoke-CheckedPython -Arguments @((Join-Path $PSScriptRoot "prepare-bundled-voice-profile.py"), "--download") -Label "Voice profile model"
+Invoke-CheckedPython -Arguments @(
+  "-c",
+  "import shutil; from pathlib import Path; from icebearsub.core.model_integrity import verify_subtitle_ocr_models; from icebearsub.services.model_bootstrap import install_model_assets, required_assets; dst = Path(r'$BundledOcrModelsPath'); rt = Path(r'$Root\runtime\models\subtitle-ocr'); dst.mkdir(parents=True, exist_ok=True); (lambda: [shutil.copy2(rt/n, dst/n) for n in ('subtitle-det.onnx','subtitle-cls.onnx','subtitle-rec.onnx') if (rt/n).is_file()])() if rt.is_dir() else None; (verify_subtitle_ocr_models(dst) if all((dst/n).is_file() for n in ('subtitle-det.onnx','subtitle-cls.onnx','subtitle-rec.onnx')) else None); "
+  "exec('''\ntry:\n    verify_subtitle_ocr_models(dst)\nexcept Exception:\n    assets = [a for a in required_assets('cpu') if a.component == 'subtitle-ocr']\n    install_model_assets(dst.parent, assets, progress=lambda *_a, **_k: None, verify_complete=lambda r: verify_subtitle_ocr_models(r / 'subtitle-ocr'))\n    verify_subtitle_ocr_models(dst)\n''')"
+) -Label "Bundled OCR models"
 
 $ArgsList = @(
   "-m", "PyInstaller",
@@ -74,7 +80,7 @@ $Excluded = @(
   "sqlalchemy","tensorboard","tensorflow","torch.utils.tensorboard","tornado",
   "torch","torchaudio","torchvision","whisperx","pyannote","torchcodec",
   "transformers","accelerate","llama_cpp","ctranslate2","faster_whisper","demucs",
-  "rapidocr","psutil","soundfile","rich","pygments","pandas","scipy","sklearn",
+  "psutil","soundfile","rich","pygments","pandas","scipy","sklearn",
   "matplotlib","PySide6.QtWebEngineCore","PySide6.QtWebEngineQuick",
   "PySide6.QtWebEngineWidgets","PySide6.QtPdf","PySide6.QtPdfWidgets",
   "PySide6.QtQuick3D","PySide6.QtCharts","PySide6.QtLocation"
@@ -102,9 +108,21 @@ $ArgsList += @(
   "--collect-all", "playwright",
   "--add-data", "$BundledModelsPath\wespeaker_en_voxceleb_resnet34.onnx;models\speaker-identification",
   "--add-data", "$BundledModelsPath\ecapa_voice_profile_q8.onnx;models\speaker-identification",
+  "--add-data", "$BundledOcrModelsPath\subtitle-det.onnx;models\subtitle-ocr",
+  "--add-data", "$BundledOcrModelsPath\subtitle-cls.onnx;models\subtitle-ocr",
+  "--add-data", "$BundledOcrModelsPath\subtitle-rec.onnx;models\subtitle-ocr",
   "--collect-binaries", "onnxruntime",
   "--hidden-import", "onnxruntime",
   "--hidden-import", "icebearsub.engine.main",
+  "--hidden-import", "icebearsub.pipeline.ocr_subtitle_extract",
+  "--hidden-import", "icebearsub.pipeline.voice_sync",
+  "--collect-submodules", "rapidocr",
+  "--add-data", "$Root\.venv\Lib\site-packages\rapidocr\config.yaml;rapidocr",
+  "--add-data", "$Root\.venv\Lib\site-packages\rapidocr\default_models.yaml;rapidocr",
+  "--hidden-import", "omegaconf",
+  "--hidden-import", "cv2",
+  "--hidden-import", "pyclipper",
+  "--hidden-import", "shapely",
   "--hidden-import", "icebearsub.pipeline.speaker_identity",
   "--hidden-import", "icebearsub.pipeline.speaker_runtime",
   "--hidden-import", "icebearsub.pipeline.omnivoice_tts",
