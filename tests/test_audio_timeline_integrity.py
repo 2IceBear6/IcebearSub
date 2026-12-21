@@ -181,6 +181,14 @@ class AudioTimelineIntegrityTests(unittest.TestCase):
 
         self.assertEqual(len(fitted), 1000)
 
+    # Kiểm tra đuôi làm tròn khung WSOLA (~22ms) trên khung sub ngắn 319ms được cắt gọn thay vì báo lỗi.
+    def test_short_slot_wsola_rounding_tail_is_trimmed_cleanly(self):
+        audio = AudioSegment.silent(duration=341, frame_rate=16000)
+
+        fitted = audio_timeline._trim_tempo_rounding(audio, 319)
+
+        self.assertEqual(len(fitted), 319)
+
     def test_large_tempo_mismatch_is_not_silently_truncated(self):
         audio = AudioSegment.silent(duration=1100, frame_rate=16000)
 

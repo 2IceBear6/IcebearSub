@@ -225,12 +225,13 @@ def _atempo_filters(speed_factor: float) -> str:
     return ",".join(filters)
 
 
+# Cắt phần đuôi làm tròn khung WSOLA rất nhỏ của FFmpeg atempo; báo lỗi nếu vượt quá ngưỡng an toàn.
 def _trim_tempo_rounding(audio: AudioSegment, max_duration_ms: int) -> AudioSegment:
     """Trim only FFmpeg's small resampling tail, never meaningful speech."""
     overflow_ms = len(audio) - max_duration_ms
     if overflow_ms <= 0:
         return audio
-    tolerance_ms = max(20, int(max_duration_ms * 0.05))
+    tolerance_ms = max(50, int(max_duration_ms * 0.05))
     if overflow_ms > tolerance_ms:
         raise RuntimeError(
             f"FFmpeg tempo output is {len(audio)}ms, exceeding its "
@@ -290,6 +291,33 @@ def fit_tempo_to_duration(
             raise RuntimeError(f"FFmpeg speech tempo compression failed with exit code {process.returncode}: {stderr}")
         check_cancellation(video_id)
         fitted = AudioSegment.from_file(output_path)
+        tolerance_ms = max(50, int(target_duration_ms * 0.05))
+        if len(fitted) - target_duration_ms > tolerance_ms and len(fitted) > target_duration_ms:
+            retry_factor = len(fitted) / target_duration_ms
+            exported_retry = fitted.export(input_path, format="wav")
+            exported_retry.close()
+            retry_proc = subprocess.Popen(
+                [
+                    _binary("ffmpeg"), "-y", "-v", "error", "-i", input_path,
+                    "-filter:a", _atempo_filters(retry_factor),
+                    "-ac", str(audio.channels), "-ar", str(audio.frame_rate), output_path,
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            _r_out, r_err = communicate_process(
+                video_id,
+                retry_proc,
+                label="FFmpeg speech tempo compression retry",
+                timeout_seconds=MEDIA_PROCESS_TIMEOUT_SECONDS,
+            )
+            if retry_proc.returncode == 0:
+                check_cancellation(video_id)
+                fitted = AudioSegment.from_file(output_path)
         fitted = _trim_tempo_rounding(fitted, target_duration_ms)
         if allow_slowdown and len(fitted) < target_duration_ms:
             fitted += AudioSegment.silent(
