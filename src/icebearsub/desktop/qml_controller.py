@@ -5292,7 +5292,7 @@ class IcebearSubController(QObject):
                     self.appAlertRequested.emit(*notice, "warning")
                     return False
         if (
-            tool_id in {"translation", "prepare"}
+            tool_id == "translation"
             and str(getattr(effective_config, "translation_model", "auto")).startswith("gemini-")
             and not self.geminiKeyConfigured
         ):
@@ -5307,11 +5307,12 @@ class IcebearSubController(QObject):
                 self._show_app_alert("Kết nối dịch", str(exc), "warning")
                 return False
         ensure_hardware = getattr(self, "_ensure_hardware_ready_for_action", None)
-        if tool_id in {"translation", "voice", "separation"} and callable(ensure_hardware):
+        if tool_id in {"recognition", "translation", "voice", "separation"} and callable(ensure_hardware):
             if not ensure_hardware():
                 return False
         capabilities = {
             "separation": ("separation",),
+            "recognition": ("recognition",),
             "translation": ("recognition", "translation"),
             "image": ("ocr",),
             "voice": ("voice",),
@@ -5319,8 +5320,15 @@ class IcebearSubController(QObject):
         from icebearsub.services.subtitle_import import has_import
 
         imported_srt = has_import(video)
-        if tool_id == "translation" and imported_srt:
-            capabilities = ("translation",)
+        if tool_id == "translation":
+            from icebearsub.pipeline.manual_tools import _recognition_ready
+
+            try:
+                has_rec = imported_srt or _recognition_ready(video, validate=False)
+            except (AttributeError, FileNotFoundError, OSError, RuntimeError, TypeError, ValueError):
+                has_rec = imported_srt
+            if has_rec:
+                capabilities = ("translation",)
         pack_context = {
             "voice_clone": str(getattr(effective_config, "tts_voice", "")) in {"omnivoice:clone", "vieneu:clone"},
             "speaker_mode": str(getattr(effective_config, "speaker_mode", "single") or "single"),
@@ -5338,7 +5346,7 @@ class IcebearSubController(QObject):
         from icebearsub.core.model_choices import gpu_choice_blocked
 
         if gpu_choice_blocked(pack_context["device"],
-                              recognition=pack_context["model"] if tool_id == "translation" and not imported_srt else "small",
+                              recognition=pack_context["model"] if tool_id in {"recognition", "translation"} and not imported_srt else "small",
                               translation=pack_context["translation_model"] if tool_id == "translation" else "auto",
                               voice=pack_context["provider"] if tool_id == "voice" else "omnivoice"):
             self.appAlertRequested.emit("Đang dùng chế độ CPU", "Chọn model CPU hoặc chuyển sang GPU trong Cài đặt → Chung.", "warning")
@@ -5358,8 +5366,8 @@ class IcebearSubController(QObject):
         if missing:
             summary = resource_manager.requirement_summary(missing)
             feature_label = {
-                "recognition": "Nhận dạng và dịch",
-                "translation": "Nhận dạng và dịch",
+                "recognition": "Nhận dạng phụ đề",
+                "translation": "Dịch phụ đề",
                 "separation": "Tách giọng",
                 "image": "Che phụ đề gốc",
                 "voice": "Giọng đọc OmniVoice",
@@ -5449,12 +5457,14 @@ class IcebearSubController(QObject):
         restarting_paused_tool = video.status == "paused" and str(getattr(video, "manual_target_tool", "") or "") == tool_id
         if tool_id != "image":
             self._apply_setup_to_video(video, review_approved=True)
-        if tool_id == "translation":
-            from icebearsub.services.translation_progress import clear_manual_progress
+        if tool_id == "recognition":
             from icebearsub.services.recognition_progress import clear_manual_progress as clear_recognition_progress
 
-            clear_manual_progress(video.video_id)
             clear_recognition_progress(video.video_id)
+        elif tool_id == "translation":
+            from icebearsub.services.translation_progress import clear_manual_progress
+
+            clear_manual_progress(video.video_id)
         if tool_id != "export" or restarting_paused_tool:
             if restarting_paused_tool or force_rerun:
                 prepare_manual_rerun(video.video_id, tool_id, force=True)

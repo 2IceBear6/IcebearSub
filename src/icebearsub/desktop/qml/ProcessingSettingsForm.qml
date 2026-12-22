@@ -12,6 +12,7 @@ GridLayout {
     property bool cpuOnly: false
     property bool hasSource: false
     property bool showCloneAction: false
+    property bool showTranslationSettings: true
     property bool showVoiceSettings: true
     property bool showMusicPlaybackSettings: true
     property real availableHeight: 0
@@ -217,48 +218,54 @@ GridLayout {
                 onActivated: root.speechRecognitionEdited(currentValue)
             }
 
-            SettingLabel {
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: qsTr("Model dịch")
-                helpText: qsTr("HY-MT2 chạy cục bộ. Các model API cần Internet và key riêng; nhà cung cấp có thể tính phí.")
-            }
-            TranslationModelCombo {
-                Layout.fillWidth: true
-                enabled: root.editable && !AppController.isSwitchingProcessingDevice
-                selectedModel: root.translationModel
-                onEdited: function(value) { root.translationModelEdited(value) }
-                onSetupRequested: function(provider) { root.translationSetupRequested(provider); }
-            }
-            TranslationReasoningControl {
-                Layout.fillWidth: true
-                enabled: root.editable
-                selectedModel: root.translationModel
-                reasoningEffort: root.translationReasoningEffort
-                hasGuidance: Boolean(root.geminiInstructions || root.geminiGlossary || root.geminiStyle !== "balanced")
-                onEdited: function(value) { root.translationReasoningEdited(value); }
-            }
-            GeminiGuidanceButton {
-                Layout.fillWidth: true
-                visible: root.translationModel.indexOf("gemini-") === 0 || root.translationModel.indexOf("api:") === 0
-                enabled: root.editable
-                instructions: root.geminiInstructions
-                glossary: root.geminiGlossary
-                translationStyle: root.geminiStyle
-                saveHandler: root.geminiGuidanceSaveHandler
-                onGuidanceEdited: function(instructions, glossary, style) { root.geminiGuidanceEdited(instructions, glossary, style); }
-            }
+                visible: root.showTranslationSettings
+                spacing: root.voiceSpacing
 
-            SettingLabel {
-                Layout.fillWidth: true
-                text: qsTr("Dịch sang")
-            }
-            SearchableLanguageCombo {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 42
-                enabled: root.editable
-                options: root.targetLanguageOptions
-                selectedCode: root.targetLanguage
-                onSelected: function(code) { root.targetLanguageEdited(code) }
+                SettingLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Model dịch")
+                    helpText: qsTr("HY-MT2 chạy cục bộ. Các model API cần Internet và key riêng; nhà cung cấp có thể tính phí.")
+                }
+                TranslationModelCombo {
+                    Layout.fillWidth: true
+                    enabled: root.editable && !AppController.isSwitchingProcessingDevice
+                    selectedModel: root.translationModel
+                    onEdited: function(value) { root.translationModelEdited(value) }
+                    onSetupRequested: function(provider) { root.translationSetupRequested(provider); }
+                }
+                TranslationReasoningControl {
+                    Layout.fillWidth: true
+                    enabled: root.editable
+                    selectedModel: root.translationModel
+                    reasoningEffort: root.translationReasoningEffort
+                    hasGuidance: Boolean(root.geminiInstructions || root.geminiGlossary || root.geminiStyle !== "balanced")
+                    onEdited: function(value) { root.translationReasoningEdited(value); }
+                }
+                GeminiGuidanceButton {
+                    Layout.fillWidth: true
+                    visible: root.translationModel.indexOf("gemini-") === 0 || root.translationModel.indexOf("api:") === 0
+                    enabled: root.editable
+                    instructions: root.geminiInstructions
+                    glossary: root.geminiGlossary
+                    translationStyle: root.geminiStyle
+                    saveHandler: root.geminiGuidanceSaveHandler
+                    onGuidanceEdited: function(instructions, glossary, style) { root.geminiGuidanceEdited(instructions, glossary, style); }
+                }
+
+                SettingLabel {
+                    Layout.fillWidth: true
+                    text: qsTr("Dịch sang")
+                }
+                SearchableLanguageCombo {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 42
+                    enabled: root.editable
+                    options: root.targetLanguageOptions
+                    selectedCode: root.targetLanguage
+                    onSelected: function(code) { root.targetLanguageEdited(code) }
+                }
             }
 
             ColumnLayout {

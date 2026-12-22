@@ -93,7 +93,7 @@ def test_video_config_voice_sync_mode():
     assert cfg.voice_sync_mode == "smart_slowdown"
 
 
-# Kiểm tra tác vụ gộp _run_prepare chạy separation -> translation -> image mà không chạy voice/audio/export để khách kiểm tra phụ đề trước.
+# Kiểm tra tác vụ gộp _run_prepare chạy separation -> recognition -> publish phụ đề gốc -> image mà không chạy translation/voice/audio/export để khách kiểm tra và sửa phụ đề trước khi dịch.
 def test_manual_run_prepare_executes_full_pipeline_except_export(monkeypatch):
     from types import SimpleNamespace
     from icebearsub.pipeline import manual_tools
@@ -106,6 +106,20 @@ def test_manual_run_prepare_executes_full_pipeline_except_export(monkeypatch):
     )
     monkeypatch.setattr(manual_tools.video_store, "get_video", lambda _vid: fake_video)
     monkeypatch.setattr(manual_tools, "_run_separation", lambda _v, _r: calls.append("separation"))
+    monkeypatch.setattr(manual_tools, "_run_recognition", lambda _v, _r: calls.append("recognition"))
+    monkeypatch.setattr(manual_tools, "recognition_signature", lambda _v: "rec-sig-1")
+    monkeypatch.setattr(
+        manual_tools.manual_artifacts,
+        "resolve",
+        lambda _vid, kind, _sig: {"resolved_outputs": {"segments": "source-segments.json"}}
+        if kind == "recognition"
+        else None,
+    )
+    monkeypatch.setattr(
+        manual_tools,
+        "_replace_subtitles_from_recognition",
+        lambda _vid, path: calls.append(f"publish:{path}"),
+    )
     monkeypatch.setattr(manual_tools, "_run_translation", lambda _v, _r: calls.append("translation"))
     monkeypatch.setattr(manual_tools, "_run_image", lambda _v, _r: calls.append("image"))
     monkeypatch.setattr(manual_tools, "_run_voice", lambda _v, _r: calls.append("voice"))
@@ -115,7 +129,8 @@ def test_manual_run_prepare_executes_full_pipeline_except_export(monkeypatch):
     progress_updates = []
     reporter = SimpleNamespace(update=lambda p, s, d="", c=0, t=0: progress_updates.append((p, s)))
     manual_tools._run_prepare(fake_video, reporter)
-    assert calls == ["separation", "translation", "image"]
+    assert calls == ["separation", "recognition", "publish:source-segments.json", "image"]
+    assert "translation" not in calls
     assert "voice" not in calls
     assert "audio" not in calls
     assert "export" not in calls

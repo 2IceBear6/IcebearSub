@@ -42,6 +42,7 @@ ColumnLayout {
                 Layout.fillHeight: true
                 Layout.minimumWidth: root.width >= 980 ? 600 : 0
                 Layout.preferredWidth: root.width >= 980 ? 1000 : 600
+                showTranslationSettings: false
                 showVoiceSettings: false
             }
         }
@@ -67,7 +68,7 @@ ColumnLayout {
                     ? ((AppController.selectedStageLabel || qsTr("Đang xử lý…")) + " · " + Math.round(Number(AppController.selectedProgress || 0)) + "%")
                     : AppController.selectedStatus === "failed"
                         ? (AppController.selectedFailureTitle || qsTr("Xử lý thất bại"))
-                        : qsTr("Chọn tùy chọn quét phụ đề, dịch và che chữ rồi bấm Dịch để kiểm tra phụ đề trước khi tạo giọng")
+                        : qsTr("Chọn tùy chọn lấy phụ đề và che chữ rồi bấm Lấy phụ đề để kiểm tra trước khi dịch")
                 color: AppController.selectedStatus === "failed" ? Theme.danger : Theme.text
                 font.family: Theme.fontFamily
                 font.pixelSize: TypeScale.body
@@ -92,7 +93,7 @@ ColumnLayout {
             StudioButton {
                 objectName: "manualSetupTranslateButton"
                 visible: !AppController.isSelectedVideoProcessing && !AppController.isSelectedVideoQueued
-                text: qsTr("Dịch")
+                text: qsTr("Lấy phụ đề")
                 iconName: "play"
                 variant: "primary"
                 enabled: AppController.hasSelectedVideo && !AppController.mediaImportBusy

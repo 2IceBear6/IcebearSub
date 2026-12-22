@@ -41,7 +41,8 @@ InspectorPanel {
     readonly property bool taskProcessing: AppController.isSelectedVideoProcessing
     readonly property bool taskPaused: AppController.selectedStatus === "paused" && !taskQueued
     readonly property bool taskBelongsToTool: AppController.manualTargetTool === toolId
-        || (toolId === "source" && AppController.manualTargetTool === "separation")
+        || (toolId === "source" && (AppController.manualTargetTool === "separation"
+            || AppController.manualTargetTool === "recognition"))
     readonly property bool hasPublishedVoice: Boolean(toolState.hasPublishedArtifact)
     readonly property var selectedSubtitle: selectedSubtitleIndex >= 0
         && selectedSubtitleIndex < subtitleSegments.length
@@ -60,6 +61,8 @@ InspectorPanel {
     signal exportRequested()
     signal editorSeekRequested(real seconds)
     signal toolSelected(int index)
+    signal srtExportRequested()
+    signal srtImportRequested()
     signal ocrRegionApplied(string clipId)
     signal ocrRegionDraftRequested(var region)
     signal ocrRegionDiscardRequested()
@@ -191,7 +194,8 @@ InspectorPanel {
     }
 
     function runLabel() {
-        if (toolId === "translation") return toolState.cacheHit ? qsTr("Nhận dạng & dịch lại") : qsTr("Nhận dạng & dịch");
+        if (toolId === "translation")
+            return toolState.cacheHit ? qsTr("Dịch lại") : qsTr("Dịch phụ đề");
         if (toolId === "image") return qsTr("Áp dụng");
         if (toolId === "voice") return toolState.cacheHit ? qsTr("Tạo lại giọng") : qsTr("Tạo giọng");
         if (toolId === "audio") return toolState.cacheHit ? qsTr("Tạo lại bản phối") : qsTr("Tạo bản phối");

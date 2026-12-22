@@ -197,9 +197,21 @@ ColumnLayout {
             }
             Item { Layout.fillWidth: true }
             StudioButton {
+                objectName: "manualSubtitleTranslateButton"
+                text: qsTr("Dịch")
+                variant: root.inspector.hasCurrentCache("translation") ? "secondary" : "primary"
+                enabled: root.writable && !subtitleEditor.hasChanges && subtitleEditor.saveStatus === "saved"
+                    && root.inspector.subtitleSegments.length > 0
+                onClicked: {
+                    subtitleEditor.dismiss();
+                    root.inspector.toolSelected(1);
+                }
+            }
+            StudioButton {
                 objectName: "manualSubtitleRegenerateVoiceButton"
                 text: root.inspector.hasCurrentCache("voice") ? qsTr("Tạo lại giọng") : qsTr("Tạo giọng")
-                variant: root.inspector.hasCurrentCache("voice") ? "secondary" : "primary"
+                variant: root.inspector.hasCurrentCache("translation") && !root.inspector.hasCurrentCache("voice")
+                    ? "primary" : "secondary"
                 enabled: root.writable && !subtitleEditor.hasChanges && subtitleEditor.saveStatus === "saved"
                     && root.inspector.subtitleSegments.length > 0
                 onClicked: root.inspector.openVoiceDialog()

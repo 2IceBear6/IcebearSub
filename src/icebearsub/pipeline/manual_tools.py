@@ -508,13 +508,31 @@ def recognition_signature(video) -> str:
     )
 
 
+# Trả về đường dẫn tệp phụ đề gốc dùng làm đầu vào cho bước dịch (ưu tiên bản phụ đề gốc khách vừa chỉnh sửa trên màn hình Edit).
+def _translation_source_segments_path(video, recognition: dict[str, Any]) -> str:
+    if str((getattr(video, "files", {}) or {}).get("manual_subtitles_origin") or "") == "recognition":
+        active_sub = _current_subtitle_record(video, validate=False)
+        if active_sub:
+            sub_path = str((active_sub.get("resolved_outputs") or {}).get("segments") or "")
+            if sub_path and manual_artifacts.file_state(sub_path) is not None:
+                return sub_path
+    return recognition["resolved_outputs"]["segments"]
+
+
+# Tính chữ ký cache cho bước dịch; bao gồm chữ ký tài liệu phụ đề nếu người dùng đã chỉnh sửa phụ đề gốc trước khi dịch.
 def translation_signature(video) -> str:
     from icebearsub.services.gemini_context import signature_parts
 
     model = str(getattr(video, "translation_model", "auto") or "auto")
     using_gemini = is_cloud_model(model)
+    edited_source_parts: tuple[str, ...] = ()
+    if str((getattr(video, "files", {}) or {}).get("manual_subtitles_origin") or "") == "recognition":
+        active_sub_sig = _active_signature(video, "subtitle_document")
+        if active_sub_sig:
+            edited_source_parts = ("source-subtitle-doc", active_sub_sig)
     return manual_artifacts.signature(
         recognition_signature(video),
+        *edited_source_parts,
         getattr(video, "target_language", "vi"),
         "gemini" if using_gemini else "hymt2",
         "gemini-segment-json-v1" if using_gemini else HYMT2_MODEL_REVISION,
@@ -1365,17 +1383,17 @@ def tool_readiness(video, tool_id: str, *, language: str = "vi") -> dict[str, An
     """
     vi = language == "vi"
     ready, blocked = True, ""
-    if tool_id == "translation":
+    if tool_id in {"recognition", "translation"}:
         from icebearsub.services.subtitle_import import has_import
 
         ready = has_import(video) or not getattr(video, "enable_audio_separation", False) or _separation_ready(video, validate=False)
         blocked = "Hãy tách giọng trước" if vi else "Separate the voice first"
     elif tool_id == "subtitle":
-        ready = _translation_ready(video, validate=False)
+        ready = _translation_ready(video, validate=False) or _recognition_ready(video, validate=False)
         from icebearsub.services.subtitle_import import has_import
 
         ready = ready or (has_import(video) and _subtitle_ready(video, validate=False))
-        blocked = "Hãy dịch nội dung" if vi else "Translate the content first"
+        blocked = "Hãy lấy phụ đề trước" if vi else "Extract subtitles first"
     elif tool_id == "voice":
         ready = _subtitle_ready(video, validate=False)
         blocked = "Hãy chuẩn bị phụ đề" if vi else "Prepare subtitles first"
@@ -1386,11 +1404,11 @@ def tool_readiness(video, tool_id: str, *, language: str = "vi") -> dict[str, An
 @editor_documents.read_batch()
 def tool_states(video, *, language: str = "vi") -> list[dict[str, Any]]:
     labels_vi = {
-        "source": "Nguồn", "translation": "Nhận dạng & dịch", "subtitle": "Phụ đề",
+        "source": "Nguồn", "translation": "Dịch", "subtitle": "Phụ đề",
         "image": "Hình ảnh", "voice": "Giọng đọc", "audio": "Âm thanh", "export": "Xuất",
     }
     labels_en = {
-        "source": "Source", "translation": "Recognize & translate", "subtitle": "Subtitles",
+        "source": "Source", "translation": "Translate", "subtitle": "Subtitles",
         "image": "Visuals", "voice": "Voice", "audio": "Audio", "export": "Export",
     }
     vi = language == "vi"
@@ -1401,6 +1419,10 @@ def tool_states(video, *, language: str = "vi") -> list[dict[str, Any]]:
     separation_ok = not video.enable_audio_separation or _separation_ready(video, validate=False)
     recognition_input_ok = has_import(video) or separation_ok
     translation_ok = _translation_ready(video, validate=False)
+    try:
+        recognition_ok = translation_ok or _recognition_ready(video, validate=False)
+    except (AttributeError, FileNotFoundError, OSError, RuntimeError, TypeError, ValueError):
+        recognition_ok = False
     subtitle_ok = _subtitle_ready(video, validate=False)
     image_ok = _image_ready(video, validate=False)
     voice_ok = _voice_ready(video, validate=False)
@@ -1418,7 +1440,11 @@ def tool_states(video, *, language: str = "vi") -> list[dict[str, Any]]:
             translation_ok,
             "Hãy tách giọng trước" if vi else "Separate the voice first",
         ),
-        "subtitle": (translation_ok or (has_import(video) and subtitle_ok), subtitle_ok, "Hãy dịch nội dung" if vi else "Translate the content first"),
+        "subtitle": (
+            translation_ok or recognition_ok or (has_import(video) and subtitle_ok),
+            subtitle_ok,
+            "Hãy lấy phụ đề trước" if vi else "Extract subtitles first",
+        ),
         "image": (True, image_ok, ""),
         "voice": (subtitle_ok, voice_ok, "Hãy chuẩn bị phụ đề" if vi else "Prepare subtitles first"),
         "audio": (True, audio_ok, ""),
@@ -1480,7 +1506,7 @@ def tool_states(video, *, language: str = "vi") -> list[dict[str, Any]]:
     for tool_id in MANUAL_TOOL_IDS:
         can_run, cached, blocked = requirements[tool_id]
         belongs = bool(current) and video.status in {"pending", "processing", "paused"} and current in (
-            {"source", "separation"} if tool_id == "source" else {tool_id}
+            {"source", "separation", "recognition"} if tool_id == "source" else {tool_id}
         )
         another_tool_busy = busy and not belongs
         if belongs and video.status == "processing":
@@ -1489,7 +1515,7 @@ def tool_states(video, *, language: str = "vi") -> list[dict[str, Any]]:
             state = "queued"
         elif belongs and video.status == "paused":
             state = "paused"
-        elif video.status == "failed" and current in ({"source", "separation"} if tool_id == "source" else {tool_id}):
+        elif video.status == "failed" and current in ({"source", "separation", "recognition"} if tool_id == "source" else {tool_id}):
             state = "error"
         elif cached:
             state = "cached"
@@ -1509,6 +1535,7 @@ def tool_states(video, *, language: str = "vi") -> list[dict[str, Any]]:
             # surfaced stale persisted state as a false error.
             "blockedReason": "" if another_tool_busy or can_run else blocked,
             "cacheHit": bool(cached),
+            "recognitionReady": bool(recognition_ok),
             "voiceNotice": voice_notice if tool_id == "voice" else "",
             "hasPublishedArtifact": bool(
                 published_voice
@@ -1546,7 +1573,8 @@ def _update_files(video_id: str, **paths: str) -> None:
     video_store.update_video(video_id, files=files)
 
 
-def _publish_subtitles(video, source_path: str) -> dict[str, Any]:
+# Xuất bản tài liệu phụ đề vào kho artifact bất biến và cập nhật đường dẫn hiển thị cho dự án.
+def _publish_subtitles(video, source_path: str, *, input_kind: str = "translation") -> dict[str, Any]:
     style = _style_dict(video)
     artifact_signature = _subtitle_document_signature(video, source_path)
     cached = manual_artifacts.resolve(video.video_id, "subtitle_document", artifact_signature)
@@ -1565,13 +1593,14 @@ def _publish_subtitles(video, source_path: str) -> dict[str, Any]:
             video.video_id,
             preserve_segment_boundaries=True,
         )
+        parent_sig = _active_signature(video, input_kind)
         record = manual_artifacts.publish(
             video.video_id,
             "subtitle_document",
             artifact_signature,
             staging,
             {"segments": "segments.json", "srt": "subtitles.srt"},
-            inputs=[_active_signature(video, "translation")],
+            inputs=[parent_sig] if parent_sig else [],
             config_fingerprint="manual-subtitle-document-v1",
         )
     finally:
@@ -1731,6 +1760,39 @@ def ensure_current_subtitle_document(
     return None
 
 
+# Xuất bản phụ đề gốc sau bước nhận dạng để người dùng xem và chỉnh sửa trên màn hình Edit trước khi dịch.
+def _replace_subtitles_from_recognition(video_id: str, source_segments: str) -> dict[str, Any]:
+    video = video_store.get_video(video_id)
+    if not video:
+        raise RuntimeError("Manual project is no longer available.")
+    from icebearsub.services.subtitle_import import has_import, _visible_segments
+
+    if has_import(video):
+        source_payload = json.loads(Path(source_segments).read_text(encoding="utf-8"))
+        subtitle = publish_edited_subtitles(video_id, _visible_segments(source_payload, editor_documents.load(video_id)))
+    else:
+        subtitle = _publish_subtitles(video, source_segments, input_kind="recognition")
+    manual_artifacts.deactivate(
+        video_id,
+        {"translation", "tts_manifest", "audio_mix", "visual_proxy", "export"},
+    )
+    refreshed = video_store.get_video(video_id) or video
+    files = dict(refreshed.files or {})
+    draft_path = str(files.pop("translation_review_draft", "") or "")
+    files.pop("voice_output", None)
+    files.pop("voice_parts_dir", None)
+    files.pop("manual_voice_selection", None)
+    files["manual_subtitles_origin"] = "recognition"
+    video_store.update_video(video_id, files=files)
+    if draft_path:
+        try:
+            Path(draft_path).unlink(missing_ok=True)
+        except OSError:
+            pass
+    return subtitle
+
+
+# Xuất bản phụ đề đã dịch và gỡ kích hoạt các artifact phụ thuộc vào nội dung lời thoại cũ.
 def _replace_subtitles_from_translation(video_id: str, translated_segments: str) -> dict[str, Any]:
     """Publish translated text and detach only artifacts that contain old text.
 
@@ -1760,6 +1822,7 @@ def _replace_subtitles_from_translation(video_id: str, translated_segments: str)
     files.pop("voice_output", None)
     files.pop("voice_parts_dir", None)
     files.pop("manual_voice_selection", None)
+    files["manual_subtitles_origin"] = "translation"
     language = str(getattr(video, "target_language", "vi") or "vi")
     changes = {"files": files, "subtitle_language": language}
     from icebearsub.core.vieneu_voices import unsupported_language_notice
@@ -1987,8 +2050,9 @@ def _run_translation(video, reporter) -> None:
                 # RPC warm-up owners are separate from the direct HY-MT2/TTS
                 # workers above. Release their imported runtimes as well.
                 shared_external_engine_pool().release({"voice", "translation"})
+            translation_input_path = _translation_source_segments_path(video, recognition)
             translate_segments(
-                recognition["resolved_outputs"]["segments"],
+                translation_input_path,
                 str(staging / "translated-segments.json"),
                 video.video_id,
                 getattr(video, "target_language", "vi"),
@@ -2872,22 +2936,38 @@ class _ScaledReporter:
         self._reporter.update(scaled, step, detail, current, total)
 
 
-# Chạy trọn gói bước chuẩn bị cho dự án thủ công: tách âm (nếu bật) → nhận dạng & dịch → che phụ đề; chưa tạo giọng để khách kiểm tra phụ đề trước.
+# Chạy trọn gói bước chuẩn bị cho dự án thủ công: tách âm (nếu bật) → nhận dạng phụ đề gốc → che phụ đề; chưa dịch để khách kiểm tra và sửa phụ đề trước.
 def _run_prepare(video, reporter) -> None:
     vid = video.video_id
     if getattr(video, "enable_audio_separation", False):
         _run_separation(video, _ScaledReporter(reporter, 0, 25))
         video = video_store.get_video(vid) or video
-    _run_translation(video, _ScaledReporter(reporter, 25, 75))
+    _run_recognition(video, _ScaledReporter(reporter, 25, 75))
+    video = video_store.get_video(vid) or video
+    recognition = manual_artifacts.resolve(vid, "recognition", recognition_signature(video))
+    if not recognition:
+        raise RuntimeError("Không nhận dạng được lời thoại trong video.")
+    _replace_subtitles_from_recognition(vid, recognition["resolved_outputs"]["segments"])
     video = video_store.get_video(vid) or video
     if getattr(video, "remove_original_subtitles", True):
         _run_image(video, _ScaledReporter(reporter, 75, 100))
 
 
+# Chạy độc lập công cụ nhận dạng từ tab Nguồn và cập nhật ngay phụ đề gốc lên màn hình Edit.
+def _run_recognition_tool(video, reporter) -> None:
+    vid = video.video_id
+    _run_recognition(video, reporter)
+    refreshed = video_store.get_video(vid) or video
+    recognition = manual_artifacts.resolve(vid, "recognition", recognition_signature(refreshed))
+    if not recognition:
+        raise RuntimeError("Không nhận dạng được lời thoại trong video.")
+    _replace_subtitles_from_recognition(vid, recognition["resolved_outputs"]["segments"])
+
+
 _RUNNERS = {
     "source": _run_source,
     "separation": _run_separation,
-    "recognition": _run_recognition,
+    "recognition": _run_recognition_tool,
     "translation": _run_translation,
     "subtitle": _run_subtitle,
     "image": _run_image,
@@ -2908,7 +2988,7 @@ def _requested_artifact(video, tool_id: str, *, validate: bool = True) -> tuple[
         "image": "ocr_region",
         "voice": "tts_manifest",
         "audio": "audio_mix",
-        "prepare": "translation",
+        "prepare": "recognition",
         "export": "export",
     }[tool_id]
     expected = {
@@ -2920,7 +3000,7 @@ def _requested_artifact(video, tool_id: str, *, validate: bool = True) -> tuple[
         "image": ocr_signature,
         "voice": lambda current: voice_signature(current, validate=validate),
         "audio": lambda current: audio_signature(current, validate=validate),
-        "prepare": translation_signature,
+        "prepare": recognition_signature,
         "export": lambda current: export_signature(current, validate=validate),
     }[tool_id](video)
     return kind, expected
@@ -2938,7 +3018,7 @@ def prepare_manual_rerun(video_id: str, tool_id: str, *, force: bool = False) ->
         "source": "source",
         "separation": "separation",
         "recognition": "recognition",
-        "translation": "recognition",
+        "translation": "translation",
         "image": "image",
         "voice": "voice",
         "audio": "audio",
@@ -2979,11 +3059,6 @@ def prepare_manual_rerun(video_id: str, tool_id: str, *, force: bool = False) ->
         if not force:
             kind, expected = _requested_artifact(video, tool_id, validate=False)
             cached = bool(expected and manual_artifacts.peek(video_id, kind, expected))
-        if tool_id == "translation" and not cached:
-            # Translation is the visible action for both ASR and translation.
-            # A missing translation must not silently reuse a cached ASR run.
-            recognition = recognition_signature(video)
-            cached = bool(manual_artifacts.peek(video_id, "recognition", recognition))
     except (AttributeError, FileNotFoundError, OSError, RuntimeError, TypeError, ValueError):
         return False
     if not cached:
@@ -3177,7 +3252,7 @@ def run_manual_tool_sync(
                 "image": _image_ready,
                 "voice": _voice_ready,
                 "audio": _audio_ready,
-                "prepare": _translation_ready,
+                "prepare": _recognition_ready,
                 "export": lambda current: _artifact_ready(current, "export", export_signature(current)),
             }[tool_id](video)
         except (AttributeError, FileNotFoundError, OSError, RuntimeError, TypeError, ValueError):

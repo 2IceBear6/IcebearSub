@@ -7,6 +7,7 @@ import "."
 InspectorPanel {
     id: root
     property string pendingSettingsVideoId: ""
+    property bool showTranslationSettings: true
     property bool showVoiceSettings: true
 
     title: qsTr("Cài đặt xử lý")
@@ -31,6 +32,7 @@ InspectorPanel {
             editable: AppController.canEditSelectedVideo
             cpuOnly: AppController.cpuOnly
             hasSource: AppController.videoPath.length > 0
+            showTranslationSettings: root.showTranslationSettings
             showVoiceSettings: root.showVoiceSettings
             showCloneAction: AppController.ttsProvider.indexOf("omnivoice") === 0
                 || AppController.ttsProvider.indexOf("vieneu") === 0

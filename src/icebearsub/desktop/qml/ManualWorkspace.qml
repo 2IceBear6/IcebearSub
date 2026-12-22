@@ -178,7 +178,7 @@ Item {
     readonly property var toolModel: availableToolModel.length > 0
         ? availableToolModel : [
             { "label": qsTr("Nguồn"), "state": "blocked", "canRun": false },
-            { "label": qsTr("Nhận dạng & dịch"), "state": "blocked", "canRun": false },
+            { "label": qsTr("Dịch"), "state": "blocked", "canRun": false },
             { "label": qsTr("Phụ đề"), "state": "blocked", "canRun": false },
             { "label": qsTr("Hình ảnh"), "state": "blocked", "canRun": false },
             { "label": qsTr("Giọng đọc"), "state": "blocked", "canRun": false },
@@ -260,9 +260,9 @@ Item {
     }
 
     function warmTool(index) {
-        const capability = index === 1 && AppController.manualHasImportedSrt ? "translation" : ({
+        const capability = ({
             0: "separation",
-            1: "recognition",
+            1: "translation",
             3: "ocr",
             4: "voice"
         })[index] || "";
@@ -274,10 +274,10 @@ Item {
             language: AppController.targetLanguage,
             provider: AppController.ttsProvider
         });
-        if (index === 1 && capability !== "translation")
-            AppController.warmCapabilities("translation", {
+        if (index === 0 && !AppController.manualHasImportedSrt)
+            AppController.warmCapabilities("recognition", {
                 device: AppController.processingDevice,
-                language: AppController.targetLanguage
+                model: AppController.speechRecognitionModel
             });
     }
 
@@ -1160,6 +1160,20 @@ Item {
             root.dismissWatermarkEditor();
             root.selectedStageIndex = index;
             root.warmTool(index);
+        }
+        onSrtExportRequested: {
+            if (AppController.isProcessing || AppController.isSelectedVideoQueued
+                    || AppController.videoExportBusy || AppController.mediaImportBusy)
+                return;
+            root.dismissSubtitleEditor();
+            srtExportLoader.invoke("openForSelection");
+        }
+        onSrtImportRequested: {
+            if (AppController.isProcessing || AppController.isSelectedVideoQueued
+                    || AppController.videoExportBusy || AppController.mediaImportBusy)
+                return;
+            root.dismissSubtitleEditor();
+            srtImportLoader.invoke("openForSelection");
         }
     }
 
