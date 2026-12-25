@@ -22,6 +22,33 @@ def ranges(document) -> list[dict]:
             and clip.start_ms < document.sequence.duration_ms]
 
 
+# Trả về danh sách đoạn kết quả đã ánh xạ sang trục thời gian làm chậm khi smart_slowdown đang bật.
+def ranges_for_video(video, document) -> list[dict]:
+    if document is None:
+        return []
+    base = ranges(document)
+    if not base or not video or getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown":
+        return base
+    from icebearsub.pipeline.voice_sync import map_time, resolve_video_smart_sync
+
+    resolved = resolve_video_smart_sync(video)
+    if resolved is None or not resolved.plan.has_video_slowdown:
+        return base
+    plan = resolved.plan
+    total_ms = max(1, int(round(plan.total_output_duration_s * 1000)))
+    doc_duration_ms = max(1, int(document.sequence.duration_ms))
+    mapped: list[dict] = []
+    for item in base:
+        start_ms = max(0, int(round(map_time(item["startMs"] / 1000.0, plan) * 1000)))
+        if item["endMs"] >= doc_duration_ms:
+            end_ms = total_ms
+        else:
+            end_ms = min(total_ms, max(start_ms + 80, int(round(map_time(item["endMs"] / 1000.0, plan) * 1000))))
+        if end_ms - start_ms >= 80:
+            mapped.append({"id": item["id"], "startMs": start_ms, "endMs": end_ms})
+    return mapped
+
+
 def render_payload(document) -> dict:
     if document is None:
         return {}

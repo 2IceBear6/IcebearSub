@@ -94,8 +94,6 @@ Rectangle {
         for (let index = 0; index < editorClips.length; ++index) {
             const clip = editorClips[index];
             const trackId = String(clip.track_id || "");
-            if (trackId === "overlays" && String(clip.clip_id || "") !== "watermark-1")
-                continue;
             if (!groups[trackId])
                 groups[trackId] = [];
             groups[trackId].push(clip);
@@ -109,7 +107,7 @@ Rectangle {
             return false;
         if (trackId === "overlays")
             return editorClips.some(function(clip) {
-                return String(clip.clip_id || "") === "watermark-1";
+                return String(clip.track_id || "") === "overlays";
             });
         return true;
     })
@@ -536,9 +534,10 @@ Rectangle {
                             height: parent.height
                             z: 8
                             title: layerTrack.trackId === "overlays"
-                                ? qsTr("Watermark")
+                                ? (layerTrack.clips.some(function(c) { return String(c.clip_id || "") !== "watermark-1"; })
+                                    ? qsTr("Lớp phủ") : qsTr("Watermark"))
                                 : I18n.progressDetail(String(layerTrack.modelData.name || ""))
-                            legacyReadOnly: layerTrack.trackId === "overlays" || layerTrack.trackId === "result"
+                            legacyReadOnly: layerTrack.trackId === "result"
                             kind: String(layerTrack.modelData.kind || "")
                             removableLayer: kind === "ocr" && layerTrack.trackId !== "ocr-source"
                             onLayerDeleteRequested: root.layerDeleteRequested(layerTrack.trackId)
@@ -571,6 +570,11 @@ Rectangle {
                                 required property int entryIndex
                                 readonly property var modelData: root.editorClips[entryIndex] || ({})
                                 readonly property string clipId: String(modelData.clip_id || "")
+                                readonly property bool isImageOverlay: layerTrack.trackId === "overlays"
+                                    && String(modelData.kind || "") === "image"
+                                    && clipId !== "watermark-1"
+                                readonly property bool clipEditable: layerTrack.canEditClips || isImageOverlay
+                                readonly property bool clipMovable: layerTrack.canMoveClips || isImageOverlay
                                 readonly property bool selected: root.selectedClipIds.indexOf(clipId) >= 0
                                 property int previewStartMs: Number(modelData.start_ms || 0)
                                 property int previewDurationMs: Number(modelData.duration_ms || 0)
@@ -600,11 +604,27 @@ Rectangle {
                                     }
                                 }
 
+                                Image {
+                                    id: clipThumb
+                                    z: 1
+                                    visible: editorClip.isImageOverlay && editorClip.width >= 36
+                                        && String(editorClip.modelData.asset_source_url || "").length > 0
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.max(16, parent.height - 4)
+                                    height: Math.max(16, parent.height - 4)
+                                    source: visible ? String(editorClip.modelData.asset_source_url || "") : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    mipmap: true
+                                }
+
                                 Text {
                                     z: 1
                                     visible: !layerTrack.combinedVoice
                                     anchors.fill: parent
-                                    anchors.leftMargin: Theme.space8
+                                    anchors.leftMargin: clipThumb.visible ? clipThumb.width + 8 : Theme.space8
                                     anchors.rightMargin: Theme.space8
                                     text: layerTrack.trackId === "result"
                                         ? qsTr("Đoạn %1").arg(root.editorClips.filter(clip => String(clip.kind) === "result").findIndex(clip => String(clip.clip_id) === editorClip.clipId) + 1)
@@ -658,14 +678,17 @@ Rectangle {
                                     anchors.leftMargin: 8
                                     anchors.rightMargin: 8
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                    cursorShape: !layerTrack.canEditClips
-                                        ? Qt.ForbiddenCursor : layerTrack.canMoveClips ? Qt.SizeAllCursor : Qt.PointingHandCursor
+                                    cursorShape: !editorClip.clipEditable
+                                        ? Qt.ForbiddenCursor : editorClip.clipMovable ? Qt.SizeAllCursor : Qt.PointingHandCursor
                                     preventStealing: true
                                     onPressed: function(mouse) {
                                         root.clipSelected(editorClip.clipId,
                                             (mouse.modifiers & Qt.ControlModifier) !== 0);
                                         if (mouse.button === Qt.RightButton) {
-                                            if (layerTrack.trackId === "result") {
+                                            if (layerTrack.trackId === "result"
+                                                    || layerTrack.trackId === "source-audio"
+                                                    || layerTrack.trackId === "music"
+                                                    || editorClip.isImageOverlay) {
                                                 if (resultClipMenuLoader.status === Loader.Ready)
                                                     resultClipMenuLoader.item.popup();
                                                 return;
@@ -675,7 +698,7 @@ Rectangle {
                                                     ocrClipMenuLoader.item.popup();
                                             return;
                                         }
-                                        if (!layerTrack.canMoveClips)
+                                        if (!editorClip.clipMovable)
                                             return;
                                         editorClip.gestureStartMs = Number(editorClip.modelData.start_ms || 0);
                                         editorClip.gestureDurationMs = Number(editorClip.modelData.duration_ms || 0);
@@ -684,7 +707,7 @@ Rectangle {
                                         root.editingClip = true;
                                     }
                                     onPositionChanged: function(mouse) {
-                                        if (!pressed || !editorClip.manipulating || !layerTrack.canMoveClips)
+                                        if (!pressed || !editorClip.manipulating || !editorClip.clipMovable)
                                             return;
                                         const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
                                         const deltaMs = Math.round((point.x - editorClip.gesturePointerX)
@@ -694,7 +717,7 @@ Rectangle {
                                             editorClip.gestureStartMs + deltaMs));
                                     }
                                     onReleased: {
-                                        if (layerTrack.canMoveClips && editorClip.manipulating) {
+                                        if (editorClip.clipMovable && editorClip.manipulating) {
                                             root.clipMoveCommitted(editorClip.clipId,
                                                 editorClip.previewStartMs,
                                                 layerTrack.trackId);
@@ -713,6 +736,9 @@ Rectangle {
                                 Loader {
                                     id: resultClipMenuLoader
                                     active: layerTrack.trackId === "result"
+                                        || layerTrack.trackId === "source-audio"
+                                        || layerTrack.trackId === "music"
+                                        || editorClip.isImageOverlay
                                     sourceComponent: TopBarPopupMenu {
                                         menuContentWidth: 188
                                         AppMenuItem {
@@ -749,18 +775,18 @@ Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 8
                                     height: parent.height
-                                    color: layerTrack.canEditClips
+                                    color: editorClip.clipEditable
                                         && (editorClip.selected || leftClipHandle.containsMouse)
                                         ? Theme.interactive : "transparent"
                                     MouseArea {
                                         id: leftClipHandle
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        cursorShape: !layerTrack.canEditClips
+                                        cursorShape: !editorClip.clipEditable
                                             ? Qt.ForbiddenCursor : Qt.SizeHorCursor
                                         preventStealing: true
                                         onPressed: function(mouse) {
-                                            if (!layerTrack.canEditClips) return;
+                                            if (!editorClip.clipEditable) return;
                                             editorClip.gestureStartMs = Number(editorClip.modelData.start_ms || 0);
                                             editorClip.gestureDurationMs = Number(editorClip.modelData.duration_ms || 0);
                                             editorClip.gesturePointerX = mapToItem(timelineCanvas, mouse.x, mouse.y).x;
@@ -768,7 +794,7 @@ Rectangle {
                                             root.editingClip = true;
                                         }
                                         onPositionChanged: function(mouse) {
-                                            if (!pressed || !layerTrack.canEditClips) return;
+                                            if (!pressed || !editorClip.clipEditable) return;
                                             const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
                                             const deltaMs = Math.round((point.x - editorClip.gesturePointerX)
                                                 / root.pixelsPerSecond * 1000);
@@ -780,7 +806,7 @@ Rectangle {
                                                 - (nextStart - editorClip.gestureStartMs);
                                         }
                                         onReleased: {
-                                            if (layerTrack.canEditClips)
+                                            if (editorClip.clipEditable)
                                                 root.clipTrimCommitted(editorClip.clipId, "left", editorClip.previewStartMs);
                                             editorClip.manipulating = false;
                                             root.editingClip = false;
@@ -793,18 +819,18 @@ Rectangle {
                                     anchors.verticalCenter: parent.verticalCenter
                                     width: 8
                                     height: parent.height
-                                    color: layerTrack.canEditClips
+                                    color: editorClip.clipEditable
                                         && (editorClip.selected || rightClipHandle.containsMouse)
                                         ? Theme.interactive : "transparent"
                                     MouseArea {
                                         id: rightClipHandle
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        cursorShape: !layerTrack.canEditClips
+                                        cursorShape: !editorClip.clipEditable
                                             ? Qt.ForbiddenCursor : Qt.SizeHorCursor
                                         preventStealing: true
                                         onPressed: function(mouse) {
-                                            if (!layerTrack.canEditClips) return;
+                                            if (!editorClip.clipEditable) return;
                                             editorClip.gestureStartMs = Number(editorClip.modelData.start_ms || 0);
                                             editorClip.gestureDurationMs = Number(editorClip.modelData.duration_ms || 0);
                                             editorClip.gesturePointerX = mapToItem(timelineCanvas, mouse.x, mouse.y).x;
@@ -812,7 +838,7 @@ Rectangle {
                                             root.editingClip = true;
                                         }
                                         onPositionChanged: function(mouse) {
-                                            if (!pressed || !layerTrack.canEditClips) return;
+                                            if (!pressed || !editorClip.clipEditable) return;
                                             const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
                                             const deltaMs = Math.round((point.x - editorClip.gesturePointerX)
                                                 / root.pixelsPerSecond * 1000);
@@ -820,7 +846,7 @@ Rectangle {
                                                 editorClip.gestureDurationMs + deltaMs);
                                         }
                                         onReleased: {
-                                            if (layerTrack.canEditClips)
+                                            if (editorClip.clipEditable)
                                                 root.clipTrimCommitted(editorClip.clipId, "right",
                                                     editorClip.previewStartMs + editorClip.previewDurationMs);
                                             editorClip.manipulating = false;
@@ -902,12 +928,18 @@ Rectangle {
                                 anchors.leftMargin: 8
                                 anchors.rightMargin: 8
                                 id: sourceMoveArea
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: pressed && root.sourceTrimEnabled ? Qt.ClosedHandCursor
                                     : root.sourceTrimEnabled ? Qt.OpenHandCursor : Qt.PointingHandCursor
                                 preventStealing: true
                                 onPressed: function(mouse) {
                                     root.clipSelected(sourceClip.clipId,
                                         (mouse.modifiers & Qt.ControlModifier) !== 0);
+                                    if (mouse.button === Qt.RightButton) {
+                                        if (sourceClipMenuLoader.status === Loader.Ready)
+                                            sourceClipMenuLoader.item.popup();
+                                        return;
+                                    }
                                     if (!root.sourceTrimEnabled)
                                         return;
                                     sourceClip.gestureStartMs = Number(sourceClip.modelData.start_ms || 0);
@@ -925,14 +957,10 @@ Rectangle {
                                         root.snapAnyTime(sourceClip.gestureStartMs / 1000 + delta)) * 1000);
                                 }
                                 onReleased: {
-                                    if (!root.sourceTrimEnabled) {
-                                        root.seekRequested(Number(sourceClip.modelData.start_ms || 0) / 1000);
+                                    if (!root.sourceTrimEnabled)
                                         return;
-                                    }
                                     if (sourceClip.previewStartMs !== sourceClip.gestureStartMs)
                                         root.clipMoveCommitted(sourceClip.clipId, sourceClip.previewStartMs, "source-video");
-                                    else
-                                        root.seekRequested(sourceClip.gestureStartMs / 1000);
                                     sourceClip.moving = false;
                                     root.editingClip = false;
                                     sourceClip.previewStartMs = Number(sourceClip.modelData.start_ms || 0);
@@ -943,6 +971,29 @@ Rectangle {
                                     root.editingClip = false;
                                     sourceClip.previewStartMs = Number(sourceClip.modelData.start_ms || 0);
                                     sourceClip.previewDurationMs = Number(sourceClip.modelData.duration_ms || 0);
+                                }
+                            }
+
+                            Loader {
+                                id: sourceClipMenuLoader
+                                active: true
+                                sourceComponent: TopBarPopupMenu {
+                                    menuContentWidth: 188
+                                    AppMenuItem {
+                                        text: qsTr("Chia tại vị trí phát")
+                                        iconGlyph: IconCatalog.glyph("split")
+                                        enabled: root.position * 1000 >= sourceClip.previewStartMs + 80
+                                            && root.position * 1000 <= sourceClip.previewStartMs + sourceClip.previewDurationMs - 80
+                                        onTriggered: root.resultSplitRequested(sourceClip.clipId, Math.round(root.position * 1000))
+                                    }
+                                    AppMenuItem {
+                                        text: qsTr("Xóa đoạn")
+                                        iconGlyph: IconCatalog.glyph("delete")
+                                        enabled: root.editorClips.filter(function(clip) {
+                                            return String(clip.track_id || "") === "source-video" && Boolean(clip.enabled);
+                                        }).length > 1
+                                        onTriggered: root.resultDeleteRequested(sourceClip.clipId)
+                                    }
                                 }
                             }
 

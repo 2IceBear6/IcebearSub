@@ -109,6 +109,16 @@ class EditorAsset(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class EditorImageAdjustments(BaseModel):
+    flip_x: bool = False
+    flip_y: bool = False
+    brightness: float = Field(default=0.0, ge=-100.0, le=100.0)
+    contrast: float = Field(default=0.0, ge=-100.0, le=100.0)
+    saturation: float = Field(default=0.0, ge=-100.0, le=100.0)
+    mask_shape: Literal["rect", "circle"] = "rect"
+    border_color: str = Field(default="#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
 class EditorClip(BaseModel):
     clip_id: str
     track_id: str
@@ -134,6 +144,8 @@ class EditorClip(BaseModel):
     border_width: float = Field(default=0.0, ge=0, le=100)
     corner_radius: float = Field(default=0.0, ge=0, le=100)
     shadow_strength: float = Field(default=0.0, ge=0, le=100)
+    z_index: int = Field(default=0, ge=-1000, le=1000)
+    image_adjustments: EditorImageAdjustments = Field(default_factory=EditorImageAdjustments)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")

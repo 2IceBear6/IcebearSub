@@ -170,6 +170,7 @@ Item {
     readonly property int subtitleToolIndex: 2
     readonly property int imageToolIndex: 3
     readonly property int watermarkToolIndex: 7
+    readonly property int imageOverlayToolIndex: 11
     readonly property var stageIds: [
         "source", "translation", "subtitle", "image", "voice", "audio", "export"
     ]
@@ -374,6 +375,14 @@ Item {
             return;
         }
         const trackId = String(selected.track_id || "");
+        if (trackId === "overlays" && clipId !== "watermark-1" && String(selected.kind || "") === "image") {
+            dismissSubtitleEditor();
+            dismissWatermarkEditor();
+            selectedStageIndex = imageOverlayToolIndex;
+            activatePanel("tasks", "right");
+            root.forceActiveFocus();
+            return;
+        }
         if (trackId === "subtitles") {
             const segmentId = String(selected.segment_id || "");
             const index = segments.findIndex(function(segment) {
@@ -631,6 +640,15 @@ Item {
         }
     }
 
+    // Cắt đúng đoạn đang chọn (kết quả, video nguồn, âm thanh nguồn hoặc nhạc nền) tại vị trí phát hiện tại.
+    function splitSelectedClipAtPlayhead() {
+        const timeMs = Math.round(comparePreview.positionSeconds * 1000);
+        const clipId = root.selectedEditorClipIds.length > 0
+            ? String(root.selectedEditorClipIds[0] || "") : "";
+        const trackId = clipId ? "" : String(root.editorModel.selectedTrackId || "");
+        AppController.splitClip(clipId, timeMs, trackId);
+    }
+
     Keys.onPressed: function(event) {
         if (event.isAutoRepeat && event.key !== Qt.Key_J && event.key !== Qt.Key_L)
             return;
@@ -641,10 +659,10 @@ Item {
             AppController.redoEdit();
             event.accepted = true;
         } else if (event.key === Qt.Key_S && AppController.hasSelectedVideo) {
-            AppController.splitResultClip("", Math.round(comparePreview.positionSeconds * 1000));
+            root.splitSelectedClipAtPlayhead();
             event.accepted = true;
         } else if (event.key === Qt.Key_Delete) {
-            if (root.editorHasSelection && !root.editorSourceSelected)
+            if (root.editorHasSelection)
                 AppController.removeClips(root.selectedEditorClipIds, false);
             event.accepted = true;
         } else if (event.key === Qt.Key_Space) {
@@ -694,7 +712,7 @@ Item {
             id: manualEditorToolbar
             Layout.fillWidth: true
             resultSelected: String(root.selectedEditorClip.kind || "") === "result"
-            onResultSplitRequested: AppController.splitResultClip("", Math.round(comparePreview.positionSeconds * 1000))
+            onResultSplitRequested: root.splitSelectedClipAtPlayhead()
             Layout.preferredHeight: 42
             projectTitle: AppController.projectName
             hasVideo: AppController.hasSelectedVideo
@@ -881,6 +899,9 @@ Item {
                     editorOverlays: root.editorModel.videoId === AppController.selectedVideoId
                         ? AppController.manualPreviewComposition.overlays : []
                     selectedEditorClipIds: root.selectedEditorClipIds
+                    onEditorOverlayTransformChanged: function(clipId, patch, commit) {
+                        AppController.updateClipTransform(clipId, patch, commit);
+                    }
                     sourceEditDecisions: root.editorModel.sourceEditDecisions
                     sequenceDurationSeconds: root.smartSlowdownActive
                         ? Math.max(root.editorModel.durationMs / 1000, AppController.editorPreviewDuration)
@@ -1012,7 +1033,7 @@ Item {
                     root.forceActiveFocus();
                 }
                 onResultSplitRequested: function(clipId, timeMs) {
-                    AppController.splitResultClip(clipId, timeMs);
+                    AppController.splitClip(clipId, timeMs, "");
                 }
                 onResultDeleteRequested: function(clipId) {
                     AppController.removeClips([clipId], false);
@@ -1079,6 +1100,7 @@ Item {
         visible: root.isPanelActive("tools")
         tools: [root.toolModel[0], root.toolModel[1], root.toolModel[2],
             Object.assign({}, root.toolModel[3], {label: qsTr("Che phụ đề")}),
+            {label: qsTr("Chèn ảnh"), stageIndex: 11},
             {label: qsTr("Watermark"), stageIndex: 7},
             Object.assign({}, root.toolModel[4], {stageIndex: 4}),
             Object.assign({}, root.toolModel[5], {stageIndex: 5}),

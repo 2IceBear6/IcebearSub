@@ -197,7 +197,7 @@ class VideoExportController(QObject):
             "filename": export_filename(project_display_name(video)),
             "preset": getattr(video, "export_preset", "source"),
             "ready": bool(current_render(video, verify=False)),
-            "segments": result_segments.ranges(document) if document else [],
+            "segments": result_segments.ranges_for_video(video, document) if document else [],
             "presets": [{"value": value, "label": item["label" if self.host._settings_language == "vi" else "en"]}
                         for value, item in EXPORT_PRESETS.items()],
         }
@@ -346,7 +346,7 @@ class VideoExportController(QObject):
                 from icebearsub.services import editor_documents, result_segments
 
                 document = editor_documents.load(video.video_id) if video and video.project_type == "manual" else None
-                selected_range = next((item for item in result_segments.ranges(document)
+                selected_range = next((item for item in result_segments.ranges_for_video(video, document)
                                        if item["id"] == str(segment_id)), None) if document else None
                 if selected_range is None or process:
                     raise ValueError(self.text("Đoạn kết quả không còn hợp lệ. Mở lại cửa sổ xuất.",

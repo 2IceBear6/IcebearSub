@@ -12,6 +12,7 @@ from pathlib import Path
 
 import srt
 
+from icebearsub.pipeline.image_overlay_sprite import render_image_overlay_sprite
 from icebearsub.pipeline.process_registry import check_cancellation, communicate_process
 from icebearsub.pipeline.render import _font_path_details, font_file_fingerprint, _ffmpeg_progress_fraction
 from icebearsub.pipeline.text_overlay_sprite import render_text_overlay_sprite
@@ -494,6 +495,7 @@ def _style_for_clip(document: EditorDocument, clip: EditorClip) -> EditorTextSty
     return EditorTextStyle.model_validate(payload)
 
 
+# Lấy danh sách các clip lớp phủ đang bật và sắp xếp theo thứ tự lớp z_index.
 def _active_overlays(document: EditorDocument | None) -> list[EditorClip]:
     if not document:
         return []
@@ -507,7 +509,7 @@ def _active_overlays(document: EditorDocument | None) -> list[EditorClip]:
             and clip.enabled
             and clip.clip_id != "watermark-1"
         ),
-        key=lambda item: (item.start_ms, item.clip_id),
+        key=lambda item: (int(item.z_index), item.start_ms, item.clip_id),
     )
 
 
@@ -639,6 +641,25 @@ def export_preflight(
     }
 
 
+# Tạo chuỗi bộ lọc fade in / fade out trên kênh alpha cho clip lớp phủ.
+def _alpha_fade_filters(clip: EditorClip, start: float, end: float) -> str:
+    duration = max(0.0, end - start)
+    if duration <= 0:
+        return ""
+    parts: list[str] = []
+    if clip.fade_in_ms > 0:
+        fade_in = min(duration, clip.fade_in_ms / 1000.0)
+        if fade_in > 0:
+            parts.append(f"fade=t=in:st={start:.6f}:d={fade_in:.6f}:alpha=1")
+    if clip.fade_out_ms > 0:
+        fade_out = min(duration, clip.fade_out_ms / 1000.0)
+        if fade_out > 0:
+            fade_out_start = max(start, end - fade_out)
+            parts.append(f"fade=t=out:st={fade_out_start:.6f}:d={fade_out:.6f}:alpha=1")
+    return (",".join(parts) + ",") if parts else ""
+
+
+# Ghép các lớp phủ chữ, ảnh và video lên video nền bằng FFmpeg filter_complex.
 def apply_overlays(
     input_path: str,
     output_path: str,
@@ -651,6 +672,7 @@ def apply_overlays(
     passthrough: bool = False,
     export_preset: str | None = None,
     output_speed: float = 1.0,
+    canvas_dimensions: tuple[int, int] | None = None,
     _return_graph: bool = False,
 ) -> str | dict | None:
     """Return the composed path; opt-in passthrough leaves the input untouched.
@@ -683,9 +705,13 @@ def apply_overlays(
                     and (clip.start_ms + clip.duration_ms) / 1000 > timeline_offset_seconds]
     media_indices: dict[str, int] = {}
     media_with_audio: set[str] = set()
+    image_sprites: dict[str, dict] = {}
     source_asset = editor_documents.asset_by_id(document, document.sequence.source_asset_id)
-    reference_width = max(1, int(source_asset.width if source_asset else 0) or 1920)
-    reference_height = max(1, int(source_asset.height if source_asset else 0) or 1080)
+    if canvas_dimensions and canvas_dimensions[0] > 0 and canvas_dimensions[1] > 0:
+        reference_width, reference_height = int(canvas_dimensions[0]), int(canvas_dimensions[1])
+    else:
+        reference_width = max(1, int(source_asset.width if source_asset else 0) or 1920)
+        reference_height = max(1, int(source_asset.height if source_asset else 0) or 1080)
     for clip in overlays:
         asset = editor_documents.asset_by_id(document, clip.asset_id)
         index = len(media_indices) + 1
@@ -705,7 +731,15 @@ def apply_overlays(
         if clip.kind == "video" and "audio" in get_media_stream_types(asset.path):
             media_with_audio.add(clip.clip_id)
         if clip.kind == "image":
-            inputs.extend(["-loop", "1", "-i", os.path.abspath(asset.path)])
+            try:
+                sprite = render_image_overlay_sprite(asset.path, asset.fingerprint, clip)
+            except (OSError, ValueError):
+                sprite = None
+            if sprite is not None:
+                image_sprites[clip.clip_id] = sprite
+                inputs.extend(["-loop", "1", "-i", os.path.abspath(sprite["path"])])
+            else:
+                inputs.extend(["-loop", "1", "-i", os.path.abspath(asset.path)])
         else:
             if clip.loop:
                 inputs.extend(["-stream_loop", "-1"])
@@ -738,13 +772,19 @@ def apply_overlays(
             if input_index is None:
                 continue
             prepared = f"overlay{stage}"
-            base_width = reference_width * (0.20 if clip.kind == "image" else 0.28)
+            if clip.kind == "image":
+                sprite = image_sprites.get(clip.clip_id) or {}
+                sprite_w = max(1, int(sprite.get("width") or 1))
+                content_w = max(1, int(sprite.get("contentWidth") or sprite_w))
+                base_width = reference_width * 0.20 * (sprite_w / content_w)
+            else:
+                base_width = reference_width * 0.28
             source_trim = ""
             skipped = max(0.0, timeline_offset_seconds - start)
             if clip.kind == "video" and window_duration is None and (clip.source_in_ms > 0 or skipped):
                 source_trim = f"trim=start={clip.source_in_ms / 1000 + skipped:.6f},"
             crop_filter = ""
-            if clip.kind in {"image", "video"}:
+            if clip.kind == "video" or (clip.kind == "image" and clip.clip_id not in image_sprites):
                 left = max(0.0, min(95.0, float(clip.transform.crop_left_percent)))
                 right = max(0.0, min(95.0 - left, float(clip.transform.crop_right_percent)))
                 top = max(0.0, min(95.0, float(clip.transform.crop_top_percent)))
@@ -766,9 +806,10 @@ def apply_overlays(
                     f"h='ih*{_number(base_width)}/iw*({scale_y})/100':eval=frame"
                 )
             )
+            fade_filter = _alpha_fade_filters(clip, start, end) if clip.kind in {"image", "text"} else ""
             filters.append(
                 f"[{input_index}:v]{source_trim}setpts=PTS-STARTPTS+{max(start, timeline_offset_seconds):.6f}/TB,"
-                f"{crop_filter}{scale_filter},format=rgba,"
+                f"{crop_filter}{scale_filter},format=rgba,{fade_filter}"
                 f"colorchannelmixer=aa='{opacity}/100',"
                 f"rotate='{rotation}*PI/180':ow=rotw(iw):oh=roth(ih):c=none[{prepared}]"
             )

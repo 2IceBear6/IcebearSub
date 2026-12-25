@@ -84,6 +84,22 @@ def resolve_manual_smart_sync(
     return ManualSmartSync(plan=plan, signature=signature)
 
 
+# Lấy kế hoạch đồng bộ thông minh hiện hành của một video thủ công (tự nạp phụ đề và video nguồn).
+def resolve_video_smart_sync(video) -> ManualSmartSync | None:
+    if not video or getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown":
+        return None
+    from icebearsub.pipeline import manual_tools
+
+    try:
+        segments = manual_tools._load_segments(video, validate=False)
+        source_path = manual_tools._video_input(video)
+    except (FileNotFoundError, OSError, RuntimeError, TypeError, ValueError):
+        return None
+    if not segments or not source_path:
+        return None
+    return resolve_manual_smart_sync(video, segments, source_path=source_path)
+
+
 # Đo thời lượng thực tế (sau khi cắt khoảng lặng đầu/cuối) của từng file giọng đọc TTS.
 def measure_trimmed_voice_durations_ms(segments: list[dict], voice_parts_dir: str) -> list[int | None]:
     durations: list[int | None] = []
@@ -229,6 +245,65 @@ def map_time(source_time_s: float, plan: SyncPlan) -> float:
             offset = max(0.0, t - seg.source_start_s)
             return seg.output_start_s + (offset / seg.speed)
     return plan.total_output_duration_s
+
+
+# Ánh xạ ngược một mốc thời gian trên trục đã kéo chậm (giây) về mốc thời gian gốc của tài liệu.
+def unmap_time(output_time_s: float, plan: SyncPlan) -> float:
+    t = max(0.0, float(output_time_s))
+    if not plan.timeline_segments:
+        return t
+    for seg in plan.timeline_segments:
+        if t <= seg.output_end_s + 1e-6:
+            offset = max(0.0, t - seg.output_start_s)
+            return min(seg.source_end_s, seg.source_start_s + (offset * seg.speed))
+    return plan.timeline_segments[-1].source_end_s
+
+
+# Tạo bản sao EditorDocument đã ánh xạ sang trục thời gian kéo chậm để render không cắt cụt video.
+def map_editor_document(document, plan: SyncPlan):
+    if document is None or not plan.has_video_slowdown:
+        return document
+    from icebearsub.schemas.editor import SourceEditDecision
+
+    mapped = document.model_copy(deep=True)
+    total_ms = max(1, int(round(plan.total_output_duration_s * 1000)))
+    mapped.sequence.duration_ms = total_ms
+    # Video trung gian smart-sync đã là luồng hình ảnh liên tục trên trục thời gian mới.
+    mapped.sequence.edit_decisions = [
+        SourceEditDecision(
+            decision_id="source-decision-1",
+            source_start_ms=0,
+            source_end_ms=total_ms,
+            sequence_start_ms=0,
+        )
+    ]
+    mapped_by_id = {
+        str(item.get("segment_id") or ""): item
+        for item in plan.mapped_segments
+        if isinstance(item, dict) and item.get("segment_id")
+    }
+    for clip in mapped.clips:
+        if clip.track_id in {"subtitles", "voice"} and clip.segment_id in mapped_by_id:
+            seg = mapped_by_id[clip.segment_id]
+            start_ms = max(0, int(round(float(seg.get("start", 0.0) or 0.0) * 1000)))
+            end_ms = max(start_ms + 50, int(round(float(seg.get("end", 0.0) or 0.0) * 1000)))
+            clip.start_ms = start_ms
+            clip.duration_ms = end_ms - start_ms
+            if clip.source_out_ms:
+                clip.source_out_ms = clip.source_in_ms + clip.duration_ms
+        elif (
+            clip.track_id in {"source-video", "source-audio", "music", "result", "overlays"}
+            or clip.kind in {"ocr", "result"}
+        ):
+            start_s = float(clip.start_ms) / 1000.0
+            end_s = float(clip.start_ms + clip.duration_ms) / 1000.0
+            new_start_ms = max(0, int(round(map_time(start_s, plan) * 1000)))
+            new_end_ms = max(new_start_ms + 50, int(round(map_time(end_s, plan) * 1000)))
+            clip.start_ms = new_start_ms
+            clip.duration_ms = new_end_ms - new_start_ms
+            if clip.source_out_ms:
+                clip.source_out_ms = clip.source_in_ms + clip.duration_ms
+    return mapped
 
 
 # Ánh xạ danh sách khoảng thời gian hiển thị phụ đề gốc (cho OCR blur) theo kế hoạch làm chậm.

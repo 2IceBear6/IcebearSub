@@ -132,6 +132,7 @@ Rectangle {
     signal watermarkScaleCommitted(int beforeScalePercent, int afterScalePercent)
     signal watermarkPositionCommitted(var position)
     signal editorClipSelected(string clipId)
+    signal editorOverlayTransformChanged(string clipId, var patch, bool commit)
     signal monitorSelected(string monitorId)
     signal requestUrlImport()
     signal requestDownloadProjectImport()
@@ -961,6 +962,7 @@ Rectangle {
                     && !root.previewBusy && !root.resultPriming && !root.resultSourceSwitching
                 mediaActive: fullscreenLayer.visible && root.fullscreenResult
                 onClipSelected: function(clipId) { root.editorClipSelected(clipId); }
+                onTransformChanged: function(clipId, patch, commit) { root.editorOverlayTransformChanged(clipId, patch, commit); }
             }
             }
 
@@ -1488,6 +1490,7 @@ Rectangle {
             interactive: pane === resultPane && !fullscreenLayer.visible && pane.overlaysReady
             mediaActive: pane === resultPane && pane.visible && !fullscreenLayer.visible
             onClipSelected: function(clipId) { root.editorClipSelected(clipId); }
+            onTransformChanged: function(clipId, patch, commit) { root.editorOverlayTransformChanged(clipId, patch, commit); }
         }
         }
 

@@ -913,45 +913,44 @@ def _voice_manifest_payload(record: dict[str, Any] | None) -> dict[str, Any]:
     return dict(payload) if isinstance(payload, dict) else {}
 
 
+# Xác định nguồn tệp âm thanh cho tất cả các clip giọng đang bật trên timeline (kể cả khi phụ đề đã sửa hoặc xóa).
 def _audible_manual_voice_sources(video, document, *, range_ms=None) -> dict[str, tuple[str, str]]:
     """Resolve exactly the enabled editor voice clips before mixing or export.
 
     A pending inspector voice choice must not replace the already-published
     sound. The editor asset is the first authority, followed by its published
-    manifest. Missing clips are an error, never an implicit request to export
-    source audio and music without the voice layer.
+    manifest. Voice clips remain playable even if their subtitle was edited or
+    deleted, until the user explicitly regenerates voice.
     """
     tracks = {track.track_id: track for track in document.tracks}
     voice_track = tracks.get("voice")
     if voice_track is None or not voice_track.visible or voice_track.muted:
         return {}
-    subtitles = sorted(
-        (clip for clip in document.clips if clip.track_id == "subtitles" and clip.enabled and clip.segment_id),
+    voices = sorted(
+        (
+            clip for clip in document.clips
+            if clip.track_id == "voice" and clip.enabled and not clip.muted
+        ),
         key=lambda clip: (clip.start_ms, clip.clip_id),
     )
-    voices = {clip.segment_id: clip for clip in document.clips if clip.track_id == "voice" and clip.segment_id}
     requested = []
-    for index, subtitle in enumerate(subtitles):
-        clip = voices.get(subtitle.segment_id)
-        if clip is None or not clip.enabled or clip.muted:
-            continue
+    for index, clip in enumerate(voices):
         if range_ms is not None and (clip.start_ms + clip.duration_ms <= range_ms[0]
                                      or clip.start_ms >= range_ms[1]):
             continue
-        requested.append((index, subtitle, clip))
+        requested.append((index, clip))
     if not requested:
         return {}
 
     sources = {}
     unresolved = []
-    for index, subtitle, clip in requested:
-        if clip.metadata.get("state") == "stale" or clip.name != subtitle.name:
-            raise RuntimeError("Giọng đọc trên timeline không khớp phụ đề. Hãy tạo lại giọng trước khi xuất.")
+    for index, clip in requested:
+        key = str(clip.segment_id or clip.clip_id)
         asset = editor_documents.asset_by_id(document, clip.asset_id) if clip.asset_id else None
         if asset and asset.kind == "audio" and manual_artifacts.file_state(asset.path):
-            sources[subtitle.segment_id] = (str(asset.path), "")
+            sources[key] = (str(asset.path), "")
         else:
-            unresolved.append((index, subtitle))
+            unresolved.append((index, clip))
     if not unresolved:
         return sources
 
@@ -959,12 +958,23 @@ def _audible_manual_voice_sources(video, document, *, range_ms=None) -> dict[str
     # inspect the published manifest/cache when an asset is actually missing.
     published = published_voice_record(video, validate=True)
     published_segments = published_voice_source_segments(video, published, validate=True) if published else []
-    source_indices = voice_source_indices(video.video_id,
-        [{"segment_id": clip.segment_id, "text": clip.name, "start": clip.start_ms / 1000,
-          "end": (clip.start_ms + clip.duration_ms) / 1000} for clip in subtitles], published_segments)
+    source_indices = voice_source_indices(
+        video.video_id,
+        [
+            {
+                "segment_id": clip.segment_id,
+                "text": clip.name,
+                "start": clip.start_ms / 1000,
+                "end": (clip.start_ms + clip.duration_ms) / 1000,
+            }
+            for clip in voices
+        ],
+        published_segments,
+    )
     published_parts = Path(published["resolved_outputs"]["manifest"]).parent / "parts" if published else None
     signatures = None
-    for index, subtitle in unresolved:
+    for index, clip in unresolved:
+        key = str(clip.segment_id or clip.clip_id)
         source = ""
         dependency = ""
         if published_parts is not None:
@@ -975,9 +985,10 @@ def _audible_manual_voice_sources(video, document, *, range_ms=None) -> dict[str
                 dependency = str(published.get("artifact_id") or "")
         if not source:
             if signatures is None:
-                signatures = _voice_clip_signatures(video, [
-                    {"segment_id": clip.segment_id, "text": clip.name} for clip in subtitles
-                ])
+                signatures = _voice_clip_signatures(
+                    video,
+                    [{"segment_id": item.segment_id, "text": item.name} for item in voices],
+                )
             record = manual_artifacts.resolve(video.video_id, "tts_clip", signatures[index])
             candidate = str(((record or {}).get("resolved_outputs") or {}).get("audio") or "")
             if candidate and manual_artifacts.file_state(candidate):
@@ -987,7 +998,7 @@ def _audible_manual_voice_sources(video, document, *, range_ms=None) -> dict[str
             raise RuntimeError(
                 f"Thiếu âm thanh giọng đọc cho câu {index + 1}. Hãy tạo lại giọng trước khi xuất."
             )
-        sources[subtitle.segment_id] = (source, dependency)
+        sources[key] = (source, dependency)
     return sources
 
 
@@ -1073,6 +1084,35 @@ def audio_signature(video, *, validate: bool = True) -> str:
     )
 
 
+# Tạo payload chữ ký cho các lớp phủ ảnh/video đang bật để cache xuất video cập nhật khi lớp phủ thay đổi.
+def _overlay_signature_payload(editor_document) -> list[dict]:
+    if editor_document is None:
+        return []
+    visible = {track.track_id for track in editor_document.tracks if track.visible}
+    if "overlays" not in visible:
+        return []
+    assets = {asset.asset_id: asset for asset in editor_document.assets}
+    items = []
+    for clip in sorted(
+        (
+            item
+            for item in editor_document.clips
+            if item.track_id == "overlays" and item.enabled and item.clip_id != "watermark-1"
+        ),
+        key=lambda item: (int(item.z_index), item.start_ms, item.clip_id),
+    ):
+        asset = assets.get(clip.asset_id)
+        items.append({
+            "clip": clip.model_dump(),
+            "asset": {
+                "path": asset.path if asset else "",
+                "fingerprint": asset.fingerprint if asset else "",
+                "state": manual_artifacts.file_state(asset.path) if asset and asset.path else "",
+            },
+        })
+    return items
+
+
 def export_signature(video, *, validate: bool = True) -> str:
     subtitle = _current_subtitle_record(video, validate=validate)
     ocr = (
@@ -1099,7 +1139,7 @@ def export_signature(video, *, validate: bool = True) -> str:
             else []
         ),
         *(
-            ["voice-sync-v2", getattr(video, "voice_sync_mode", "speed_up_voice")]
+            ["voice-sync-v3", getattr(video, "voice_sync_mode", "speed_up_voice")]
             if getattr(video, "voice_sync_mode", "speed_up_voice") != "speed_up_voice"
             else []
         ),
@@ -1119,6 +1159,8 @@ def export_signature(video, *, validate: bool = True) -> str:
           if getattr(video, "watermark_position", None) and not getattr(video, "watermark_moving", True) else []),
         getattr(video, "subtitle_layout_override", False),
         result_segments.render_payload(editor_document),
+        *(["editor-overlays-v1", overlays_payload]
+          if (overlays_payload := _overlay_signature_payload(editor_document)) else []),
         getattr(video, "export_preset", "source"),
         *(["output-speed-v1", video.output_speed] if getattr(video, "output_speed", 1.0) != 1.0 else []),
         *_source_generation_token(video),
@@ -2414,7 +2456,12 @@ def _run_voice(video, reporter) -> None:
         }
         ready_segments = [item for index, item in enumerate(segments, 1)
                           if str(resolved_outputs.get(f"clip_{index}") or "")]
-        editor_documents.mark_voice_clips_ready(current, ready_segments, clip_paths)
+        editor_documents.mark_voice_clips_ready(
+            current,
+            ready_segments,
+            clip_paths,
+            replace_existing=(selection is None),
+        )
         if getattr(current, "voice_sync_mode", "speed_up_voice") == "smart_slowdown" and not any(
             not key for key in clip_signatures
         ):
@@ -2529,44 +2576,39 @@ def _compose_manual_audio(video, output_path: Path, work_dir: Path, reporter=Non
     segments_path = work_dir / "audio-segments.json"
     voice_parts = work_dir / "editor-voice-parts"
     voice_parts.mkdir(parents=True, exist_ok=True)
-    subtitle_clips = sorted(
+    subtitle_by_segment = {
+        clip.segment_id: clip
+        for clip in document.clips
+        if clip.track_id == "subtitles" and clip.enabled and clip.segment_id
+    }
+    voice_clips = sorted(
         (
             clip for clip in document.clips
-            if clip.track_id == "subtitles" and clip.enabled and clip.segment_id
+            if clip.track_id == "voice" and clip.enabled and not clip.muted
         ),
         key=lambda clip: (clip.start_ms, clip.clip_id),
     )
-    voice_by_segment = {
-        clip.segment_id: clip
-        for clip in document.clips
-        if clip.track_id == "voice" and clip.segment_id
-    }
     segments: list[dict[str, Any]] = []
-    for subtitle_clip in subtitle_clips:
-        stored = subtitle_clip.metadata.get("segment_payload")
+    voice_track_audible = track_audible("voice")
+    for voice_clip in voice_clips:
+        key = str(voice_clip.segment_id or voice_clip.clip_id)
+        subtitle_clip = subtitle_by_segment.get(voice_clip.segment_id) if voice_clip.segment_id else None
+        stored = subtitle_clip.metadata.get("segment_payload") if subtitle_clip is not None else None
         segment = dict(stored) if isinstance(stored, dict) else {}
         segment.update(
-            segment_id=subtitle_clip.segment_id,
-            text=subtitle_clip.name,
-            start=subtitle_clip.start_ms / 1000,
-            end=(subtitle_clip.start_ms + subtitle_clip.duration_ms) / 1000,
+            segment_id=key,
+            text=voice_clip.name or (subtitle_clip.name if subtitle_clip is not None else ""),
+            start=voice_clip.start_ms / 1000,
+            end=(voice_clip.start_ms + voice_clip.duration_ms) / 1000,
+            _voice_enabled=voice_track_audible,
+            _voice_volume_percent=voice_clip.volume_percent,
+            _voice_fade_in_ms=voice_clip.fade_in_ms,
+            _voice_fade_out_ms=voice_clip.fade_out_ms,
         )
-        voice_clip = voice_by_segment.get(subtitle_clip.segment_id)
-        voice_enabled = bool(
-            track_audible("voice")
-            and voice_clip
-            and voice_clip.enabled
-            and not voice_clip.muted
-        )
-        segment["_voice_enabled"] = voice_enabled
-        if voice_clip:
-            segment["start"] = voice_clip.start_ms / 1000
-            segment["end"] = (voice_clip.start_ms + voice_clip.duration_ms) / 1000
-            segment["_voice_volume_percent"] = voice_clip.volume_percent
-            segment["_voice_fade_in_ms"] = voice_clip.fade_in_ms
-            segment["_voice_fade_out_ms"] = voice_clip.fade_out_ms
-            if bool(segment.get("timeline_edited")) or voice_clip.duration_ms != subtitle_clip.duration_ms:
-                segment["fit_voice_to_timing"] = True
+        if bool(segment.get("timeline_edited")) or (
+            subtitle_clip is not None and voice_clip.duration_ms != subtitle_clip.duration_ms
+        ):
+            segment["fit_voice_to_timing"] = True
         if range_ms is not None and (float(segment["end"]) * 1000 <= range_ms[0]
                                     or float(segment["start"]) * 1000 >= range_ms[1]):
             segment["_voice_enabled"] = False
@@ -2589,20 +2631,47 @@ def _compose_manual_audio(video, output_path: Path, work_dir: Path, reporter=Non
 
     segments_path.write_text(json.dumps(segments, ensure_ascii=False), encoding="utf-8")
 
-    source_clip = next(
-        (clip for clip in document.clips if clip.track_id == "source-audio" and clip.enabled),
-        None,
+    source_clips = sorted(
+        (clip for clip in document.clips if clip.track_id == "source-audio" and clip.enabled and not clip.muted),
+        key=lambda item: (item.start_ms, item.clip_id),
     )
-    source_volume = source_clip.volume_percent if source_clip else video.original_video_volume
-    source_enabled = bool(
-        track_audible("source-audio") and source_clip and not source_clip.muted
+    source_clip = source_clips[0] if source_clips else None
+    source_volume = 100 if range_ms is not None else (source_clip.volume_percent if source_clip else video.original_video_volume)
+    source_enabled = bool(track_audible("source-audio") and source_clips)
+    source_audio_clip_specs = [
+        {
+            "start_ms": clip.start_ms,
+            "duration_ms": clip.duration_ms,
+            "source_in_ms": clip.source_in_ms,
+            "volume_percent": clip.volume_percent,
+            "fade_in_ms": clip.fade_in_ms,
+            "fade_out_ms": clip.fade_out_ms,
+        }
+        for clip in source_clips
+    ] if source_enabled and range_ms is None else None
+    music_clips = sorted(
+        (clip for clip in document.clips if clip.track_id == "music" and clip.enabled and not clip.muted),
+        key=lambda item: (item.start_ms, item.clip_id),
     )
-    music_clip = next(
-        (clip for clip in document.clips if clip.track_id == "music" and clip.enabled),
-        None,
-    )
-    music_asset = editor_documents.asset_by_id(document, music_clip.asset_id) if music_clip else None
-    music_path = str(music_asset.path) if music_asset and track_audible("music") and not music_clip.muted else ""
+    music_clip_specs = []
+    if track_audible("music"):
+        for clip in music_clips:
+            asset = editor_documents.asset_by_id(document, clip.asset_id)
+            path = str(asset.path) if asset and asset.path else ""
+            if not path:
+                continue
+            music_clip_specs.append({
+                "path": path,
+                "start_ms": clip.start_ms,
+                "duration_ms": clip.duration_ms,
+                "source_in_ms": clip.source_in_ms,
+                "volume_percent": clip.volume_percent,
+                "loop": clip.loop,
+                "fade_in_ms": clip.fade_in_ms,
+                "fade_out_ms": clip.fade_out_ms,
+            })
+    music_clip = music_clips[0] if music_clips else None
+    music_path = music_clip_specs[0]["path"] if music_clip_specs else ""
 
     # Edit the source bed first. Voice and music use sequence timestamps and
     # must never be trimmed again with source-file coordinates.
@@ -2643,6 +2712,8 @@ def _compose_manual_audio(video, output_path: Path, work_dir: Path, reporter=Non
         ducking_attack_ms=document.audio_ducking_attack_ms,
         ducking_release_ms=document.audio_ducking_release_ms,
         timeline_duration_ms=document.sequence.duration_ms,
+        source_audio_clips=source_audio_clip_specs,
+        background_music_clips=music_clip_specs,
         **({"range_ms": range_ms,
             "process_registry_id": process_id} if range_ms is not None else {}),
     )
@@ -2762,6 +2833,7 @@ def _run_export(video, reporter) -> None:
                     intervals = []
             intervals = map_source_intervals(editor_document, intervals)
             export_ocr_region = _ocr_region(video)
+            render_document = editor_document
             if getattr(video, "voice_sync_mode", "speed_up_voice") == "smart_slowdown" and subtitle:
                 tts_record = manual_artifacts.active(video, "tts_manifest")
                 resolved_tts = dict((tts_record or {}).get("resolved_outputs") or {})
@@ -2774,6 +2846,7 @@ def _run_export(video, reporter) -> None:
                 seg_file = str(subtitle.get("resolved_outputs", {}).get("segments") or "")
                 if voice_dir and os.path.isdir(voice_dir) and seg_file and os.path.isfile(seg_file):
                     from icebearsub.pipeline.voice_sync import (
+                        map_editor_document,
                         map_intervals,
                         map_time,
                         measure_trimmed_voice_durations_ms,
@@ -2831,6 +2904,8 @@ def _run_export(video, reporter) -> None:
                                             "duration_ms": new_end_ms - new_start_ms,
                                         })
                                     export_ocr_region = {**export_ocr_region, "treatment_layers": mapped_layers}
+                            # Ánh xạ EditorDocument sang trục thời gian đã kéo chậm để render_video không cắt theo thời lượng gốc.
+                            render_document = map_editor_document(editor_document, plan)
                         render_audio = str(staging / "smart-sync-audio.wav")
                         build_audio_timeline(
                             str(mapped_seg_path),
@@ -2886,7 +2961,7 @@ def _run_export(video, reporter) -> None:
                 encoding_quality=encoding_quality,
                 export_preset=export_preset,
                 output_speed=getattr(video, "output_speed", 1.0),
-                editor_document=editor_document,
+                editor_document=render_document,
             )
             reporter.update(91, "manual_export", "Đang ghép các lớp hình ảnh")
             finished = str(staging / "video-base.mp4")

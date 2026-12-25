@@ -875,6 +875,16 @@ class ProjectImportController:
         )
         return os.path.abspath(path) if path else ""
 
+    # Mở hộp thoại chọn tệp ảnh từ máy tính để chèn ghép vào video trong Manual Editor.
+    def choose_overlay_image(self) -> str:
+        path, _ = QFileDialog.getOpenFileName(
+            None,
+            "Chọn ảnh để ghép vào video",
+            self._media_dialog_directory(),
+            "Tệp ảnh (*.png *.jpg *.jpeg *.webp *.bmp);;Tất cả tệp (*.*)",
+        )
+        return os.path.abspath(path) if path else ""
+
     def choose_watermark_video(self) -> str:
         path, _ = QFileDialog.getOpenFileName(
             None,

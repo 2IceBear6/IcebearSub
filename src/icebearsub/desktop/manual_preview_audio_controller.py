@@ -51,12 +51,14 @@ class IndexedAudioTracks(list):
         super().__init__(dict(track) for track in tracks)
         intervals = []
         for track in self:
+            source_offset = max(0, int(track.get("source_offset") or 0))
             length = len(track["samples"])
+            available = length if track.get("loop") else max(0, length - source_offset)
             duration = int(track.get("duration_frames") or 0)
-            end = duration or (float("inf") if track.get("loop") else length)
+            end = duration or (float("inf") if track.get("loop") else available)
             if not track.get("loop"):
-                end = min(end, length)
-            if length:
+                end = min(end, available)
+            if length and end > 0:
                 intervals.append((track["start"], track["start"] + end, track))
             if track.get("duck_ranges"):
                 attack = max(1, int(track.get("duck_attack_frames") or 1))
@@ -80,22 +82,23 @@ def mix_frames(tracks, cursor, count, volumes, muted_ids=frozenset()):
         samples = track["samples"]
         if len(samples) == 0:
             continue
+        source_offset = max(0, int(track.get("source_offset") or 0))
         offset = cursor - track["start"]
         begin = max(0, -offset)
         clip_frames = int(track.get("duration_frames") or 0)
         if clip_frames and offset >= clip_frames:
             continue
-        end = count if track.get("loop") else min(count, len(samples) - offset)
+        end = count if track.get("loop") else min(count, len(samples) - source_offset - offset)
         if clip_frames:
             end = min(end, clip_frames - offset)
         if end <= begin:
             continue
         gain = float(volumes[track["kind"]]) * float(track.get("gain", 1.0))
         if track.get("loop"):
-            indices = np.arange(offset + begin, offset + end) % len(samples)
+            indices = (source_offset + np.arange(offset + begin, offset + end)) % len(samples)
             chunk = samples[indices].astype(np.float32)
         else:
-            chunk = samples[offset + begin:offset + end].astype(np.float32)
+            chunk = samples[source_offset + offset + begin:source_offset + offset + end].astype(np.float32)
         local = np.arange(offset + begin, offset + end, dtype=np.float32)
         envelope = np.full((end - begin,), gain, dtype=np.float32)
         fade_in = int(track.get("fade_in_frames") or 0)
@@ -686,7 +689,7 @@ class ManualPreviewAudioController(QObject):
         asset_inputs = {}
         if document:
             for clip in audio_clips:
-                if clip.track_id not in {"music", "overlays"}:
+                if clip.track_id not in {"music", "overlays", "voice"}:
                     continue
                 asset = editor_documents.asset_by_id(document, clip.asset_id)
                 if asset:
@@ -731,9 +734,8 @@ class ManualPreviewAudioController(QObject):
             },
         )
         key = hashlib.sha256(json.dumps(config, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
-        current = {str(s.get("segment_id", index)): str(s.get("text", "")) for index, s in enumerate(segments)}
-        muted_ids = {t["id"] for t in self._tracks if t["kind"] == "voice"
-                     and (not voice_enabled or current.get(t["id"]) != t.get("text"))}
+        # Giữ nguyên giọng đã tạo khi sửa hoặc xóa phụ đề; chỉ tắt tiếng khi track voice bị tắt.
+        muted_ids = {t["id"] for t in self._tracks if t["kind"] == "voice" and not voice_enabled}
         if muted_ids != self._muted_ids and self._tempo_stream is not None:
             self.seek(self._position_seconds)
         self._muted_ids = muted_ids
@@ -759,14 +761,18 @@ class ManualPreviewAudioController(QObject):
                     return generation, [], ""
                 from icebearsub.pipeline.voice_sync import render_time_stretched_audio, resolve_manual_smart_sync
 
-                source_video_path = manual_tools._video_input(video)
+                try:
+                    source_video_path = manual_tools._video_input(video)
+                except (FileNotFoundError, OSError, ValueError):
+                    source_video_path = ""
                 sync_result = resolve_manual_smart_sync(
                     video,
                     segments,
                     source_duration_s=(document.sequence.duration_ms / 1000.0 if document else 0.0),
                     source_path=source_video_path or background or "",
                 )
-                if sync_result and sync_result.plan.has_video_slowdown and background:
+                has_slowdown = bool(sync_result and sync_result.plan.has_video_slowdown)
+                if has_slowdown and background:
                     sync_audio_dir = Path(background).parent / "smart-sync-preview"
                     sync_audio_dir.mkdir(parents=True, exist_ok=True)
                     sync_bg_path = sync_audio_dir / f"bg-{sync_result.signature}.wav"
@@ -797,62 +803,109 @@ class ManualPreviewAudioController(QObject):
                         return True
                     return track.visible and not track.muted
 
-                source_clip = next(
-                    (clip for clip in document.clips if clip.track_id == "source-audio" and clip.enabled),
-                    None,
-                ) if document else None
-                if background and audible("source-audio") and not (source_clip and source_clip.muted):
+                source_clips = sorted(
+                    (clip for clip in document.clips if clip.track_id == "source-audio" and clip.enabled and not clip.muted),
+                    key=lambda item: (item.start_ms, item.clip_id),
+                ) if document else []
+                if background and audible("source-audio") and (document is None or source_clips):
                     try:
                         source_samples = self._decode(background, generation=generation)
-                        if document:
+                        if document and not has_slowdown:
                             source_samples = apply_source_decisions(
                                 source_samples,
                                 [item.model_dump() for item in document.sequence.edit_decisions],
                                 allocate=self._allocate_pcm,
                             )
                         baseline = max(1, int(video.original_video_volume or 100))
-                        tracks.append({
-                            "id": "source",
-                            "kind": "source",
-                            "start": int((source_clip.start_ms if source_clip else 0) * RATE / 1000),
-                            "duration_frames": int(
-                                (source_clip.duration_ms if source_clip else len(source_samples) * 1000 // RATE)
-                                * RATE / 1000
-                            ),
-                            "gain": (source_clip.volume_percent / baseline) if source_clip else 1.0,
-                            "fade_in_frames": int(
-                                (source_clip.fade_in_ms if source_clip else 0) * RATE / 1000
-                            ),
-                            "fade_out_frames": int(
-                                (source_clip.fade_out_ms if source_clip else 0) * RATE / 1000
-                            ),
-                            "samples": source_samples,
-                        })
+                        if document is None:
+                            tracks.append({
+                                "id": "source",
+                                "kind": "source",
+                                "start": 0,
+                                "duration_frames": len(source_samples),
+                                "gain": 1.0,
+                                "fade_in_frames": 0,
+                                "fade_out_frames": 0,
+                                "samples": source_samples,
+                            })
+                        else:
+                            for source_clip in source_clips:
+                                if has_slowdown:
+                                    from icebearsub.pipeline.voice_sync import map_time
+
+                                    src_start_ms = int(round(map_time(source_clip.start_ms / 1000.0, sync_result.plan) * 1000))
+                                    src_end_ms = int(round(map_time((source_clip.start_ms + source_clip.duration_ms) / 1000.0, sync_result.plan) * 1000))
+                                    src_in_ms = int(round(map_time(source_clip.source_in_ms / 1000.0, sync_result.plan) * 1000))
+                                    src_dur_frames = max(0, int((src_end_ms - src_start_ms) * RATE / 1000))
+                                else:
+                                    src_start_ms = source_clip.start_ms
+                                    src_in_ms = source_clip.source_in_ms
+                                    src_dur_frames = int(source_clip.duration_ms * RATE / 1000)
+                                tracks.append({
+                                    "id": f"source:{source_clip.clip_id}",
+                                    "kind": "source",
+                                    "start": int(src_start_ms * RATE / 1000),
+                                    "source_offset": int(max(0, src_in_ms) * RATE / 1000),
+                                    "duration_frames": src_dur_frames,
+                                    "gain": source_clip.volume_percent / baseline,
+                                    "fade_in_frames": int(source_clip.fade_in_ms * RATE / 1000),
+                                    "fade_out_frames": int(source_clip.fade_out_ms * RATE / 1000),
+                                    "samples": source_samples,
+                                })
                     except subprocess.CalledProcessError:
                         pass  # A silent source video is valid.
-                music_clip = next(
-                    (clip for clip in document.clips if clip.track_id == "music" and clip.enabled),
-                    None,
-                ) if document else None
-                music_asset = editor_documents.asset_by_id(document, music_clip.asset_id) \
-                    if document and music_clip else None
-                music = str(music_asset.path) if music_asset else str((video.files or {}).get("background_music") or "")
-                if music and audible("music") and not (music_clip and music_clip.muted):
-                    music_samples = self._decode(music, generation=generation)
-                    source_in = int((music_clip.source_in_ms if music_clip else 0) * RATE / 1000)
-                    music_samples = music_samples[source_in:]
+                music_clips = sorted(
+                    (clip for clip in document.clips if clip.track_id == "music" and clip.enabled and not clip.muted),
+                    key=lambda item: (item.start_ms, item.clip_id),
+                ) if document else []
+                if audible("music"):
+                    decoded_music_cache: dict[str, object] = {}
                     baseline = max(1, int(video.background_music_volume or 100))
-                    tracks.append({
-                        "id": "music",
-                        "kind": "music",
-                        "start": int((music_clip.start_ms if music_clip else 0) * RATE / 1000),
-                        "loop": bool(music_clip.loop) if music_clip else True,
-                        "gain": (music_clip.volume_percent / baseline) if music_clip else 1.0,
-                        "duration_frames": int((music_clip.duration_ms if music_clip else 0) * RATE / 1000),
-                        "fade_in_frames": int((music_clip.fade_in_ms if music_clip else 0) * RATE / 1000),
-                        "fade_out_frames": int((music_clip.fade_out_ms if music_clip else 0) * RATE / 1000),
-                        "samples": music_samples,
-                    })
+                    if document is None:
+                        music = str((video.files or {}).get("background_music") or "")
+                        if music:
+                            music_samples = self._decode(music, generation=generation)
+                            tracks.append({
+                                "id": "music",
+                                "kind": "music",
+                                "start": 0,
+                                "loop": True,
+                                "gain": 1.0,
+                                "duration_frames": 0,
+                                "fade_in_frames": 0,
+                                "fade_out_frames": 0,
+                                "samples": music_samples,
+                            })
+                    else:
+                        for music_clip in music_clips:
+                            music_asset = editor_documents.asset_by_id(document, music_clip.asset_id)
+                            music = str(music_asset.path) if music_asset else str((video.files or {}).get("background_music") or "")
+                            if not music:
+                                continue
+                            if music not in decoded_music_cache:
+                                decoded_music_cache[music] = self._decode(music, generation=generation)
+                            music_samples = decoded_music_cache[music]
+                            if has_slowdown:
+                                from icebearsub.pipeline.voice_sync import map_time
+
+                                mus_start_ms = int(round(map_time(music_clip.start_ms / 1000.0, sync_result.plan) * 1000))
+                                mus_end_ms = int(round(map_time((music_clip.start_ms + music_clip.duration_ms) / 1000.0, sync_result.plan) * 1000))
+                                mus_dur_ms = max(0, mus_end_ms - mus_start_ms)
+                            else:
+                                mus_start_ms = music_clip.start_ms
+                                mus_dur_ms = music_clip.duration_ms
+                            tracks.append({
+                                "id": f"music:{music_clip.clip_id}",
+                                "kind": "music",
+                                "start": int(mus_start_ms * RATE / 1000),
+                                "source_offset": int(max(0, music_clip.source_in_ms) * RATE / 1000),
+                                "loop": bool(music_clip.loop),
+                                "gain": music_clip.volume_percent / baseline,
+                                "duration_frames": int(mus_dur_ms * RATE / 1000),
+                                "fade_in_frames": int(music_clip.fade_in_ms * RATE / 1000),
+                                "fade_out_frames": int(music_clip.fade_out_ms * RATE / 1000),
+                                "samples": music_samples,
+                            })
                 overlay_track = editor_tracks.get("overlays")
                 overlay_audible = bool(
                     document
@@ -920,48 +973,139 @@ class ManualPreviewAudioController(QObject):
                     voice_starts = sorted({int(round(float(item["start"]) * 1000)) for item in mapped_segments})
                     video_end = max(video_end, int(round(sync_result.plan.total_output_duration_s * 1000)))
                 voice_plans = []
-                for index, segment in enumerate(segments):
-                    if generation != self._generation:
-                        return generation, [], ""
-                    voice_clip = voice_by_segment.get(str(segment.get("segment_id") or ""))
-                    if document and (
-                        not audible("voice") or not voice_clip or not voice_clip.enabled or voice_clip.muted
-                    ):
-                        continue
-                    source_index = source_indices.get(index)
-                    if source_index is None or not voice_segment_is_compatible(
-                        segment, source_segments[source_index], multiple
-                    ):
-                        continue
-                    signature = signatures[source_index] if source_index < len(signatures) else ""
-                    clip_path = str(clip_outputs.get(f"clip_{source_index + 1}") or "")
-                    if not clip_path:
-                        continue
-                    from icebearsub.pipeline.audio_timeline import _segment_slot_end_ms
-                    if mapped_segments is not None:
-                        start = int(round(float(mapped_segments[index]["start"]) * 1000))
-                        end = int(round(float(mapped_segments[index]["end"]) * 1000))
-                        duration = max(0, end - start)
-                    else:
-                        start = voice_clip.start_ms if voice_clip else int(segment["start"] * 1000)
-                        end = start + (voice_clip.duration_ms if voice_clip else int(
-                            (segment["end"] - segment["start"]) * 1000))
-                        next_index = bisect.bisect_right(voice_starts, start)
-                        next_start = voice_starts[next_index] if next_index < len(voice_starts) else video_end
-                        duration = _segment_slot_end_ms(start, end, next_start, video_end,
-                                                       is_last=next_start >= video_end) - start
-                    if duration <= 0:
-                        continue
-                    baseline = max(1, int(video.tts_volume or 100))
-                    track = {"id": str(segment.get("segment_id", index)), "kind": "voice",
-                        "text": str(segment.get("text", "")), "signature": signature,
-                        "start": start * RATE // 1000,
-                        "gain": (voice_clip.volume_percent / baseline) if voice_clip else 1.0,
-                        "duration_frames": duration * RATE // 1000,
-                        "fade_in_frames": int((voice_clip.fade_in_ms if voice_clip else 0) * RATE / 1000),
-                        "fade_out_frames": int((voice_clip.fade_out_ms if voice_clip else 0) * RATE / 1000)}
-                    voice_plans.append((index, track, (clip_path, duration,
-                                                      bool(segment.get("fit_voice_to_timing")), signature)))
+                from icebearsub.pipeline.audio_timeline import _segment_slot_end_ms
+                baseline = max(1, int(video.tts_volume or 100))
+                if document:
+                    if audible("voice"):
+                        active_voice_clips = sorted(
+                            (
+                                clip for clip in document.clips
+                                if clip.track_id == "voice" and clip.enabled and not clip.muted
+                            ),
+                            key=lambda clip: (clip.start_ms, clip.clip_id),
+                        )
+                        segment_by_id = {
+                            str(seg.get("segment_id") or ""): seg
+                            for seg in segments
+                            if seg.get("segment_id")
+                        }
+                        mapped_by_id = (
+                            {
+                                str(item.get("segment_id") or ""): item
+                                for item in mapped_segments
+                                if item.get("segment_id")
+                            }
+                            if mapped_segments is not None
+                            else {}
+                        )
+                        source_index_by_id = {
+                            str(seg.get("segment_id") or ""): idx
+                            for idx, seg in enumerate(source_segments)
+                            if seg.get("segment_id")
+                        }
+                        voice_rows = [
+                            {
+                                "segment_id": clip.segment_id,
+                                "text": clip.name,
+                                "start": clip.start_ms / 1000.0,
+                                "end": (clip.start_ms + clip.duration_ms) / 1000.0,
+                            }
+                            for clip in active_voice_clips
+                        ]
+                        clip_source_indices = voice_source_indices(video.video_id, voice_rows, source_segments)
+                        voice_starts = sorted({clip.start_ms for clip in active_voice_clips})
+                        for index, voice_clip in enumerate(active_voice_clips):
+                            if generation != self._generation:
+                                return generation, [], ""
+                            seg_id = str(voice_clip.segment_id or "")
+                            asset = (
+                                editor_documents.asset_by_id(document, voice_clip.asset_id)
+                                if voice_clip.asset_id
+                                else None
+                            )
+                            clip_path = ""
+                            if asset and asset.kind == "audio" and asset.path and os.path.isfile(asset.path):
+                                clip_path = str(asset.path)
+                            source_index = source_index_by_id.get(seg_id)
+                            if source_index is None:
+                                source_index = clip_source_indices.get(index)
+                            if not clip_path and source_index is not None:
+                                clip_path = str(clip_outputs.get(f"clip_{source_index + 1}") or "")
+                            if not clip_path:
+                                continue
+                            signature = (
+                                signatures[source_index]
+                                if source_index is not None and source_index < len(signatures)
+                                else str((asset.fingerprint if asset else "") or voice_clip.asset_id or clip_path)
+                            )
+                            mapped_item = mapped_by_id.get(seg_id)
+                            if mapped_item is not None:
+                                start = int(round(float(mapped_item["start"]) * 1000))
+                                end = int(round(float(mapped_item["end"]) * 1000))
+                                duration = max(0, end - start)
+                            else:
+                                start = voice_clip.start_ms
+                                end = start + voice_clip.duration_ms
+                                next_index = bisect.bisect_right(voice_starts, start)
+                                next_start = voice_starts[next_index] if next_index < len(voice_starts) else video_end
+                                duration = _segment_slot_end_ms(
+                                    start, end, next_start, video_end,
+                                    is_last=next_start >= video_end,
+                                ) - start
+                            if duration <= 0:
+                                continue
+                            current_seg = segment_by_id.get(seg_id) or {}
+                            track = {
+                                "id": seg_id or voice_clip.clip_id,
+                                "kind": "voice",
+                                "text": str(voice_clip.name or current_seg.get("text") or ""),
+                                "signature": signature,
+                                "start": start * RATE // 1000,
+                                "gain": voice_clip.volume_percent / baseline,
+                                "duration_frames": duration * RATE // 1000,
+                                "fade_in_frames": int(voice_clip.fade_in_ms * RATE / 1000),
+                                "fade_out_frames": int(voice_clip.fade_out_ms * RATE / 1000),
+                            }
+                            voice_plans.append((
+                                index,
+                                track,
+                                (clip_path, duration, bool(current_seg.get("fit_voice_to_timing")), signature),
+                            ))
+                else:
+                    for index, segment in enumerate(segments):
+                        if generation != self._generation:
+                            return generation, [], ""
+                        source_index = source_indices.get(index)
+                        if source_index is None or not voice_segment_is_compatible(
+                            segment, source_segments[source_index], multiple
+                        ):
+                            continue
+                        signature = signatures[source_index] if source_index < len(signatures) else ""
+                        clip_path = str(clip_outputs.get(f"clip_{source_index + 1}") or "")
+                        if not clip_path:
+                            continue
+                        if mapped_segments is not None:
+                            start = int(round(float(mapped_segments[index]["start"]) * 1000))
+                            end = int(round(float(mapped_segments[index]["end"]) * 1000))
+                            duration = max(0, end - start)
+                        else:
+                            start = int(segment["start"] * 1000)
+                            end = start + int((segment["end"] - segment["start"]) * 1000)
+                            next_index = bisect.bisect_right(voice_starts, start)
+                            next_start = voice_starts[next_index] if next_index < len(voice_starts) else video_end
+                            duration = _segment_slot_end_ms(start, end, next_start, video_end,
+                                                           is_last=next_start >= video_end) - start
+                        if duration <= 0:
+                            continue
+                        track = {"id": str(segment.get("segment_id", index)), "kind": "voice",
+                            "text": str(segment.get("text", "")), "signature": signature,
+                            "start": start * RATE // 1000,
+                            "gain": 1.0,
+                            "duration_frames": duration * RATE // 1000,
+                            "fade_in_frames": 0,
+                            "fade_out_frames": 0}
+                        voice_plans.append((index, track, (clip_path, duration,
+                                                          bool(segment.get("fit_voice_to_timing")), signature)))
                 for batch_start in range(0, len(voice_plans), 8):
                     batch = voice_plans[batch_start:batch_start + 8]
                     prepared = self._prefetch_voice_pcm([request for _index, _track, request in batch], generation)
@@ -1005,15 +1149,19 @@ class ManualPreviewAudioController(QObject):
             if (decision.source_start_ms or decision.sequence_start_ms or
                     abs(document.sequence.duration_ms - decision.source_end_ms) > 250):
                 return ""
+            source_audio_count = 0
             for clip in document.clips:
                 if not clip.enabled:
                     continue
                 if clip.track_id == "music" or (clip.track_id == "overlays" and clip.kind == "video"):
                     return ""
-                if clip.track_id == "source-audio" and (
-                        clip.start_ms or clip.source_in_ms or clip.fade_in_ms or clip.fade_out_ms or
-                        abs(clip.duration_ms - document.sequence.duration_ms) > 250):
-                    return ""
+                if clip.track_id == "source-audio":
+                    source_audio_count += 1
+                    if (clip.start_ms or clip.source_in_ms or clip.fade_in_ms or clip.fade_out_ms or
+                            abs(clip.duration_ms - document.sequence.duration_ms) > 250):
+                        return ""
+            if source_audio_count != 1:
+                return ""
         path = next((str(files[name]) for name in ("video_input", "input_video", "input")
                      if files.get(name)), "")
         return path if path and Path(path).is_file() else ""

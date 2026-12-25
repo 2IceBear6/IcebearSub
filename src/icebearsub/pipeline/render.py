@@ -2065,7 +2065,14 @@ def render_video(
     if editor_document is not None:
         from icebearsub.pipeline.sequence_compiler import _active_overlays, apply_overlays
         if _active_overlays(editor_document):
-            plan = apply_overlays(video_path, output_path, editor_document, process_key, _return_graph=True)
+            plan = apply_overlays(
+                video_path,
+                output_path,
+                editor_document,
+                process_key,
+                canvas_dimensions=(subtitle_width, subtitle_height),
+                _return_graph=True,
+            )
             if isinstance(plan, dict):
                 import re
                 first_overlay_input = 3 if use_media_watermark else 2

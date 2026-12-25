@@ -359,9 +359,16 @@ def _export_editor_range(video, destination, range_ms, *, overwrite, cancel, pro
     document = editor_documents.load(video.video_id)
     if document is None:
         raise ValueError("Editor document is unavailable.")
+    max_duration_ms = document.sequence.duration_ms
+    if getattr(video, "voice_sync_mode", "speed_up_voice") == "smart_slowdown":
+        from icebearsub.pipeline.voice_sync import resolve_video_smart_sync
+
+        resolved_sync = resolve_video_smart_sync(video)
+        if resolved_sync and resolved_sync.plan.has_video_slowdown:
+            max_duration_ms = max(max_duration_ms, int(round(resolved_sync.plan.total_output_duration_s * 1000)))
     start, end = range_ms
     if (not isinstance(start, int) or not isinstance(end, int) or start < 0
-            or end - start < 80 or end > document.sequence.duration_ms):
+            or end - start < 80 or end > max_duration_ms):
         raise ValueError("Invalid result segment boundaries.")
     if token.is_set():
         raise ExportCancelled("Export cancelled.")

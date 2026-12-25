@@ -202,10 +202,9 @@ def test_legacy_split_source_is_read_only_for_boundary_trim():
 
 
 @pytest.mark.parametrize("label", [
-    "split_source", "duplicate_clip", "ripple_delete",
-    "add_overlay", "add_overlay_from_asset", "set_keyframe",
-    "move_keyframe", "remove_keyframe", "add_marker", "move_marker",
-    "update_marker", "remove_marker",
+    "split_source", "ripple_delete",
+    "set_keyframe", "move_keyframe", "remove_keyframe",
+    "add_marker", "move_marker", "update_marker", "remove_marker",
 ])
 def test_retired_authoring_commands_are_rejected_before_document_access(label):
     host = SimpleNamespace()
@@ -264,6 +263,7 @@ def test_export_preflight_allows_partial_video_when_resources_exist(tmp_path):
     assert result["requiredBytes"] > 0
 
 
+# Kiểm tra tách phụ đề vẫn giữ nguyên clip giọng đã tạo thay vì tắt giọng cũ.
 def test_split_subtitle_creates_two_stale_voice_clips_without_running_tts():
     document = EditorDocument(
         video_id="manual-1",
@@ -277,7 +277,7 @@ def test_split_subtitle_creates_two_stale_voice_clips_without_running_tts():
                 segment_id="a", name="Xin chào Việt Nam", start_ms=500, duration_ms=2000),
             EditorClip(clip_id="voice-a", track_id="voice", kind="voice",
                 segment_id="a", name="Xin chào Việt Nam", start_ms=500,
-                duration_ms=2000, enabled=True),
+                duration_ms=2000, enabled=True, metadata={"state": "ready"}),
         ],
     )
     host = SimpleNamespace(
@@ -292,14 +292,16 @@ def test_split_subtitle_creates_two_stale_voice_clips_without_running_tts():
         (clip for clip in document.clips if clip.track_id == "subtitles"),
         key=lambda clip: clip.start_ms,
     )
-    voices = [clip for clip in document.clips if clip.track_id == "voice"]
+    voices = {clip.segment_id: clip for clip in document.clips if clip.track_id == "voice"}
     assert created
     assert [clip.duration_ms for clip in subtitles] == [1000, 1000]
     assert " ".join(clip.name for clip in subtitles) == "Xin chào Việt Nam"
     assert len(voices) == 2
-    assert all(not clip.enabled and clip.metadata["state"] == "stale" for clip in voices)
+    assert voices["a"].enabled and voices["a"].metadata["state"] == "ready"
+    assert not voices[created].enabled and voices[created].metadata["state"] == "stale"
 
 
+# Kiểm tra thay thế chữ phụ đề không làm mất giọng cũ của đoạn đã tạo giọng.
 def test_replace_subtitle_text_is_one_mutation_and_invalidates_only_matching_voice():
     document = EditorDocument(
         video_id="manual-1",
@@ -350,7 +352,7 @@ def test_replace_subtitle_text_is_one_mutation_and_invalidates_only_matching_voi
     assert labels == ["replace_subtitle_text"]
     assert subtitle_a.name == "Chào bạn"
     assert subtitle_a.metadata["segment_payload"]["revision"] == 5
-    assert not voice_a.enabled and voice_a.metadata["state"] == "stale"
+    assert voice_a.enabled and voice_a.metadata["state"] == "ready"
     assert voice_b.enabled and voice_b.metadata["state"] == "ready"
 
 
@@ -603,7 +605,7 @@ def test_subtitle_sync_restores_voice_on_undo_and_marks_redo_stale(tmp_path, leg
         with patch.object(editor_documents, "ensure", return_value=restored):
             redo = editor_documents.sync_subtitle_clips(video, [{**undone[0], "text": "Đã sửa", "revision": 3}])
         clip = next(c for c in redo.clips if c.track_id == "voice")
-        assert not clip.enabled and not clip.asset_id and clip.metadata["state"] == "stale"
+        assert clip.enabled and clip.asset_id == "voice-asset-a" and clip.metadata["state"] == "ready"
     assert document.clips[0].name == "Đã sửa"  # Do not mutate history snapshots.
 
 
@@ -706,9 +708,9 @@ def test_existing_document_disables_voice_whose_text_no_longer_matches(tmp_path)
         reconciled = editor_documents._reconcile_media_assets(video, document)
 
     voice = next(clip for clip in reconciled.clips if clip.clip_id == "voice-a")
-    assert not voice.enabled
-    assert voice.asset_id == ""
-    assert voice.metadata["state"] == "stale"
+    assert voice.enabled
+    assert voice.asset_id == "voice-asset-a"
+    assert voice.metadata["state"] == "ready"
 
 
 def test_legacy_split_source_cannot_be_ripple_deleted_in_new_editor():
@@ -730,8 +732,8 @@ def test_legacy_split_source_cannot_be_ripple_deleted_in_new_editor():
                 segment_id="a", name="Trong vùng cắt", start_ms=2200, duration_ms=500,
             ),
             EditorClip(
-                clip_id="overlay-a", track_id="overlays", kind="image",
-                name="Sau vùng cắt", start_ms=4000, duration_ms=1000,
+                clip_id="watermark-1", track_id="overlays", kind="text",
+                name="Watermark", start_ms=0, duration_ms=6000,
             ),
         ],
     )
@@ -749,7 +751,7 @@ def test_legacy_split_source_cannot_be_ripple_deleted_in_new_editor():
     before = document.model_dump()
     host = SimpleNamespace(_manual_editor_document=SimpleNamespace(document_object=document))
     assert not IcebearSubController.removeClips(host, ["source-b"], True)
-    assert not IcebearSubController.removeClips(host, ["overlay-a"], False)
+    assert not IcebearSubController.removeClips(host, ["watermark-1"], False)
     assert document.model_dump() == before
 
 
@@ -870,10 +872,100 @@ def test_sync_subtitle_keeps_full_payload_and_invalidates_only_changed_voice():
 
     voices = {clip.segment_id: clip for clip in synced.clips if clip.track_id == "voice"}
     subtitles = {clip.segment_id: clip for clip in synced.clips if clip.track_id == "subtitles"}
-    assert voices["a"].enabled is False
+    assert voices["a"].enabled is True
     assert voices["b"].enabled is True
     assert subtitles["a"].metadata["segment_payload"]["words"][0]["word"] == "A"
     assert subtitles["b"].start_ms == 1500
+
+
+# Kiểm tra xóa phụ đề và sửa phụ đề vẫn giữ nguyên giọng cũ, chỉ xóa/thay thế khi tạo lại giọng toàn bộ.
+def test_delete_and_edit_subtitle_keep_voice_until_regenerated(tmp_path):
+    from icebearsub.pipeline import manual_tools
+
+    audio_a = tmp_path / "voice-a.mp3"
+    audio_b = tmp_path / "voice-b.mp3"
+    audio_new_a = tmp_path / "voice-a-new.mp3"
+    audio_a.write_bytes(b"ID3-voice-a")
+    audio_b.write_bytes(b"ID3-voice-b")
+    audio_new_a.write_bytes(b"ID3-voice-a-new")
+
+    video = _video(tmp_path)
+    document = EditorDocument(
+        video_id=video.video_id,
+        sequence=EditorSequence(duration_ms=4000),
+        tracks=[
+            EditorTrack(track_id="subtitles", kind="subtitle", name="Phụ đề"),
+            EditorTrack(track_id="voice", kind="voice", name="Giọng đọc"),
+        ],
+        clips=[
+            EditorClip(clip_id="subtitle-a", track_id="subtitles", kind="subtitle",
+                segment_id="a", name="Câu 1", start_ms=0, duration_ms=1000),
+            EditorClip(clip_id="voice-a", track_id="voice", kind="voice",
+                segment_id="a", name="Câu 1", start_ms=0, duration_ms=1000,
+                asset_id="voice-asset-a", enabled=True, metadata={"state": "ready"}),
+            EditorClip(clip_id="subtitle-b", track_id="subtitles", kind="subtitle",
+                segment_id="b", name="Câu 2", start_ms=1200, duration_ms=1000),
+            EditorClip(clip_id="voice-b", track_id="voice", kind="voice",
+                segment_id="b", name="Câu 2", start_ms=1200, duration_ms=1000,
+                asset_id="voice-asset-b", enabled=True, metadata={"state": "ready"}),
+        ],
+        assets=[
+            EditorAsset(asset_id="voice-asset-a", kind="audio", name="Câu 1", path=str(audio_a)),
+            EditorAsset(asset_id="voice-asset-b", kind="audio", name="Câu 2", path=str(audio_b)),
+        ],
+    )
+
+    host = SimpleNamespace(
+        _editor_track_locked=lambda _doc, _track: False,
+        _manual_editor_document=SimpleNamespace(clearSelection=lambda: None),
+    )
+    host._apply_editor_mutation = lambda _label, callback: (callback(document) or True)
+
+    # 1. Xóa phụ đề b -> clip phụ đề b mất nhưng clip giọng b vẫn còn nguyên.
+    assert IcebearSubController.deleteSubtitleSegment(host, "b") is True
+    assert [c.segment_id for c in document.clips if c.track_id == "subtitles"] == ["a"]
+    voices_after_delete = {c.segment_id: c for c in document.clips if c.track_id == "voice"}
+    assert set(voices_after_delete) == {"a", "b"}
+    assert voices_after_delete["b"].enabled is True
+    assert voices_after_delete["b"].asset_id == "voice-asset-b"
+
+    # 2. Đồng bộ phụ đề (đã sửa chữ câu a và mất câu b) -> vẫn giữ giọng cũ cho cả a và b.
+    with (
+        patch.object(editor_documents, "ensure", return_value=document),
+        patch.object(editor_documents, "save", side_effect=lambda _v, doc: doc),
+    ):
+        synced = editor_documents.sync_subtitle_clips(
+            video,
+            [{"segment_id": "a", "text": "Câu 1 đã sửa", "start": 0.0, "end": 1.0, "revision": 2}],
+        )
+    voices_after_sync = {c.segment_id: c for c in synced.clips if c.track_id == "voice"}
+    assert set(voices_after_sync) == {"a", "b"}
+    assert voices_after_sync["a"].enabled and voices_after_sync["a"].asset_id == "voice-asset-a"
+    assert voices_after_sync["b"].enabled and voices_after_sync["b"].asset_id == "voice-asset-b"
+
+    # 3. _audible_manual_voice_sources vẫn phát đủ cả giọng câu a (đã sửa) lẫn câu b (đã xóa sub).
+    sources = manual_tools._audible_manual_voice_sources(video, synced)
+    assert set(sources) == {"a", "b"}
+    assert sources["a"][0] == str(audio_a)
+    assert sources["b"][0] == str(audio_b)
+
+    # 4. Khi bấm tạo lại giọng toàn bộ (replace_existing=True) -> xóa giọng b cũ, cập nhật giọng a mới.
+    with (
+        patch.object(editor_documents, "ensure", return_value=synced),
+        patch.object(editor_documents, "save", side_effect=lambda _v, doc: doc),
+    ):
+        regenerated = editor_documents.mark_voice_clips_ready(
+            video,
+            [{"segment_id": "a", "text": "Câu 1 đã sửa", "start": 0.0, "end": 1.0, "revision": 2}],
+            {"a": str(audio_new_a)},
+            replace_existing=True,
+        )
+    voices_after_regen = {c.segment_id: c for c in regenerated.clips if c.track_id == "voice"}
+    assert set(voices_after_regen) == {"a"}
+    assert voices_after_regen["a"].enabled is True
+    assert voices_after_regen["a"].name == "Câu 1 đã sửa"
+    assert editor_documents.asset_by_id(regenerated, voices_after_regen["a"].asset_id).path == str(audio_new_a)
+    assert editor_documents.asset_by_id(regenerated, "voice-asset-b") is None
 
 
 def test_source_decisions_share_the_same_clock_for_preview_and_export(tmp_path):

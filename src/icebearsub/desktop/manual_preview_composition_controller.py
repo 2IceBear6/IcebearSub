@@ -5,6 +5,7 @@ from bisect import bisect_right
 
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 
+from icebearsub.pipeline.image_overlay_sprite import image_sprite_key, render_image_overlay_sprite
 from icebearsub.pipeline.text_overlay_sprite import render_text_overlay_sprite, sprite_key
 from icebearsub.core.interval_index import IntervalIndex
 from icebearsub.services import editor_documents
@@ -14,6 +15,7 @@ class ManualPreviewCompositionController(QObject):
     frameChanged = Signal()
     overlaysChanged = Signal()
     _spriteReady = Signal(str, object)
+    _imageSpriteReady = Signal(str, object)
 
     def __init__(self, document_model, parent=None):
         super().__init__(parent)
@@ -24,12 +26,15 @@ class ManualPreviewCompositionController(QObject):
         self._assets = {}
         self._sprites: dict[str, dict] = {}
         self._sprite_pending: set[str] = set()
+        self._image_sprites: dict[str, dict] = {}
+        self._image_sprite_pending: set[str] = set()
         self._sprite_executor = ThreadPoolExecutor(
-            max_workers=1,
-            thread_name_prefix="editor-text-sprite",
+            max_workers=2,
+            thread_name_prefix="editor-overlay-sprite",
         )
         self._closed = False
         self._spriteReady.connect(self._accept_sprite)
+        self._imageSpriteReady.connect(self._accept_image_sprite)
         document_model.changed.connect(self.refresh)
         # The model may already contain a document when a workspace is
         # reconstructed (for example after returning from another page).
@@ -63,10 +68,13 @@ class ManualPreviewCompositionController(QObject):
         # contain thousands of captions/voice clips that never render here.
         document = self._model.document_object
         visible_tracks = {track.track_id for track in document.tracks if track.visible} if document else set()
-        self._overlay_clips = [
-            clip for clip in document.clips
-            if clip.track_id == "overlays" and clip.track_id in visible_tracks and clip.enabled
-        ] if document else []
+        self._overlay_clips = sorted(
+            (
+                clip for clip in document.clips
+                if clip.track_id == "overlays" and clip.track_id in visible_tracks and clip.enabled
+            ),
+            key=lambda item: (int(item.z_index), item.start_ms, item.clip_id),
+        ) if document else []
         self._assets = {asset.asset_id: asset for asset in document.assets} if document else {}
         self._decisions = sorted(
             (item for item in document.sequence.edit_decisions if item.source_end_ms > item.source_start_ms),
@@ -89,6 +97,10 @@ class ManualPreviewCompositionController(QObject):
                 asset_payload["sourceUrl"] = QUrl.fromLocalFile(asset.path) if asset and asset.path else QUrl()
                 style = editor_documents.resolved_text_style(document, clip) if clip.kind == "text" else None
                 key = sprite_key(clip.name, style, width, height) if style else ""
+                img_key = (
+                    image_sprite_key(asset.path, asset.fingerprint, clip)
+                    if clip.kind == "image" and asset and asset.path else ""
+                )
                 payload = {
                     **clip.model_dump(exclude={"transform", "keyframes"}),
                     "asset": asset_payload,
@@ -96,7 +108,7 @@ class ManualPreviewCompositionController(QObject):
                     "referenceWidth": width,
                     "referenceHeight": height,
                 }
-                self._overlay_payloads.append((clip, payload, clip.transform.model_dump(), key, style))
+                self._overlay_payloads.append((clip, payload, clip.transform.model_dump(), key, style, img_key, asset))
                 self._keyframe_indices[clip.clip_id] = editor_documents.keyframe_index(clip)
         self._overlay_index = IntervalIndex(
             (entry[0].start_ms, entry[0].start_ms + entry[0].duration_ms, entry)
@@ -109,7 +121,11 @@ class ManualPreviewCompositionController(QObject):
             next_frame = {"timeMs": self._time_ms, "overlays": [], "sourceTimeMs": self._time_ms}
         else:
             overlays = []
-            for clip, payload, base_transform, key, style in self._overlay_index.intersect(self._time_ms, self._time_ms + 1):
+            active_entries = sorted(
+                self._overlay_index.intersect(self._time_ms, self._time_ms + 1),
+                key=lambda entry: (int(entry[0].z_index), entry[0].start_ms, entry[0].clip_id),
+            )
+            for clip, payload, base_transform, key, style, img_key, asset in active_entries:
                 keyframes = self._keyframe_indices[clip.clip_id]
                 transform = dict(base_transform)
                 transform["position_x_percent"] = editor_documents.evaluate_keyframes(
@@ -126,9 +142,10 @@ class ManualPreviewCompositionController(QObject):
                 transform["rotation_degrees"] = editor_documents.evaluate_keyframes(
                     clip, "rotation", self._time_ms, clip.transform.rotation_degrees, index=keyframes
                 )
-                transform["opacity_percent"] = editor_documents.evaluate_keyframes(
+                base_opacity = editor_documents.evaluate_keyframes(
                     clip, "opacity", self._time_ms, clip.transform.opacity_percent, index=keyframes
                 )
+                transform["opacity_percent"] = base_opacity * self._fade_factor(clip, self._time_ms)
                 sprite_payload = {}
                 if key:
                     sprite_payload = dict(self._sprites.get(key) or {})
@@ -139,11 +156,21 @@ class ManualPreviewCompositionController(QObject):
                     else:
                         self._request_sprite(key, clip.name, style,
                                              payload["referenceWidth"], payload["referenceHeight"])
+                image_sprite_payload = {}
+                if img_key and asset and asset.path:
+                    image_sprite_payload = dict(self._image_sprites.get(img_key) or {})
+                    if image_sprite_payload:
+                        image_sprite_payload["sourceUrl"] = QUrl.fromLocalFile(
+                            str(image_sprite_payload.get("path") or "")
+                        )
+                    else:
+                        self._request_image_sprite(img_key, asset.path, asset.fingerprint, clip)
                 overlays.append(
                     {
                         **payload,
                         "transform": transform,
                         "sprite": sprite_payload,
+                        "imageSprite": image_sprite_payload,
                     }
                 )
             source_time = self._time_ms
@@ -195,7 +222,56 @@ class ManualPreviewCompositionController(QObject):
             self._sprites[key] = dict(payload)
             self._update_frame()
 
+    # Tính hệ số mờ dần (0..1) theo fade_in_ms và fade_out_ms tại mốc thời gian hiện tại.
+    @staticmethod
+    def _fade_factor(clip, time_ms: int) -> float:
+        duration = max(0, int(clip.duration_ms))
+        if duration <= 0:
+            return 1.0
+        local = max(0, int(time_ms) - int(clip.start_ms))
+        factor = 1.0
+        fade_in = min(duration, max(0, int(clip.fade_in_ms)))
+        if fade_in > 0 and local < fade_in:
+            factor = min(factor, local / float(fade_in))
+        fade_out = min(duration, max(0, int(clip.fade_out_ms)))
+        if fade_out > 0 and local > duration - fade_out:
+            factor = min(factor, max(0.0, (duration - local) / float(fade_out)))
+        return max(0.0, min(1.0, factor))
+
+    # Gửi yêu cầu kết xuất sprite ảnh ghép trên luồng nền để không chặn giao diện.
+    def _request_image_sprite(self, key: str, asset_path: str, asset_fingerprint: str, clip) -> None:
+        if self._closed or key in self._image_sprite_pending:
+            return
+        self._image_sprite_pending.add(key)
+        clip_copy = clip.model_copy(deep=True)
+
+        def render():
+            return render_image_overlay_sprite(asset_path, asset_fingerprint, clip_copy)
+
+        future = self._sprite_executor.submit(render)
+
+        def complete(completed):
+            try:
+                payload = completed.result()
+            except (CancelledError, OSError, RuntimeError, ValueError):
+                payload = {}
+            if not self._closed:
+                self._imageSpriteReady.emit(key, payload)
+
+        future.add_done_callback(complete)
+
+    # Nhận kết quả sprite ảnh đã kết xuất và cập nhật khung hình preview.
+    @Slot(str, object)
+    def _accept_image_sprite(self, key: str, payload) -> None:
+        self._image_sprite_pending.discard(key)
+        if self._closed:
+            return
+        if isinstance(payload, dict) and payload.get("path"):
+            self._image_sprites[key] = dict(payload)
+            self._update_frame()
+
     def close(self) -> None:
         self._closed = True
         self._sprite_pending.clear()
+        self._image_sprite_pending.clear()
         self._sprite_executor.shutdown(wait=False, cancel_futures=True)

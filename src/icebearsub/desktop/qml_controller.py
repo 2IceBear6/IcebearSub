@@ -87,9 +87,12 @@ from icebearsub.pipeline.process_registry import pause_video
 from icebearsub.schemas.editor import (
     EditorClip,
     EditorDocument,
+    EditorImageAdjustments,
     EditorKeyframe,
     EditorMarker,
     EditorTextStyle,
+    EditorTrack,
+    EditorTransform,
     SourceEditDecision,
 )
 from icebearsub.schemas.video import CropSettings, SubtitleStyle, VideoConfig, WatermarkPosition
@@ -3027,6 +3030,7 @@ class IcebearSubController(QObject):
                 continue
             updated = dict(clip)
             track_id = str(updated.get("track_id") or "")
+            kind = str(updated.get("kind") or "")
             seg_id = str(updated.get("segment_id") or "")
             if track_id in {"subtitles", "voice"} and seg_id in mapped_by_id:
                 mapped = mapped_by_id[seg_id]
@@ -3034,7 +3038,10 @@ class IcebearSubController(QObject):
                 end_ms = max(start_ms + 50, int(round(float(mapped.get("end", 0.0) or 0.0) * 1000)))
                 updated["start_ms"] = start_ms
                 updated["duration_ms"] = end_ms - start_ms
-            elif track_id in {"source-video", "source-audio", "ocr"}:
+            elif (
+                track_id in {"source-video", "source-audio", "music", "result", "overlays"}
+                or kind in {"ocr", "result"}
+            ):
                 start_s = float(updated.get("start_ms", 0) or 0) / 1000.0
                 end_s = start_s + float(updated.get("duration_ms", 0) or 0) / 1000.0
                 mapped_start_ms = max(0, int(round(map_time(start_s, plan) * 1000)))
@@ -3043,6 +3050,39 @@ class IcebearSubController(QObject):
                 updated["duration_ms"] = mapped_end_ms - mapped_start_ms
             result.append(updated)
         return result
+
+    # Quy đổi ngược mốc thời gian (ms) từ trục timeline đã làm chậm về trục gốc của EditorDocument.
+    def _unmap_timeline_ms(self, time_ms: int, document=None) -> int:
+        position = max(0, int(time_ms))
+        selected_getter = getattr(self, "_selected_video", None)
+        plan_getter = getattr(self, "_cached_smart_sync_plan", None)
+        if not callable(selected_getter) or not callable(plan_getter):
+            return position
+        video = selected_getter()
+        if not video or getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown":
+            return position
+        preview = getattr(self, "_editor_preview", None)
+        doc_duration_ms = int(document.sequence.duration_ms) if document is not None else 0
+        if preview is not None and doc_duration_ms > 0:
+            if float(getattr(preview, "duration_seconds", 0.0) or 0.0) <= (doc_duration_ms / 1000.0) + 0.05:
+                return position
+        subtitles_model = getattr(self, "_manual_subtitles", None)
+        raw_segments = list(getattr(subtitles_model, "displaySegments", None) or []) if subtitles_model else []
+        if not raw_segments:
+            from icebearsub.pipeline import manual_tools
+
+            try:
+                raw_segments = manual_tools._load_segments(video, validate=False)
+            except (OSError, RuntimeError, TypeError, ValueError):
+                raw_segments = []
+        if not raw_segments:
+            return position
+        plan = plan_getter(video, raw_segments)
+        if plan is None or not plan.has_video_slowdown:
+            return position
+        from icebearsub.pipeline.voice_sync import unmap_time
+
+        return max(0, int(round(unmap_time(position / 1000.0, plan) * 1000)))
 
     # Trả về SyncPlan đã cache cho Preview để QML không phải đo lại MP3 mỗi lần render.
     def _cached_smart_sync_plan(self, video, segments: list[dict]):
@@ -4064,6 +4104,11 @@ class IcebearSubController(QObject):
     @Slot(result=str)
     def chooseWatermarkImage(self):
         return IcebearSubController._project_import_for(self).choose_watermark_image()
+
+    # Mở hộp thoại chọn tệp ảnh từ máy tính để ghép vào video trong Manual Editor.
+    @Slot(result=str)
+    def chooseOverlayImage(self):
+        return IcebearSubController._project_import_for(self).choose_overlay_image()
 
     @Slot(str, result=bool)
     def setWatermarkImage(self, path):
@@ -5955,10 +6000,13 @@ class IcebearSubController(QObject):
         def update(document):
             clip = editor_documents.clip_by_id(document, clip_id)
             if clip and clip.kind == "ocr":
-                if end_ms > document.sequence.duration_ms:
+                unmap = getattr(self, "_unmap_timeline_ms", None)
+                mapped_start = unmap(int(start_ms), document) if callable(unmap) else int(start_ms)
+                mapped_end = unmap(int(end_ms), document) if callable(unmap) else int(end_ms)
+                if mapped_end - mapped_start < 80 or mapped_end > document.sequence.duration_ms:
                     return
-                clip.start_ms = start_ms
-                clip.duration_ms = end_ms - start_ms
+                clip.start_ms = mapped_start
+                clip.duration_ms = mapped_end - mapped_start
                 editor_documents.refresh_sequence_duration(document)
 
         return self._apply_editor_mutation("time_ocr_layer", update, merge_key=f"ocr-time:{clip_id}")
@@ -6239,8 +6287,7 @@ class IcebearSubController(QObject):
         # Retired NLE commands remain loadable in existing documents, but the
         # localization editor must not create new instances of them.
         if label in {
-            "split_source", "duplicate_clip", "ripple_delete",
-            "add_overlay", "add_overlay_from_asset",
+            "split_source", "ripple_delete",
             "set_keyframe", "remove_keyframe", "move_keyframe",
             "copy_transform_keyframes", "paste_keyframes",
             "remove_keyframes", "keyframe_interpolation",
@@ -6412,7 +6459,11 @@ class IcebearSubController(QObject):
         current_clip = editor_documents.clip_by_id(current, clip_id) if current else None
         # Source edge dragging is suspended; the explicit source-cut command
         # remains independent and saved source decisions stay renderable.
-        if current_clip is None or current_clip.track_id in {"source-video", "overlays"}:
+        if current_clip is None or current_clip.track_id == "source-video":
+            return False
+        if current_clip.track_id == "overlays" and (
+            current_clip.clip_id == "watermark-1" or current_clip.kind != "image"
+        ):
             return False
         if current_clip.kind == "ocr":
             video = self._editor_video()
@@ -6423,40 +6474,53 @@ class IcebearSubController(QObject):
             clip = editor_documents.clip_by_id(document, clip_id)
             if clip is None or self._editor_track_locked(document, clip.track_id):
                 return
+            unmap = getattr(self, "_unmap_timeline_ms", None)
+            effective_pos = unmap(position, document) if callable(unmap) else position
             if clip.kind == "result":
                 others = [item for item in document.clips if item.kind == "result" and item is not clip]
                 if edge == "left":
                     lower = max((item.start_ms + item.duration_ms for item in others
                                  if item.start_ms < clip.start_ms), default=0)
                     end = clip.start_ms + clip.duration_ms
-                    clip.start_ms = max(lower, min(position, end - 80))
+                    clip.start_ms = max(lower, min(effective_pos, end - 80))
                     clip.duration_ms = end - clip.start_ms
                 else:
                     upper = min((item.start_ms for item in others if item.start_ms > clip.start_ms),
                                 default=document.sequence.duration_ms)
-                    clip.duration_ms = max(80, min(position, upper) - clip.start_ms)
+                    clip.duration_ms = max(80, min(effective_pos, upper) - clip.start_ms)
                 return
             old_end = clip.start_ms + clip.duration_ms
             asset = editor_documents.asset_by_id(document, clip.asset_id) if clip.asset_id else None
             asset_duration = int(getattr(asset, "duration_ms", 0) or 0)
             if edge == "left":
-                earliest = 0 if clip.kind == "ocr" else max(0, clip.start_ms - clip.source_in_ms)
-                next_start = max(earliest, min(position, old_end - 80))
+                earliest = (
+                    0
+                    if clip.kind in {"ocr", "image"}
+                    else max(0, clip.start_ms - clip.source_in_ms)
+                )
+                next_start = max(earliest, min(effective_pos, old_end - 80))
                 delta = next_start - clip.start_ms
                 clip.start_ms = next_start
                 clip.duration_ms -= delta
-                clip.source_in_ms = max(0, clip.source_in_ms + delta)
+                if clip.kind != "image":
+                    clip.source_in_ms = max(0, clip.source_in_ms + delta)
             else:
-                maximum_end = document.sequence.duration_ms if clip.kind == "ocr" else 86_400_000
-                if asset_duration:
+                maximum_end = (
+                    document.sequence.duration_ms
+                    if clip.kind in {"ocr", "image"}
+                    else 86_400_000
+                )
+                if asset_duration and clip.kind != "image":
                     maximum_end = min(
                         maximum_end,
                         clip.start_ms + max(80, asset_duration - clip.source_in_ms),
                     ) if not clip.loop else maximum_end
                 maximum_end = max(clip.start_ms + 80, maximum_end)
-                next_end = min(maximum_end, max(clip.start_ms + 80, position))
+                next_end = min(maximum_end, max(clip.start_ms + 80, effective_pos))
                 clip.duration_ms = next_end - clip.start_ms
-            if clip.source_out_ms or clip.asset_id:
+            if clip.kind == "image":
+                clip.source_out_ms = clip.duration_ms
+            elif clip.source_out_ms or clip.asset_id:
                 clip.source_out_ms = clip.source_in_ms + clip.duration_ms
             if clip.track_id == "source-audio":
                 clip.metadata["follow_source"] = False
@@ -6471,7 +6535,11 @@ class IcebearSubController(QObject):
         target_track = str(track_id or "")
         current = self._manual_editor_document.document_object
         current_clip = editor_documents.clip_by_id(current, clip_id) if current else None
-        if current_clip is None or current_clip.track_id in {"source-video", "overlays", "result"}:
+        if current_clip is None or current_clip.track_id in {"source-video", "result"}:
+            return False
+        if current_clip.track_id == "overlays" and (
+            current_clip.clip_id == "watermark-1" or current_clip.kind != "image"
+        ):
             return False
         if current_clip.kind == "ocr":
             video = self._editor_video()
@@ -6490,9 +6558,11 @@ class IcebearSubController(QObject):
                     candidate.kind,
                 ):
                     clip.track_id = target_track
+            unmap = getattr(self, "_unmap_timeline_ms", None)
+            effective_start = unmap(target_start, document) if callable(unmap) else target_start
             clip.start_ms = (
-                min(target_start, max(0, document.sequence.duration_ms - clip.duration_ms))
-                if clip.kind == "ocr" else target_start
+                min(effective_start, max(0, document.sequence.duration_ms - clip.duration_ms))
+                if clip.kind in {"ocr", "image"} else effective_start
             )
             if clip.track_id == "source-audio":
                 clip.metadata["follow_source"] = False
@@ -6500,37 +6570,147 @@ class IcebearSubController(QObject):
 
         return self._apply_editor_mutation("move_clip", move, merge_key=f"move:{clip_id}")
 
+    # Tách một clip video nguồn, âm thanh nguồn hoặc nhạc nền tại mốc thời gian chỉ định mà không ảnh hưởng các clip khác.
+    @staticmethod
+    def _split_media_clip(document, clip, position: int, id_prefix: str) -> bool:
+        if not clip.enabled or not (clip.start_ms + 80 <= position <= clip.start_ms + clip.duration_ms - 80):
+            return False
+        left_duration = position - clip.start_ms
+        right_duration = clip.duration_ms - left_duration
+        right = clip.model_copy(deep=True)
+        right.clip_id = editor_documents.new_id(id_prefix)
+        right.start_ms = position
+        right.duration_ms = right_duration
+        right.source_in_ms = clip.source_in_ms + left_duration
+        right.source_out_ms = right.source_in_ms + right_duration
+        clip.duration_ms = left_duration
+        clip.source_out_ms = clip.source_in_ms + left_duration
+        if clip.track_id in {"source-audio", "music", "overlays"}:
+            clip.fade_out_ms = 0
+            clip.fade_in_ms = min(clip.fade_in_ms, left_duration)
+            right.fade_in_ms = 0
+            right.fade_out_ms = min(right.fade_out_ms, right_duration)
+        if clip.kind == "image":
+            right.source_in_ms = 0
+            right.source_out_ms = right_duration
+            clip.source_out_ms = left_duration
+        if clip.track_id == "source-audio":
+            clip.metadata["follow_source"] = False
+            right.metadata["follow_source"] = False
+        document.clips.append(right)
+        return True
+
+    # Cắt đúng đoạn đang chọn (kết quả, video nguồn, âm thanh nguồn hoặc nhạc nền) tại vị trí phát, không cắt đoạn khác.
+    @Slot(str, int, str, result=bool)
+    def splitClip(self, clip_id: str, time_ms: int, track_id: str = "") -> bool:
+        from icebearsub.services import result_segments
+
+        clip_id = str(clip_id or "")
+        track_id = str(track_id or "")
+        splittable_tracks = {"result", "source-video", "source-audio", "music", "overlays"}
+        prefix_by_track = {
+            "source-video": "source",
+            "source-audio": "source-audio",
+            "music": "music",
+            "overlays": "overlay-image",
+        }
+
+        def split(document):
+            unmap = getattr(self, "_unmap_timeline_ms", None)
+            position = max(0, unmap(int(time_ms), document) if callable(unmap) else int(time_ms))
+            if clip_id:
+                target = editor_documents.clip_by_id(document, clip_id)
+                if target is None or not target.enabled or target.track_id not in splittable_tracks:
+                    return
+                if target.track_id == "overlays" and (target.clip_id == "watermark-1" or target.kind != "image"):
+                    return
+            elif track_id:
+                if track_id not in splittable_tracks:
+                    return
+                target = next(
+                    (
+                        item
+                        for item in document.clips
+                        if item.track_id == track_id
+                        and item.enabled
+                        and (track_id != "overlays" or (item.clip_id != "watermark-1" and item.kind == "image"))
+                        and item.start_ms + 80 <= position <= item.start_ms + item.duration_ms - 80
+                    ),
+                    None,
+                )
+                if target is None:
+                    return
+            else:
+                result_segments.split_at(document, position, editor_documents.new_id("result"))
+                return
+
+            if self._editor_track_locked(document, target.track_id):
+                return
+            if target.kind == "result":
+                result_segments.split(document, target.clip_id, position, editor_documents.new_id("result"))
+                return
+            if not self._split_media_clip(document, target, position, prefix_by_track[target.track_id]):
+                return
+            if target.track_id == "source-video":
+                self._refresh_source_sequence(document)
+            else:
+                editor_documents.refresh_sequence_duration(document)
+
+        return self._apply_editor_mutation("split_clip", split)
+
+    # Cắt đoạn kết quả tại vị trí phát (giữ tương thích với các lời gọi cũ).
     @Slot(str, int, result=bool)
     def splitResultClip(self, clip_id, time_ms):
         from icebearsub.services import result_segments
 
         def split(document):
+            unmap = getattr(self, "_unmap_timeline_ms", None)
+            position = unmap(int(time_ms), document) if callable(unmap) else int(time_ms)
             if clip_id:
-                result_segments.split(document, str(clip_id), int(time_ms), editor_documents.new_id("result"))
+                result_segments.split(document, str(clip_id), position, editor_documents.new_id("result"))
             else:
-                result_segments.split_at(document, int(time_ms), editor_documents.new_id("result"))
+                result_segments.split_at(document, position, editor_documents.new_id("result"))
 
         return self._apply_editor_mutation("split_result", split)
 
+    # Nhân bản một clip ảnh ghép trên track overlays với thứ tự lớp z_index cao hơn.
     @Slot(str, result=bool)
     def duplicateClip(self, clip_id: str) -> bool:
         clip_id = str(clip_id or "")
+        created_id = ""
 
         def duplicate(document):
+            nonlocal created_id
             clip = editor_documents.clip_by_id(document, clip_id)
-            if clip is None or clip.track_id == "source-video" or self._editor_track_locked(document, clip.track_id):
+            if (
+                clip is None
+                or clip.track_id != "overlays"
+                or clip.kind != "image"
+                or clip.clip_id == "watermark-1"
+                or self._editor_track_locked(document, clip.track_id)
+            ):
                 return
             copy = clip.model_copy(deep=True)
-            copy.clip_id = editor_documents.new_id("clip")
+            created_id = editor_documents.new_id("overlay-image")
+            copy.clip_id = created_id
             copy.name = f"{clip.name} · bản sao" if clip.name else "Bản sao"
+            max_z = max(
+                (item.z_index for item in document.clips if item.track_id == "overlays" and item.clip_id != "watermark-1"),
+                default=0,
+            )
+            copy.z_index = max_z + 1
             copy.start_ms = min(
                 clip.start_ms + 250,
                 max(0, document.sequence.duration_ms - clip.duration_ms),
             )
             document.clips.append(copy)
 
-        return self._apply_editor_mutation("duplicate_clip", duplicate)
+        accepted = self._apply_editor_mutation("duplicate_clip", duplicate)
+        if accepted and created_id:
+            self._manual_editor_document.selectClip(created_id, False)
+        return accepted
 
+    # Xóa các clip đang chọn (cho phép xóa đoạn video nguồn đã tách nếu vẫn còn ít nhất một đoạn video nguồn).
     @Slot("QVariantList", bool, result=bool)
     def removeClips(self, clip_ids, ripple: bool = False) -> bool:
         selected = {str(value) for value in (clip_ids or []) if str(value or "")}
@@ -6538,8 +6718,19 @@ class IcebearSubController(QObject):
         if not selected or ripple or current is None:
             return False
         selected_clips = [clip for clip in current.clips if clip.clip_id in selected]
-        if any(clip.track_id in {"source-video", "overlays"} for clip in selected_clips):
+        if any(
+            clip.track_id == "overlays" and (clip.clip_id == "watermark-1" or clip.kind != "image")
+            for clip in selected_clips
+        ):
             return False
+        selected_source_clips = [clip for clip in selected_clips if clip.track_id == "source-video"]
+        if selected_source_clips:
+            remaining_sources = [
+                clip for clip in current.clips
+                if clip.track_id == "source-video" and clip.enabled and clip.clip_id not in selected
+            ]
+            if not remaining_sources:
+                return False
         if any(clip.metadata.get("primary_ocr") for clip in selected_clips):
             return False
         if any(clip.kind == "ocr" for clip in selected_clips):
@@ -6551,68 +6742,175 @@ class IcebearSubController(QObject):
             targets = [clip for clip in document.clips if clip.clip_id in selected]
             if not targets or any(self._editor_track_locked(document, clip.track_id) for clip in targets):
                 return
-            source_targets = sorted(
-                (clip for clip in targets if clip.track_id == "source-video"),
-                key=lambda item: item.start_ms,
-                reverse=True,
-            )
-            # Source removal is always ripple-based.  Leaving a gap in the
-            # single-source edit map would make preview and export disagree.
-            if source_targets and not ripple:
-                return
+            source_targets = [clip for clip in targets if clip.track_id == "source-video"]
+            if source_targets:
+                remaining_sources = [
+                    clip for clip in document.clips
+                    if clip.track_id == "source-video" and clip.enabled and clip.clip_id not in selected
+                ]
+                if not remaining_sources:
+                    return
             document.clips = [clip for clip in document.clips if clip.clip_id not in selected]
             empty_ocr_tracks = {clip.track_id for clip in targets if clip.kind == "ocr"}
             occupied = {clip.track_id for clip in document.clips}
             document.tracks = [track for track in document.tracks
                                if track.track_id not in empty_ocr_tracks or track.track_id in occupied]
-            if ripple:
-                for removed in source_targets:
-                    cut_start = removed.start_ms
-                    cut_end = removed.start_ms + removed.duration_ms
-                    cut_duration = removed.duration_ms
-                    retained = []
-                    for clip in document.clips:
-                        if clip.track_id == "source-video":
-                            if clip.start_ms >= cut_end:
-                                clip.start_ms -= cut_duration
-                            retained.append(clip)
-                            continue
-                        clip_end = clip.start_ms + clip.duration_ms
-                        if clip.start_ms >= cut_end:
-                            clip.start_ms -= cut_duration
-                            retained.append(clip)
-                        elif clip_end <= cut_start:
-                            retained.append(clip)
-                        elif clip.start_ms >= cut_start and clip_end <= cut_end:
-                            continue
-                        elif clip.start_ms < cut_start < clip_end <= cut_end:
-                            clip.duration_ms = max(1, cut_start - clip.start_ms)
-                            retained.append(clip)
-                        elif cut_start <= clip.start_ms < cut_end < clip_end:
-                            delta = cut_end - clip.start_ms
-                            clip.start_ms = cut_start
-                            clip.duration_ms = max(1, clip_end - cut_end)
-                            clip.source_in_ms += delta
-                            retained.append(clip)
-                        else:
-                            clip.duration_ms = max(1, clip.duration_ms - cut_duration)
-                            retained.append(clip)
-                    document.clips = retained
+            if source_targets:
                 self._refresh_source_sequence(document)
+            else:
+                editor_documents.refresh_sequence_duration(document)
 
         accepted = self._apply_editor_mutation("ripple_delete" if ripple else "delete_clip", remove)
         if accepted:
             self._manual_editor_document.clearSelection()
         return accepted
 
+    # Chuẩn hóa đường dẫn tệp cục bộ từ chuỗi đường dẫn hoặc file:// URL.
+    @staticmethod
+    def _normalize_local_media_path(source: str) -> str:
+        raw = str(source or "").strip()
+        if raw.startswith("file:"):
+            raw = QUrl(raw).toLocalFile()
+        return os.path.abspath(raw) if raw else ""
+
+    # Đảm bảo track lớp phủ (overlays) tồn tại và đang hiển thị trong tài liệu chỉnh sửa.
+    @staticmethod
+    def _ensure_overlays_track(document: EditorDocument) -> None:
+        existing = next((track for track in document.tracks if track.track_id == "overlays"), None)
+        if existing is None:
+            document.tracks.append(
+                EditorTrack(track_id="overlays", kind="overlay", name="Lớp phủ", order=20, visible=True)
+            )
+        else:
+            existing.visible = True
+
+    # Chèn một clip ảnh ghép mới từ tệp ảnh trên máy vào track overlays tại mốc thời gian chỉ định.
     @Slot(str, str, int, result=str)
     def addOverlay(self, kind: str, source: str, start_ms: int) -> str:
-        # Existing overlay clips remain readable by preview/export only.
-        return ""
+        kind = str(kind or "").strip().lower()
+        if kind != "image":
+            return ""
+        video = self._editor_video()
+        if not video:
+            return ""
+        normalized_path = self._normalize_local_media_path(source)
+        if not normalized_path:
+            return ""
+        try:
+            asset = editor_documents.import_asset(video.video_id, normalized_path, "image")
+        except (OSError, ValueError) as exc:
+            self._show_app_alert("Chèn ảnh", str(exc), "warning")
+            return ""
 
+        clip_id = editor_documents.new_id("overlay-image")
+
+        def add(document):
+            self._ensure_overlays_track(document)
+            document.assets.append(asset)
+            total_ms = max(1000, int(document.sequence.duration_ms or 0))
+            unmap = getattr(self, "_unmap_timeline_ms", None)
+            mapped_start = unmap(int(start_ms), document) if callable(unmap) else int(start_ms)
+            clamped_start = max(0, min(mapped_start, max(0, total_ms - 500)))
+            default_duration = min(5000, max(500, total_ms - clamped_start))
+            max_z = max(
+                (item.z_index for item in document.clips if item.track_id == "overlays" and item.clip_id != "watermark-1"),
+                default=0,
+            )
+            document.clips.append(
+                EditorClip(
+                    clip_id=clip_id,
+                    track_id="overlays",
+                    kind="image",
+                    asset_id=asset.asset_id,
+                    name=asset.name or "Ảnh ghép",
+                    start_ms=clamped_start,
+                    duration_ms=default_duration,
+                    source_in_ms=0,
+                    source_out_ms=default_duration,
+                    enabled=True,
+                    z_index=max_z + 1,
+                )
+            )
+            editor_documents.refresh_sequence_duration(document)
+
+        if not self._apply_editor_mutation("add_overlay", add):
+            return ""
+        self._manual_editor_document.selectClip(clip_id, False)
+        return clip_id
+
+    # Chèn một clip ảnh ghép mới từ tài nguyên ảnh đã được nhập sẵn trong dự án.
     @Slot(str, int, result=str)
     def addOverlayFromAsset(self, asset_id: str, start_ms: int) -> str:
-        return ""
+        asset_id = str(asset_id or "")
+        if not asset_id:
+            return ""
+        clip_id = editor_documents.new_id("overlay-image")
+
+        def add(document):
+            asset = editor_documents.asset_by_id(document, asset_id)
+            if asset is None or asset.kind != "image":
+                return
+            self._ensure_overlays_track(document)
+            total_ms = max(1000, int(document.sequence.duration_ms or 0))
+            unmap = getattr(self, "_unmap_timeline_ms", None)
+            mapped_start = unmap(int(start_ms), document) if callable(unmap) else int(start_ms)
+            clamped_start = max(0, min(mapped_start, max(0, total_ms - 500)))
+            default_duration = min(5000, max(500, total_ms - clamped_start))
+            max_z = max(
+                (item.z_index for item in document.clips if item.track_id == "overlays" and item.clip_id != "watermark-1"),
+                default=0,
+            )
+            document.clips.append(
+                EditorClip(
+                    clip_id=clip_id,
+                    track_id="overlays",
+                    kind="image",
+                    asset_id=asset.asset_id,
+                    name=asset.name or "Ảnh ghép",
+                    start_ms=clamped_start,
+                    duration_ms=default_duration,
+                    source_in_ms=0,
+                    source_out_ms=default_duration,
+                    enabled=True,
+                    z_index=max_z + 1,
+                )
+            )
+            editor_documents.refresh_sequence_duration(document)
+
+        if not self._apply_editor_mutation("add_overlay_from_asset", add):
+            return ""
+        self._manual_editor_document.selectClip(clip_id, False)
+        return clip_id
+
+    # Đổi tệp ảnh nguồn cho một clip ảnh ghép đang tồn tại mà vẫn giữ nguyên vị trí và thời lượng.
+    @Slot(str, str, result=bool)
+    def replaceOverlayAsset(self, clip_id: str, source: str) -> bool:
+        clip_id = str(clip_id or "")
+        video = self._editor_video()
+        if not video or not clip_id or clip_id == "watermark-1":
+            return False
+        normalized_path = self._normalize_local_media_path(source)
+        if not normalized_path:
+            return False
+        try:
+            asset = editor_documents.import_asset(video.video_id, normalized_path, "image")
+        except (OSError, ValueError) as exc:
+            self._show_app_alert("Đổi ảnh", str(exc), "warning")
+            return False
+
+        def replace(document):
+            clip = editor_documents.clip_by_id(document, clip_id)
+            if clip is None or clip.track_id != "overlays" or clip.kind != "image" or clip.clip_id == "watermark-1":
+                return
+            document.assets.append(asset)
+            clip.asset_id = asset.asset_id
+            clip.name = asset.name or clip.name
+            clip.transform.crop_left_percent = 0.0
+            clip.transform.crop_right_percent = 0.0
+            clip.transform.crop_top_percent = 0.0
+            clip.transform.crop_bottom_percent = 0.0
+
+        return self._apply_editor_mutation("replace_overlay_asset", replace)
 
     @Slot(int, result=str)
     def addSubtitleSegment(self, time_ms: int) -> str:
@@ -6705,7 +7003,11 @@ class IcebearSubController(QObject):
                  if clip.track_id == "voice" and clip.segment_id == segment_id),
                 None,
             )
-            if voice is not None:
+            has_generated_voice = bool(
+                voice is not None
+                and (voice.enabled or voice.asset_id or voice.metadata.get("state") == "ready")
+            )
+            if voice is not None and not has_generated_voice:
                 voice.name = first_text
                 voice.duration_ms = subtitle.duration_ms
                 voice.source_out_ms = voice.duration_ms
@@ -6749,18 +7051,22 @@ class IcebearSubController(QObject):
             current.source_out_ms = current.duration_ms
             removed_ids = {following.clip_id}
             for clip in document.clips:
+                has_voice = bool(clip.enabled or clip.asset_id or clip.metadata.get("state") == "ready")
                 if clip.track_id == "voice" and clip.segment_id == following.segment_id:
-                    removed_ids.add(clip.clip_id)
+                    if not has_voice:
+                        removed_ids.add(clip.clip_id)
                 elif clip.track_id == "voice" and clip.segment_id == current.segment_id:
-                    clip.name = current.name
-                    clip.duration_ms = current.duration_ms
-                    clip.source_out_ms = clip.duration_ms
-                    clip.enabled = False
-                    clip.metadata.update(state="stale", text_revision=0)
+                    if not has_voice:
+                        clip.name = current.name
+                        clip.duration_ms = current.duration_ms
+                        clip.source_out_ms = clip.duration_ms
+                        clip.enabled = False
+                        clip.metadata.update(state="stale", text_revision=0)
             document.clips = [clip for clip in document.clips if clip.clip_id not in removed_ids]
 
         return self._apply_editor_mutation("merge_subtitle", merge)
 
+    # Xóa một đoạn phụ đề khỏi timeline nhưng vẫn giữ nguyên clip giọng đã tạo (nếu có).
     @Slot(str, result=bool)
     def deleteSubtitleSegment(self, segment_id: str) -> bool:
         segment_id = str(segment_id or "")
@@ -6770,7 +7076,16 @@ class IcebearSubController(QObject):
                 return
             document.clips = [
                 clip for clip in document.clips
-                if not (clip.segment_id == segment_id and clip.track_id in {"subtitles", "voice"})
+                if not (
+                    clip.segment_id == segment_id
+                    and (
+                        clip.track_id == "subtitles"
+                        or (
+                            clip.track_id == "voice"
+                            and not (clip.enabled or clip.asset_id or clip.metadata.get("state") == "ready")
+                        )
+                    )
+                )
             ]
 
         accepted = self._apply_editor_mutation("delete_subtitle", remove)
@@ -6778,10 +7093,169 @@ class IcebearSubController(QObject):
             self._manual_editor_document.clearSelection()
         return accepted
 
+    # Cập nhật biến đổi hình học (vị trí, kích thước, xoay, độ mờ, vùng cắt) cho clip ảnh ghép.
     @Slot(str, "QVariantMap", bool, result=bool)
     def updateClipTransform(self, clip_id: str, patch, commit: bool) -> bool:
-        # Existing transforms remain in the document and render unchanged.
-        return False
+        clip_id = str(clip_id or "")
+        values = dict(patch or {})
+        allowed = {
+            "position_x_percent",
+            "position_y_percent",
+            "scale_x_percent",
+            "scale_y_percent",
+            "rotation_degrees",
+            "opacity_percent",
+            "anchor_x_percent",
+            "anchor_y_percent",
+            "crop_left_percent",
+            "crop_right_percent",
+            "crop_top_percent",
+            "crop_bottom_percent",
+            "lock_aspect_ratio",
+        }
+        values = {key: value for key, value in values.items() if key in allowed}
+        if not clip_id or clip_id == "watermark-1" or not values:
+            return False
+
+        def update(document):
+            clip = editor_documents.clip_by_id(document, clip_id)
+            if (
+                clip is None
+                or clip.track_id != "overlays"
+                or clip.kind != "image"
+                or clip.clip_id == "watermark-1"
+                or self._editor_track_locked(document, clip.track_id)
+            ):
+                return
+            payload = clip.transform.model_dump()
+            payload.update(values)
+            if payload.get("lock_aspect_ratio", True) and "scale_x_percent" in values and "scale_y_percent" not in values:
+                payload["scale_y_percent"] = payload["scale_x_percent"]
+            clip.transform = EditorTransform.model_validate(payload)
+
+        merge_key = "" if commit else f"transform-draft:{clip_id}:{','.join(sorted(values))}"
+        return self._apply_editor_mutation("clip_transform", update, merge_key=merge_key)
+
+    # Cập nhật các thuộc tính chỉnh màu, lật ảnh, mặt nạ, viền, đổ bóng và fade cho clip ảnh ghép.
+    @Slot(str, "QVariantMap", bool, result=bool)
+    def updateImageOverlayStyle(self, clip_id: str, patch, commit: bool) -> bool:
+        clip_id = str(clip_id or "")
+        values = dict(patch or {})
+        adj_allowed = {
+            "flip_x",
+            "flip_y",
+            "brightness",
+            "contrast",
+            "saturation",
+            "mask_shape",
+            "border_color",
+        }
+        clip_allowed = {
+            "border_width",
+            "corner_radius",
+            "shadow_strength",
+            "fade_in_ms",
+            "fade_out_ms",
+            "enabled",
+            "name",
+            "z_index",
+        }
+        adj_values = {key: value for key, value in values.items() if key in adj_allowed}
+        clip_values = {key: value for key, value in values.items() if key in clip_allowed}
+        if not clip_id or clip_id == "watermark-1" or (not adj_values and not clip_values):
+            return False
+
+        def update(document):
+            clip = editor_documents.clip_by_id(document, clip_id)
+            if (
+                clip is None
+                or clip.track_id != "overlays"
+                or clip.kind != "image"
+                or clip.clip_id == "watermark-1"
+                or self._editor_track_locked(document, clip.track_id)
+            ):
+                return
+            payload = clip.model_dump()
+            if clip_values:
+                payload.update(clip_values)
+            if adj_values:
+                adj_payload = clip.image_adjustments.model_dump()
+                adj_payload.update(adj_values)
+                payload["image_adjustments"] = EditorImageAdjustments.model_validate(adj_payload).model_dump()
+            replacement = EditorClip.model_validate(payload)
+            document.clips = [replacement if item.clip_id == clip_id else item for item in document.clips]
+
+        merge_key = "" if commit else f"image-style-draft:{clip_id}:{','.join(sorted(values))}"
+        return self._apply_editor_mutation("image_overlay_style", update, merge_key=merge_key)
+
+    # Thay đổi thứ tự lớp hiển thị (lên trên / xuống dưới) của clip ảnh ghép trên track overlays.
+    @Slot(str, str, result=bool)
+    def reorderOverlayClip(self, clip_id: str, direction: str) -> bool:
+        clip_id = str(clip_id or "")
+        direction = str(direction or "").strip().lower()
+        if not clip_id or clip_id == "watermark-1" or direction not in {"up", "down", "top", "bottom"}:
+            return False
+
+        def reorder(document):
+            overlays = sorted(
+                (
+                    item for item in document.clips
+                    if item.track_id == "overlays" and item.kind == "image" and item.clip_id != "watermark-1"
+                ),
+                key=lambda item: (int(item.z_index), item.start_ms, item.clip_id),
+            )
+            index = next((idx for idx, item in enumerate(overlays) if item.clip_id == clip_id), -1)
+            if index < 0 or len(overlays) < 2:
+                return
+            target = overlays.pop(index)
+            if direction == "up":
+                overlays.insert(min(len(overlays), index + 1), target)
+            elif direction == "down":
+                overlays.insert(max(0, index - 1), target)
+            elif direction == "top":
+                overlays.append(target)
+            else:
+                overlays.insert(0, target)
+            for new_z, item in enumerate(overlays, start=1):
+                item.z_index = new_z
+
+        return self._apply_editor_mutation("reorder_overlay", reorder)
+
+    # Đặt lại vùng cắt, chỉnh màu hoặc toàn bộ thuộc tính của clip ảnh ghép về mặc định.
+    @Slot(str, str, result=bool)
+    def resetImageOverlay(self, clip_id: str, scope: str = "all") -> bool:
+        clip_id = str(clip_id or "")
+        scope = str(scope or "all").strip().lower()
+        if not clip_id or clip_id == "watermark-1" or scope not in {"crop", "adjustments", "transform", "all"}:
+            return False
+
+        def reset(document):
+            clip = editor_documents.clip_by_id(document, clip_id)
+            if clip is None or clip.track_id != "overlays" or clip.kind != "image" or clip.clip_id == "watermark-1":
+                return
+            if scope in {"crop", "all"}:
+                clip.transform.crop_left_percent = 0.0
+                clip.transform.crop_right_percent = 0.0
+                clip.transform.crop_top_percent = 0.0
+                clip.transform.crop_bottom_percent = 0.0
+            if scope in {"transform", "all"}:
+                clip.transform.position_x_percent = 50.0
+                clip.transform.position_y_percent = 50.0
+                clip.transform.scale_x_percent = 100.0
+                clip.transform.scale_y_percent = 100.0
+                clip.transform.rotation_degrees = 0.0
+                clip.transform.opacity_percent = 100.0
+                clip.transform.lock_aspect_ratio = True
+            if scope in {"adjustments", "all"}:
+                clip.image_adjustments = EditorImageAdjustments()
+                clip.border_width = 0.0
+                clip.corner_radius = 0.0
+                clip.shadow_strength = 0.0
+                if scope == "all":
+                    clip.fade_in_ms = 0
+                    clip.fade_out_ms = 0
+
+        return self._apply_editor_mutation(f"reset_image_{scope}", reset)
 
     @Slot(str, "QVariantMap", result=bool)
     def updateClipProperties(self, clip_id: str, patch) -> bool:
@@ -6802,6 +7276,7 @@ class IcebearSubController(QObject):
             "border_width",
             "corner_radius",
             "shadow_strength",
+            "z_index",
             "name",
         }
         values = {key: value for key, value in values.items() if key in allowed}
@@ -6812,7 +7287,8 @@ class IcebearSubController(QObject):
             clip = editor_documents.clip_by_id(document, clip_id)
             if (
                 clip is None
-                or clip.track_id in {"source-video", "overlays"}
+                or clip.track_id == "source-video"
+                or (clip.track_id == "overlays" and (clip.clip_id == "watermark-1" or clip.kind != "image"))
                 or self._editor_track_locked(document, clip.track_id)
             ):
                 return
@@ -7081,7 +7557,9 @@ class IcebearSubController(QObject):
     @Slot(str, str, "QVariant", result=bool)
     def setTrackState(self, track_id: str, property_name: str, value) -> bool:
         property_name = str(property_name or "")
-        if track_id == "overlays" or property_name not in {"visible", "muted"}:
+        if property_name not in {"visible", "muted"}:
+            return False
+        if track_id == "overlays" and property_name != "visible":
             return False
         model = getattr(self, "_manual_editor_document", None)
         document = model.document_object if model else None
@@ -7296,7 +7774,7 @@ class IcebearSubController(QObject):
                     ),
                     None,
                 )
-                if voice is not None:
+                if voice is not None and not (voice.enabled or voice.asset_id or voice.metadata.get("state") == "ready"):
                     voice.name = updated
                     voice.enabled = False
                     voice.asset_id = ""

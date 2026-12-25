@@ -1111,9 +1111,9 @@ class McpCommands:
     def _export_ranges(self, video_id: str) -> dict:
         from icebearsub.services import editor_documents, result_segments
 
-        self._selected(video_id, idle=False, manual=True)
+        video = self._selected(video_id, idle=False, manual=True)
         document = editor_documents.load(video_id)
-        return {"items": result_segments.ranges(document) if document else []}
+        return {"items": result_segments.ranges_for_video(video, document) if document else []}
 
     def _export_batch(
         self, project_id: str, directory: str,
@@ -1223,9 +1223,10 @@ class McpCommands:
                     if clip.track_id == "subtitles":
                         clip.name = replacements[clip.segment_id]
                     elif clip.track_id == "voice":
-                        clip.name = replacements[clip.segment_id]
-                        clip.enabled = False
-                        clip.metadata.update(state="stale", text_revision=0)
+                        if not (clip.enabled or clip.asset_id or clip.metadata.get("state") == "ready"):
+                            clip.name = replacements[clip.segment_id]
+                            clip.enabled = False
+                            clip.metadata.update(state="stale", text_revision=0)
 
             accepted = self.host._apply_editor_mutation("edit_translation_text", mutate)
         else:

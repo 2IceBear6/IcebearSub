@@ -7,7 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from pydantic_core import SchemaSerializer, core_schema
 
 from icebearsub.schemas.editor import EditorDocument
@@ -173,10 +173,39 @@ class ManualEditorDocumentModel(QObject):
             key = ""
             if asset is not None:
                 payload["asset_duration_ms"] = asset.duration_ms
+                payload["asset_width"] = asset.width
+                payload["asset_height"] = asset.height
+                if asset.path:
+                    payload["asset_source_url"] = QUrl.fromLocalFile(asset.path).toString()
                 key = self._waveform_key(asset)
             cached.append((payload, key))
             result.append({**_copy_payload(payload), **({"waveform": list(self._waveforms[key])} if key in self._waveforms else {})})
         self._clip_payloads = cached
+        return result
+
+    # Trả về danh sách các clip ảnh ghép trên track overlays sắp xếp từ lớp trên xuống dưới.
+    @Property("QVariantList", notify=clipsChanged)
+    def imageOverlayClips(self) -> list[dict]:
+        if not self._document:
+            return []
+        assets_by_id = {asset.asset_id: asset for asset in self._document.assets}
+        clips = sorted(
+            (
+                item for item in self._document.clips
+                if item.track_id == "overlays" and item.kind == "image" and item.clip_id != "watermark-1"
+            ),
+            key=lambda item: (-int(item.z_index), item.start_ms, item.clip_id),
+        )
+        result: list[dict] = []
+        for item in clips:
+            payload = item.model_dump()
+            asset = assets_by_id.get(item.asset_id)
+            if asset is not None:
+                payload["asset_width"] = asset.width
+                payload["asset_height"] = asset.height
+                payload["asset_path"] = asset.path
+                payload["asset_source_url"] = QUrl.fromLocalFile(asset.path).toString() if asset.path else ""
+            result.append(payload)
         return result
 
     def _invalidate_clip_payloads(self):
@@ -369,6 +398,13 @@ class ManualEditorDocumentModel(QObject):
         if clip is None:
             return {}
         payload = clip.model_dump()
+        if clip.asset_id:
+            asset = editor_documents.asset_by_id(self._document, clip.asset_id)
+            if asset is not None:
+                payload["asset_width"] = asset.width
+                payload["asset_height"] = asset.height
+                payload["asset_path"] = asset.path
+                payload["asset_source_url"] = QUrl.fromLocalFile(asset.path).toString() if asset.path else ""
         if clip.kind in {"text", "subtitle"}:
             style = editor_documents.resolved_text_style(self._document, clip)
             payload["resolved_style"] = style.model_dump()

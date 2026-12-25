@@ -96,28 +96,43 @@ def _source_picture(source, document, range_ms, directory, process_id, progress)
     return str(output), 0.0
 
 
+# Tổng hợp toàn bộ các đoạn âm thanh nguồn hoạt động trong cửa sổ xuất đoạn.
 def _source_bed(video, document, range_ms, directory, process_id):
-    from icebearsub.pipeline.audio_timeline import _decode_window, _window_fades
+    from icebearsub.pipeline.audio_timeline import _apply_volume, _decode_window, _window_fades
     from icebearsub.utils.audio import AudioSegment
 
     start, end = range_ms
     tracks = {track.track_id: track for track in document.tracks}
-    clip = next((clip for clip in document.clips if clip.track_id == "source-audio" and clip.enabled and not clip.muted), None)
+    clips = sorted(
+        (clip for clip in document.clips if clip.track_id == "source-audio" and clip.enabled and not clip.muted),
+        key=lambda item: (item.start_ms, item.clip_id),
+    )
     track = tracks.get("source-audio")
-    if not clip or not track or not track.visible or track.muted:
+    if not clips or not track or not track.visible or track.muted:
         return None
     background, _, _ = manual_tools._audio_background(video)
     if "audio" not in get_media_stream_types(background):
         return None
     bed = AudioSegment.silent(duration=end - start, frame_rate=48000).set_channels(2)
     # Existing source audio is placed after the source edit map, in sequence time.
-    for left, right, source_start in source_spans(document, max(0, start - clip.start_ms),
-                                                max(0, min(end - clip.start_ms, clip.duration_ms))):
-        if source_start is None:
+    for clip in clips:
+        clip_end = clip.start_ms + clip.duration_ms
+        overlap_start = max(start, clip.start_ms)
+        overlap_end = min(end, clip_end)
+        if overlap_end <= overlap_start:
             continue
-        audio = _decode_window(background, source_start, right - left, process_id)
-        audio = _window_fades(audio, left, clip.duration_ms, clip.fade_in_ms, clip.fade_out_ms)
-        bed = bed.overlay(audio, position=max(0, left + clip.start_ms - start))
+        local_start = overlap_start - clip.start_ms
+        local_end = overlap_end - clip.start_ms
+        src_window_start = clip.source_in_ms + local_start
+        src_window_end = clip.source_in_ms + local_end
+        for left, right, source_start in source_spans(document, src_window_start, src_window_end):
+            if source_start is None:
+                continue
+            audio = _decode_window(background, source_start, right - left, process_id)
+            audio = _apply_volume(audio, clip.volume_percent, "Source audio", video.video_id)
+            clip_offset = left - clip.source_in_ms
+            audio = _window_fades(audio, clip_offset, clip.duration_ms, clip.fade_in_ms, clip.fade_out_ms)
+            bed = bed.overlay(audio, position=max(0, clip.start_ms + clip_offset - start))
     path = directory / "source-bed.wav"
     stream = bed.export(path, format="wav")
     stream.close()
@@ -145,36 +160,133 @@ def render_segment(video, document, range_ms, output, token, progress):
     try:
         if token.is_set():
             raise ExportCancelled("Export cancelled.")
+        smart_sync_plan = None
+        if getattr(video, "voice_sync_mode", "speed_up_voice") == "smart_slowdown":
+            from icebearsub.pipeline.voice_sync import (
+                map_editor_document,
+                map_time,
+                render_time_stretched_audio,
+                render_time_stretched_video,
+                resolve_video_smart_sync,
+            )
+
+            resolved_sync = resolve_video_smart_sync(video)
+            if resolved_sync and resolved_sync.plan.has_video_slowdown:
+                smart_sync_plan = resolved_sync.plan
+        if smart_sync_plan is not None:
+            document = map_editor_document(document, smart_sync_plan)
         manual_tools._audible_manual_voice_sources(video, document, range_ms=range_ms)
         video_store.log_to_video(video.video_id, f"Segment export window: {start}–{end} ms; no full-video render.")
         report(1)
-        source, source_start = _source_picture(manual_tools._video_input(video), document, range_ms,
-                                               directory, process_id, report)
-        report(15)
-        audio_path = directory / "audio.wav"
-        audio = manual_artifacts.resolve(video.video_id, "audio_mix", manual_tools.audio_signature(video))
-        if audio:
+        if smart_sync_plan is not None:
             from icebearsub.pipeline.audio_timeline import _decode_window
+            from icebearsub.utils.atomic_file import atomic_json
 
-            mixed = _decode_window(audio["resolved_outputs"]["audio"], start, end - start, process_id)
+            raw_source = manual_tools._video_input(video)
+            stretched_video = directory / "smart-sync-video.mp4"
+            source = render_time_stretched_video(raw_source, str(stretched_video), smart_sync_plan, process_id)
+            source_start = start / 1000
+            report(15)
+            tts_record = manual_artifacts.active(video, "tts_manifest")
+            resolved_tts = dict((tts_record or {}).get("resolved_outputs") or {})
+            manifest_path = str(resolved_tts.get("manifest") or "")
+            voice_dir = (
+                str(Path(manifest_path).parent / "parts")
+                if manifest_path
+                else str(resolved_tts.get("parts_dir") or (video.files or {}).get("voice_parts_dir") or "")
+            )
+            mapped_seg_path = directory / "smart-sync-segments.json"
+            atomic_json(str(mapped_seg_path), smart_sync_plan.mapped_segments, indent=2)
+            sep = manual_artifacts.active(video, "separation") if video.enable_audio_separation else None
+            bg_audio = (
+                str(sep["resolved_outputs"]["no_vocals"])
+                if sep and sep.get("resolved_outputs", {}).get("no_vocals")
+                else raw_source
+            )
+            bg_audio = render_time_stretched_audio(
+                bg_audio, str(directory / "smart-sync-bg.wav"), smart_sync_plan, process_id
+            )
+            full_audio_path = directory / "smart-sync-audio.wav"
+            manual_tools.build_audio_timeline(
+                str(mapped_seg_path),
+                voice_dir,
+                source,
+                str(full_audio_path),
+                process_id,
+                background_audio_path=bg_audio,
+                original_video_volume=getattr(video, "original_video_volume", 60),
+                background_music_path=(video.files or {}).get("background_music") or None,
+                background_music_volume=getattr(video, "background_music_volume", 30),
+                background_music_loop=getattr(video, "background_music_loop", True),
+                ducking_enabled=getattr(video, "audio_ducking_enabled", False),
+                ducking_reduction_db=getattr(video, "audio_ducking_reduction_db", -12.0),
+                tts_volume=getattr(video, "tts_volume", 100),
+            )
+            audio_path = directory / "audio.wav"
+            mixed = _decode_window(str(full_audio_path), start, end - start, process_id)
             stream = mixed.export(audio_path, format="wav")
             stream.close()
+            report(20)
+            cues = document.model_copy(deep=True)
+            cues.clips = [clip for clip in cues.clips if clip.kind != "subtitle" or (
+                clip.start_ms < end and clip.start_ms + clip.duration_ms > start)]
+            subtitles = directory / "subtitles.srt"
+            manual_tools.generate_srt(
+                str(mapped_seg_path),
+                str(subtitles),
+                int(manual_tools._style_dict(video).get("max_chars_per_line", 32)),
+                process_id,
+                preserve_segment_boundaries=True,
+                voice_parts_dir=voice_dir,
+            )
+            region = manual_tools._ocr_region(video)
+            if isinstance(region, dict):
+                raw_layers = region.get("treatment_layers")
+                if isinstance(raw_layers, list) and raw_layers:
+                    mapped_layers = []
+                    for layer in raw_layers:
+                        if not isinstance(layer, dict):
+                            mapped_layers.append(layer)
+                            continue
+                        layer_start_s = float(layer.get("start_ms", 0) or 0) / 1000.0
+                        layer_end_s = layer_start_s + float(layer.get("duration_ms", 0) or 0) / 1000.0
+                        new_start_ms = max(0, int(round(map_time(layer_start_s, smart_sync_plan) * 1000)))
+                        new_end_ms = max(new_start_ms + 50, int(round(map_time(layer_end_s, smart_sync_plan) * 1000)))
+                        mapped_layers.append({
+                            **layer,
+                            "start_ms": new_start_ms,
+                            "duration_ms": new_end_ms - new_start_ms,
+                        })
+                    region = {**region, "treatment_layers": mapped_layers}
+                region = {**region, "timeline_offset_seconds": start / 1000}
         else:
-            bed = _source_bed(video, document, range_ms, directory, process_id)
-            manual_tools._compose_manual_audio(video, audio_path, directory, document=document,
-                range_ms=range_ms, bounded_video=source, bounded_background=bed, process_id=process_id)
-        report(20)
-        # Keep full cue durations/timestamps at window edges. This preserves
-        # karaoke progress rather than restarting a partly spoken sentence.
-        cues = document.model_copy(deep=True)
-        cues.clips = [clip for clip in cues.clips if clip.kind != "subtitle" or (
-            clip.start_ms < end and clip.start_ms + clip.duration_ms > start)]
-        subtitles = directory / "subtitles.srt"
-        if not write_subtitles(cues, subtitles):
-            subtitles.write_text("1\n00:00:00,000 --> 00:00:00,080\n\u200b\n", encoding="utf-8")
-        region = manual_tools._ocr_region(video)
-        if region:
-            region = {**region, "timeline_offset_seconds": start / 1000}
+            source, source_start = _source_picture(manual_tools._video_input(video), document, range_ms,
+                                                   directory, process_id, report)
+            report(15)
+            audio_path = directory / "audio.wav"
+            audio = manual_artifacts.resolve(video.video_id, "audio_mix", manual_tools.audio_signature(video))
+            if audio:
+                from icebearsub.pipeline.audio_timeline import _decode_window
+
+                mixed = _decode_window(audio["resolved_outputs"]["audio"], start, end - start, process_id)
+                stream = mixed.export(audio_path, format="wav")
+                stream.close()
+            else:
+                bed = _source_bed(video, document, range_ms, directory, process_id)
+                manual_tools._compose_manual_audio(video, audio_path, directory, document=document,
+                    range_ms=range_ms, bounded_video=source, bounded_background=bed, process_id=process_id)
+            report(20)
+            # Keep full cue durations/timestamps at window edges. This preserves
+            # karaoke progress rather than restarting a partly spoken sentence.
+            cues = document.model_copy(deep=True)
+            cues.clips = [clip for clip in cues.clips if clip.kind != "subtitle" or (
+                clip.start_ms < end and clip.start_ms + clip.duration_ms > start)]
+            subtitles = directory / "subtitles.srt"
+            if not write_subtitles(cues, subtitles):
+                subtitles.write_text("1\n00:00:00,000 --> 00:00:00,080\n\u200b\n", encoding="utf-8")
+            region = manual_tools._ocr_region(video)
+            if region:
+                region = {**region, "timeline_offset_seconds": start / 1000}
         quality = preset_settings(video.export_preset)["crf"]
         has_overlays = any(clip.start_ms < end and clip.start_ms + clip.duration_ms > start
                            for clip in _active_overlays(document))

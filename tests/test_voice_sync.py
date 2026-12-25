@@ -204,11 +204,170 @@ def test_preview_smart_sync_maps_segments_and_timeline_clips(monkeypatch):
     assert mapped_segs[1]["start"] > 2.2
 
     clips = [
-        {"clip_id": "v", "track_id": "source-video", "start_ms": 0, "duration_ms": 3000},
-        {"clip_id": "s1", "track_id": "subtitles", "segment_id": "seg-1", "start_ms": 1000, "duration_ms": 350},
-        {"clip_id": "v1", "track_id": "voice", "segment_id": "seg-1", "start_ms": 1000, "duration_ms": 350},
+        {"clip_id": "v", "track_id": "source-video", "kind": "source_video", "start_ms": 0, "duration_ms": 3000},
+        {"clip_id": "a", "track_id": "source-audio", "kind": "audio", "start_ms": 0, "duration_ms": 3000},
+        {"clip_id": "r1", "track_id": "result", "kind": "result", "start_ms": 0, "duration_ms": 1500},
+        {"clip_id": "r2", "track_id": "result", "kind": "result", "start_ms": 1500, "duration_ms": 1500},
+        {"clip_id": "ocr1", "track_id": "ocr-source", "kind": "ocr", "start_ms": 0, "duration_ms": 3000},
+        {"clip_id": "m1", "track_id": "music", "kind": "audio", "start_ms": 0, "duration_ms": 3000},
+        {"clip_id": "s1", "track_id": "subtitles", "kind": "subtitle", "segment_id": "seg-1", "start_ms": 1000, "duration_ms": 350},
+        {"clip_id": "v1", "track_id": "voice", "kind": "voice", "segment_id": "seg-1", "start_ms": 1000, "duration_ms": 350},
     ]
     mapped_clips = IcebearSubController.previewSmartSyncTimelineClips(fake_host, clips, segments)
-    assert mapped_clips[0]["duration_ms"] > 3000
-    assert mapped_clips[1]["duration_ms"] >= 2090
-    assert mapped_clips[2]["duration_ms"] >= 2090
+    by_id = {item["clip_id"]: item for item in mapped_clips}
+    expected_total_ms = int(round(plan.total_output_duration_s * 1000))
+    assert abs(by_id["v"]["duration_ms"] - expected_total_ms) <= 2
+    assert abs(by_id["a"]["duration_ms"] - expected_total_ms) <= 2
+    assert abs(by_id["ocr1"]["duration_ms"] - expected_total_ms) <= 2
+    assert abs(by_id["m1"]["duration_ms"] - expected_total_ms) <= 2
+    assert abs((by_id["r2"]["start_ms"] + by_id["r2"]["duration_ms"]) - expected_total_ms) <= 2
+    assert by_id["s1"]["duration_ms"] >= 2090
+    assert by_id["v1"]["duration_ms"] >= 2090
+
+
+# Kiểm tra unmap_time là hàm ngược chính xác của map_time và map_editor_document tránh cắt cụt video khi export.
+def test_unmap_time_and_map_editor_document_prevent_truncation():
+    from icebearsub.pipeline.sequence_compiler import has_source_edits
+    from icebearsub.pipeline.voice_sync import map_editor_document, unmap_time
+    from icebearsub.schemas.editor import (
+        EditorClip,
+        EditorDocument,
+        EditorSequence,
+        EditorTrack,
+        SourceEditDecision,
+    )
+
+    segments = [
+        {"segment_id": "seg-1", "start": 1.0, "end": 1.35, "text": "Câu dài"},
+        {"segment_id": "seg-2", "start": 1.5, "end": 2.8, "text": "Câu sau"},
+    ]
+    plan = plan_smart_sync(segments, [2520, 900], video_duration_s=3.0)
+    assert plan.has_video_slowdown is True
+
+    for src_t in (0.0, 0.5, 1.0, 1.2, 1.35, 1.5, 2.2, 3.0):
+        out_t = map_time(src_t, plan)
+        assert abs(unmap_time(out_t, plan) - src_t) < 1e-4
+
+    # Giả lập document có sequence.duration_ms lệch source_end_ms > 1ms (gây has_source_edits == True).
+    document = EditorDocument(
+        video_id="v1",
+        sequence=EditorSequence(
+            duration_ms=3050,
+            edit_decisions=[
+                SourceEditDecision(
+                    decision_id="source-decision-1",
+                    source_start_ms=0,
+                    source_end_ms=3000,
+                    sequence_start_ms=0,
+                )
+            ],
+        ),
+        tracks=[
+            EditorTrack(track_id="result", kind="result", name="Kết quả"),
+            EditorTrack(track_id="ocr-source", kind="ocr", name="Vùng nhận diện"),
+            EditorTrack(track_id="music", kind="music", name="Nhạc nền"),
+        ],
+        clips=[
+            EditorClip(clip_id="result-1", track_id="result", kind="result", start_ms=0, duration_ms=3000),
+            EditorClip(clip_id="ocr-source-region", track_id="ocr-source", kind="ocr", start_ms=0, duration_ms=3000),
+            EditorClip(clip_id="music-1", track_id="music", kind="audio", start_ms=0, duration_ms=3000),
+        ],
+    )
+    assert has_source_edits(document) is True
+    mapped_doc = map_editor_document(document, plan)
+    assert has_source_edits(mapped_doc) is False
+    expected_ms = int(round(plan.total_output_duration_s * 1000))
+    assert mapped_doc.sequence.duration_ms == expected_ms
+    for clip in mapped_doc.clips:
+        assert abs(clip.start_ms + clip.duration_ms - expected_ms) <= 2
+
+
+# Kiểm tra result_segments.ranges_for_video mở rộng đoạn kết quả cuối cùng tới hết thời lượng video đã làm chậm.
+def test_result_segments_ranges_for_video_uses_smart_slowdown_duration(monkeypatch):
+    from types import SimpleNamespace
+    from icebearsub.pipeline import voice_sync
+    from icebearsub.schemas.editor import EditorClip, EditorDocument, EditorSequence, EditorTrack
+    from icebearsub.services import result_segments
+
+    segments = [
+        {"segment_id": "seg-1", "start": 1.0, "end": 1.35, "text": "Câu dài"},
+        {"segment_id": "seg-2", "start": 1.5, "end": 2.8, "text": "Câu sau"},
+    ]
+    plan = plan_smart_sync(segments, [2520, 900], video_duration_s=3.0)
+    expected_ms = int(round(plan.total_output_duration_s * 1000))
+
+    document = EditorDocument(
+        video_id="v1",
+        sequence=EditorSequence(duration_ms=3000),
+        tracks=[EditorTrack(track_id="result", kind="result", name="Kết quả")],
+        clips=[
+            EditorClip(clip_id="result-1", track_id="result", kind="result", start_ms=0, duration_ms=1000),
+            EditorClip(clip_id="result-2", track_id="result", kind="result", start_ms=1000, duration_ms=2000),
+        ],
+    )
+    video = SimpleNamespace(video_id="v1", voice_sync_mode="smart_slowdown")
+    monkeypatch.setattr(
+        voice_sync,
+        "resolve_video_smart_sync",
+        lambda _v: voice_sync.ManualSmartSync(plan=plan, signature="sig123"),
+    )
+
+    mapped_ranges = result_segments.ranges_for_video(video, document)
+    assert len(mapped_ranges) == 2
+    assert mapped_ranges[0]["startMs"] == 0
+    assert mapped_ranges[1]["endMs"] == expected_ms
+    assert mapped_ranges[1]["endMs"] > 3000
+
+
+# Kiểm tra splitResultClip quy đổi ngược tọa độ trên timeline đã làm chậm để tách được đoạn ở phần đuôi.
+def test_split_result_clip_unmaps_smart_slowdown_timeline_position():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from icebearsub.desktop.qml_controller import IcebearSubController
+    from icebearsub.schemas.editor import EditorClip, EditorDocument, EditorSequence, EditorTrack
+    from icebearsub.services import result_segments
+
+    segments = [
+        {"segment_id": "seg-1", "start": 1.0, "end": 1.35, "text": "Câu dài"},
+        {"segment_id": "seg-2", "start": 1.5, "end": 2.8, "text": "Câu sau"},
+    ]
+    plan = plan_smart_sync(segments, [2520, 900], video_duration_s=3.0)
+    assert plan.total_output_duration_s > 4.5
+
+    document = EditorDocument(
+        video_id="v1",
+        sequence=EditorSequence(duration_ms=3000),
+        tracks=[EditorTrack(track_id="result", kind="result", name="Kết quả")],
+        clips=[EditorClip(clip_id="result-1", track_id="result", kind="result", start_ms=0, duration_ms=3000)],
+    )
+    fake_video = SimpleNamespace(video_id="v1", voice_sync_mode="smart_slowdown")
+
+    class FakeHost:
+        _manual_editor_document = SimpleNamespace(document_object=document, clearSelection=Mock())
+        _editor_preview = SimpleNamespace(duration_seconds=plan.total_output_duration_s)
+        _manual_subtitles = SimpleNamespace(displaySegments=segments)
+
+        def _selected_video(self):
+            return fake_video
+
+        def _cached_smart_sync_plan(self, _v, _s):
+            return plan
+
+        def _editor_track_locked(self, *_args):
+            return False
+
+        def _unmap_timeline_ms(self, time_ms, doc=None):
+            return IcebearSubController._unmap_timeline_ms(self, time_ms, doc)
+
+        def _apply_editor_mutation(self, _label, callback, **_kwargs):
+            before = document.model_dump()
+            callback(document)
+            return before != document.model_dump()
+
+    host = FakeHost()
+    # Vị trí 4000ms nằm ngoài thời lượng gốc 3000ms nhưng nằm trong thời lượng đã kéo chậm (> 4500ms).
+    assert IcebearSubController.splitResultClip(host, "result-1", 4000) is True
+    ranges = result_segments.ranges(document)
+    assert len(ranges) == 2
+    assert 0 < ranges[0]["endMs"] < 3000
+    assert ranges[1]["endMs"] == 3000

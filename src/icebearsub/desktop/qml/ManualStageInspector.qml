@@ -26,11 +26,14 @@ InspectorPanel {
     property var exportPreflight: ({ "canExport": false, "issues": [],
         "requiredBytes": 0, "availableBytes": 0 })
     readonly property var toolIds: [
-        "source", "translation", "subtitle", "image", "voice", "audio", "export", "watermark"
+        "source", "translation", "subtitle", "image", "voice", "audio", "export", "watermark",
+        "srt_export", "srt_import", "srt_remove", "image_overlay"
     ]
     readonly property string toolId: toolIds[Math.max(0, Math.min(currentStage, toolIds.length - 1))]
     readonly property var toolState: currentStage === 7
         ? ({label: qsTr("Watermark"), state: "ready", canRun: false})
+        : currentStage === 11
+        ? ({label: qsTr("Chèn ảnh"), state: "ready", canRun: false})
         : currentStage >= 0 && currentStage < toolModel.length
         ? Object.assign({}, toolModel[currentStage], currentStage === 3 ? {label: qsTr("Che phụ đề")} : {}) : ({
             "label": "", "state": "blocked", "canRun": false,
@@ -270,16 +273,18 @@ InspectorPanel {
             id: stageLoader
             objectName: "manualInspectorStageLoader"
             width: inspectorScroll.width
-            sourceComponent: [
-                sourceInspectorComponent,
-                translationInspectorComponent,
-                subtitleInspectorComponent,
-                imageInspectorComponent,
-                voiceInspectorComponent,
-                audioInspectorComponent,
-                exportInspectorComponent,
-                watermarkInspectorComponent
-            ][root.currentStage]
+            sourceComponent: root.currentStage === 11
+                ? imageOverlayInspectorComponent
+                : [
+                    sourceInspectorComponent,
+                    translationInspectorComponent,
+                    subtitleInspectorComponent,
+                    imageInspectorComponent,
+                    voiceInspectorComponent,
+                    audioInspectorComponent,
+                    exportInspectorComponent,
+                    watermarkInspectorComponent
+                ][Math.max(0, Math.min(root.currentStage, 7))]
         }
 
         Component {
@@ -305,6 +310,11 @@ InspectorPanel {
         Component {
             id: watermarkInspectorComponent
             ManualWatermarkToolPanel { inspector: root }
+        }
+
+        Component {
+            id: imageOverlayInspectorComponent
+            ManualImageOverlayToolPanel { inspector: root }
         }
 
         Component {

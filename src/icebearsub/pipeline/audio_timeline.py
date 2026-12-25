@@ -342,6 +342,20 @@ def compress_to_fit(audio: AudioSegment, max_duration_ms: int, temp_dir: str, vi
         video_id,
     )
 
+# Cắt đoạn âm thanh theo mốc source_in_ms và độ dài duration_ms, hỗ trợ lặp liền mạch khi loop bật.
+def _slice_audio_segment(audio: AudioSegment, source_in_ms: int, duration_ms: int, *, loop: bool = False) -> AudioSegment:
+    total = len(audio)
+    target = max(0, int(duration_ms))
+    if target == 0 or total == 0:
+        return AudioSegment.silent(duration=0, frame_rate=48000).set_channels(2)
+    offset = max(0, int(source_in_ms))
+    if loop:
+        wrapped = offset % total
+        rotated = audio[wrapped:] + audio[:wrapped] if wrapped else audio
+        return _fit_to_duration(rotated, target)
+    return audio[offset:offset + target]
+
+
 def build_audio_timeline(
     segments_json_path: str,
     voice_parts_dir: str,
@@ -374,6 +388,8 @@ def build_audio_timeline(
     ducking_release_ms: int = 420,
     range_ms: tuple[int, int] | None = None,
     timeline_duration_ms: int | None = None,
+    source_audio_clips: list[dict] | None = None,
+    background_music_clips: list[dict] | None = None,
 ):
     """Compose cached audio layers without invoking a speech model.
 
@@ -411,6 +427,24 @@ def build_audio_timeline(
         and os.path.isfile(prepared_base_audio_path)
         and os.path.getsize(prepared_base_audio_path) > 44
     )
+    effective_music_clips = (
+        list(background_music_clips)
+        if background_music_clips is not None
+        else (
+            [{
+                "path": background_music_path,
+                "start_ms": background_music_start_ms,
+                "duration_ms": background_music_duration_ms,
+                "source_in_ms": background_music_source_in_ms,
+                "volume_percent": background_music_volume,
+                "loop": background_music_loop,
+                "fade_in_ms": background_music_fade_in_ms,
+                "fade_out_ms": background_music_fade_out_ms,
+            }]
+            if background_music_path
+            else []
+        )
+    )
     if range_ms is not None:
         # The caller supplies a source bed already bounded/mapped to this
         # sequence window. Never decode/allocate the complete source here.
@@ -418,25 +452,34 @@ def build_audio_timeline(
                       if background_audio_path else AudioSegment.silent(duration=output_duration_ms))
         base_audio = _apply_volume(base_audio, original_video_volume, "Source audio", video_id)
         base_audio = base_audio.set_frame_rate(48000).set_channels(2)
-        if background_music_path:
-            start = max(window_start, background_music_start_ms)
-            end = min(window_end, background_music_start_ms + (
-                background_music_duration_ms if background_music_duration_ms is not None else video_dur_ms))
-            if end > start:
-                music = _decode_window(background_music_path,
-                    background_music_source_in_ms + start - background_music_start_ms,
-                    end - start, cancellation_id, loop=background_music_loop)
-                music = _apply_volume(music, background_music_volume, "Background music", video_id)
-                music = _window_fades(music, start - background_music_start_ms,
-                    background_music_duration_ms or video_dur_ms,
-                    background_music_fade_in_ms, background_music_fade_out_ms)
-                if ducking_enabled:
-                    music = _duck_music(music, [
-                        (int(float(item.get("start", 0)) * 1000) - start,
-                         int(float(item.get("end", 0)) * 1000) - start)
-                        for item in segments if bool(item.get("_voice_enabled", True))
-                    ], ducking_reduction_db, ducking_attack_ms, ducking_release_ms)
-                base_audio = base_audio.overlay(music, position=start - window_start)
+        for music_spec in effective_music_clips:
+            spec_path = str(music_spec.get("path") or "")
+            if not spec_path:
+                continue
+            spec_start = max(0, int(music_spec.get("start_ms") or 0))
+            spec_dur = music_spec.get("duration_ms")
+            spec_end = spec_start + (int(spec_dur) if spec_dur is not None else video_dur_ms)
+            start = max(window_start, spec_start)
+            end = min(window_end, spec_end)
+            if end <= start:
+                continue
+            spec_source_in = max(0, int(music_spec.get("source_in_ms") or 0))
+            spec_loop = bool(music_spec.get("loop", True))
+            music = _decode_window(spec_path,
+                spec_source_in + start - spec_start,
+                end - start, cancellation_id, loop=spec_loop)
+            music = _apply_volume(music, int(music_spec.get("volume_percent", background_music_volume)), "Background music", video_id)
+            music = _window_fades(music, start - spec_start,
+                int(spec_dur) if spec_dur is not None else video_dur_ms,
+                int(music_spec.get("fade_in_ms") or 0),
+                int(music_spec.get("fade_out_ms") or 0))
+            if ducking_enabled:
+                music = _duck_music(music, [
+                    (int(float(item.get("start", 0)) * 1000) - start,
+                     int(float(item.get("end", 0)) * 1000) - start)
+                    for item in segments if bool(item.get("_voice_enabled", True))
+                ], ducking_reduction_db, ducking_attack_ms, ducking_release_ms)
+            base_audio = base_audio.overlay(music, position=start - window_start)
     elif base_cache_hit:
         base_audio = AudioSegment.from_file(prepared_base_audio_path).set_frame_rate(48000).set_channels(2)
         log_to_video(video_id, f"Reusing prepared preview audio base: {prepared_base_audio_path}")
@@ -445,14 +488,31 @@ def build_audio_timeline(
             raise FileNotFoundError(f"Required original/background audio track is missing: {background_audio_path}")
         log_to_video(video_id, f"Loading background/original audio track: {background_audio_path}")
         try:
-            bg_audio = AudioSegment.from_file(background_audio_path)
-            bg_audio = _apply_volume(bg_audio, original_video_volume, "Source audio", video_id)
-            bg_audio = _fade_clip(
-                bg_audio,
-                original_audio_fade_in_ms,
-                original_audio_fade_out_ms,
-            )
-            base_audio = bg_audio.set_frame_rate(48000).set_channels(2)
+            bg_audio = AudioSegment.from_file(background_audio_path).set_frame_rate(48000).set_channels(2)
+            if source_audio_clips is not None:
+                base_audio = AudioSegment.silent(duration=video_dur_ms, frame_rate=48000).set_channels(2)
+                for src_spec in source_audio_clips:
+                    src_start = max(0, int(src_spec.get("start_ms") or 0))
+                    src_in = max(0, int(src_spec.get("source_in_ms") or 0))
+                    src_dur = int(src_spec["duration_ms"]) if src_spec.get("duration_ms") is not None else max(0, len(bg_audio) - src_in)
+                    piece = _slice_audio_segment(bg_audio, src_in, src_dur, loop=False)
+                    if len(piece) == 0:
+                        continue
+                    piece = _apply_volume(piece, int(src_spec.get("volume_percent", original_video_volume)), "Source audio", video_id)
+                    piece = _fade_clip(
+                        piece,
+                        int(src_spec.get("fade_in_ms") or 0),
+                        int(src_spec.get("fade_out_ms") or 0),
+                    )
+                    base_audio = base_audio.overlay(piece, position=src_start)
+            else:
+                bg_audio = _apply_volume(bg_audio, original_video_volume, "Source audio", video_id)
+                bg_audio = _fade_clip(
+                    bg_audio,
+                    original_audio_fade_in_ms,
+                    original_audio_fade_out_ms,
+                )
+                base_audio = bg_audio
             log_to_video(video_id, f"Original/background audio loaded and pre-processed. Duration: {len(base_audio)}ms")
         except Exception as exc:
             if require_background_audio:
@@ -462,7 +522,7 @@ def build_audio_timeline(
     else:
         base_audio = AudioSegment.silent(duration=video_dur_ms, frame_rate=48000).set_channels(2)
 
-    if background_audio_path and not base_cache_hit and range_ms is None:
+    if background_audio_path and source_audio_clips is None and not base_cache_hit and range_ms is None:
         if original_audio_duration_ms is not None:
             base_audio = base_audio[:max(0, int(original_audio_duration_ms))]
         if original_audio_start_ms > 0:
@@ -482,58 +542,65 @@ def build_audio_timeline(
     # The user-selected track never enters Demucs.  AudioSegment decodes both
     # audio and video containers through FFmpeg, so MP3, MP4 and other
     # FFmpeg-supported formats follow the same safe final-mix path.
-    if background_music_path and not base_cache_hit and range_ms is None:
-        if not os.path.isfile(background_music_path) or os.path.getsize(background_music_path) <= 0:
-            raise FileNotFoundError(f"Required background music track is missing: {background_music_path}")
-        try:
-            music = AudioSegment.from_file(background_music_path)
-            music = music[max(0, int(background_music_source_in_ms)):]
-            music_duration = max(
-                0,
-                min(
-                    video_dur_ms - max(0, int(background_music_start_ms)),
-                    int(background_music_duration_ms)
-                    if background_music_duration_ms is not None
-                    else video_dur_ms,
-                ),
+    if effective_music_clips and not base_cache_hit and range_ms is None:
+        decoded_music_files: dict[str, AudioSegment] = {}
+        voice_ranges = [
+            (
+                max(0, int(float(item.get("start", 0) or 0) * 1000)),
+                max(0, int(float(item.get("end", 0) or 0) * 1000)),
             )
-            if background_music_loop:
-                music = _fit_to_duration(music, music_duration)
-            else:
-                music = music[:music_duration]
-            music = music.set_frame_rate(48000).set_channels(2)
-            music = _apply_volume(music, background_music_volume, "Background music", video_id)
-            music = _fade_clip(
-                music,
-                background_music_fade_in_ms,
-                background_music_fade_out_ms,
-            )
-            if ducking_enabled:
-                voice_ranges = [
-                    (
-                        max(0, int(float(item.get("start", 0) or 0) * 1000)),
-                        max(0, int(float(item.get("end", 0) or 0) * 1000)),
-                    )
-                    for item in segments
-                    if bool(item.get("_voice_enabled", True))
-                ]
-                # The envelope is expressed in sequence time; translate it to
-                # the local music clip before applying it.
-                offset = max(0, int(background_music_start_ms))
-                music = _duck_music(
-                    music,
-                    [(start - offset, end - offset) for start, end in voice_ranges],
-                    ducking_reduction_db,
-                    ducking_attack_ms,
-                    ducking_release_ms,
+            for item in segments
+            if bool(item.get("_voice_enabled", True))
+        ] if ducking_enabled else []
+        for music_spec in effective_music_clips:
+            spec_path = str(music_spec.get("path") or "")
+            if not spec_path:
+                continue
+            if not os.path.isfile(spec_path) or os.path.getsize(spec_path) <= 0:
+                raise FileNotFoundError(f"Required background music track is missing: {spec_path}")
+            try:
+                if spec_path not in decoded_music_files:
+                    decoded_music_files[spec_path] = AudioSegment.from_file(spec_path).set_frame_rate(48000).set_channels(2)
+                raw_music = decoded_music_files[spec_path]
+                spec_start = max(0, int(music_spec.get("start_ms") or 0))
+                spec_dur = music_spec.get("duration_ms")
+                music_duration = max(
+                    0,
+                    min(
+                        video_dur_ms - spec_start,
+                        int(spec_dur) if spec_dur is not None else video_dur_ms,
+                    ),
                 )
-            base_audio = base_audio.overlay(
-                music,
-                position=max(0, int(background_music_start_ms)),
-            )
-            log_to_video(video_id, f"Mixed background music: {background_music_path}")
-        except Exception as exc:
-            raise RuntimeError(f"Could not load background music: {exc}") from exc
+                if music_duration <= 0:
+                    continue
+                music = _slice_audio_segment(
+                    raw_music,
+                    int(music_spec.get("source_in_ms") or 0),
+                    music_duration,
+                    loop=bool(music_spec.get("loop", True)),
+                )
+                if len(music) == 0:
+                    continue
+                music = _apply_volume(music, int(music_spec.get("volume_percent", background_music_volume)), "Background music", video_id)
+                music = _fade_clip(
+                    music,
+                    int(music_spec.get("fade_in_ms") or 0),
+                    int(music_spec.get("fade_out_ms") or 0),
+                )
+                if ducking_enabled:
+                    # The envelope is expressed in sequence time; translate it to
+                    # the local music clip before applying it.
+                    music = _duck_music(
+                        music,
+                        [(start - spec_start, end - spec_start) for start, end in voice_ranges],
+                        ducking_reduction_db,
+                        ducking_attack_ms,
+                        ducking_release_ms,
+                    )
+                base_audio = base_audio.overlay(music, position=spec_start)
+                log_to_video(video_id, f"Mixed background music: {spec_path}")
+            except Exception as exc:
+                raise RuntimeError(f"Could not load background music: {exc}") from exc
 
     if prepared_base_audio_path and not base_cache_hit:
         cache_directory = os.path.dirname(os.path.abspath(prepared_base_audio_path))
