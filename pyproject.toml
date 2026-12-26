@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "icebearsub"
-version = "1.1.5"
+version = "1.1.6"
 description = "Free desktop video translation, dubbing and automation for Windows"
 authors = [{name = "Nguyen Hung", email = "hung696hung@gmail.com"}]
 license = "LicenseRef-IcebearSub-Source-Available-1.0"

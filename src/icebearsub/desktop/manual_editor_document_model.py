@@ -37,7 +37,7 @@ class ManualEditorDocumentModel(QObject):
         self._document: EditorDocument | None = None
         self._selected_clip_ids: list[str] = []
         self._selected_track_id = ""
-        self._waveforms: dict[str, list[float]] = {}
+        self._waveforms: dict[str, tuple[list[float], int]] = {}
         self._waveform_revision = 0
         self._clip_payloads = None
         self._subtitle_payloads = None
@@ -153,7 +153,7 @@ class ManualEditorDocumentModel(QObject):
         if not self._document:
             return []
         if self._clip_payloads is not None:
-            return [{**_copy_payload(payload), **({"waveform": list(self._waveforms[key])} if key in self._waveforms else {})}
+            return [{**_copy_payload(payload), **({"waveform": list(self._waveforms[key][0])} if key in self._waveforms else {})}
                     for payload, key in self._clip_payloads]
         order = {item.track_id: item.order for item in self._document.tracks}
         values = sorted(
@@ -179,7 +179,7 @@ class ManualEditorDocumentModel(QObject):
                     payload["asset_source_url"] = QUrl.fromLocalFile(asset.path).toString()
                 key = self._waveform_key(asset)
             cached.append((payload, key))
-            result.append({**_copy_payload(payload), **({"waveform": list(self._waveforms[key])} if key in self._waveforms else {})})
+            result.append({**_copy_payload(payload), **({"waveform": list(self._waveforms[key][0])} if key in self._waveforms else {})})
         self._clip_payloads = cached
         return result
 
@@ -225,7 +225,62 @@ class ManualEditorDocumentModel(QObject):
 
     @Slot(str, result="QVariantList")
     def waveformPeaks(self, asset_id):
-        return list(self._waveforms.get(self._asset_waveform_keys.get(asset_id, ""), []))
+        entry = self._waveforms.get(self._asset_waveform_keys.get(asset_id, ""))
+        return list(entry[0]) if entry else []
+
+    # Cắt và lấy mẫu sóng âm khớp đúng đoạn [source_in_ms, source_in_ms + duration_ms] (có hỗ trợ lặp loop) theo số cột hiển thị.
+    @Slot(str, int, int, bool, int, result="QVariantList")
+    def clipWaveformPeaks(
+        self,
+        asset_id: str,
+        source_in_ms: int,
+        duration_ms: int,
+        loop: bool,
+        bar_count: int,
+    ) -> list[float]:
+        entry = self._waveforms.get(self._asset_waveform_keys.get(str(asset_id or ""), ""))
+        if not entry:
+            return []
+        peaks, asset_dur_ms = entry
+        total = len(peaks)
+        bars = max(1, min(1200, int(bar_count or 1)))
+        if total == 0:
+            return []
+        clip_dur = max(1, int(duration_ms or 0))
+        if asset_dur_ms <= 0:
+            # Fallback khi không có durationMs: trải đều toàn bộ mảng peaks.
+            step = total / float(bars)
+            return [
+                max(peaks[int(i * step) : max(int(i * step) + 1, int((i + 1) * step))], default=0.0)
+                for i in range(bars)
+            ]
+        src_in = max(0, int(source_in_ms or 0))
+        result: list[float] = []
+        bar_ms = clip_dur / float(bars)
+        for i in range(bars):
+            seg_start_ms = src_in + i * bar_ms
+            seg_end_ms = src_in + (i + 1) * bar_ms
+            if not loop:
+                if seg_start_ms >= asset_dur_ms:
+                    result.append(0.0)
+                    continue
+                clamped_end = min(asset_dur_ms, seg_end_ms)
+                lo = max(0, min(total - 1, int(seg_start_ms * total / asset_dur_ms)))
+                hi = max(lo + 1, min(total, int(clamped_end * total / asset_dur_ms) + 1))
+                result.append(max(peaks[lo:hi], default=0.0))
+            else:
+                mod_start = seg_start_ms % asset_dur_ms
+                span = min(asset_dur_ms, seg_end_ms - seg_start_ms)
+                lo = max(0, min(total - 1, int(mod_start * total / asset_dur_ms)))
+                count = max(1, int(span * total / asset_dur_ms) + 1)
+                if lo + count <= total:
+                    result.append(max(peaks[lo : lo + count], default=0.0))
+                else:
+                    wrap = (lo + count) % total
+                    part1 = max(peaks[lo:total], default=0.0)
+                    part2 = max(peaks[0:max(1, wrap)], default=0.0)
+                    result.append(max(part1, part2))
+        return result
 
     @staticmethod
     def _waveform_key(asset) -> str:
@@ -237,6 +292,7 @@ class ManualEditorDocumentModel(QObject):
         self._waveform_futures.clear()
         self._waveform_pending.clear()
 
+    # Đọc hoặc tính và lưu cache sóng âm độ phân giải cao (version 2) cho tệp nguồn.
     @staticmethod
     def _cached_waveform(source_path, key, directory):
         cache = directory / (hashlib.sha256(key.encode()).hexdigest() + ".json") if directory else None
@@ -244,18 +300,23 @@ class ManualEditorDocumentModel(QObject):
             try:
                 payload = json.loads(cache.read_text(encoding="utf-8"))
                 peaks = payload.get("peaks")
-                if (payload.get("version") == 1 and isinstance(peaks, list) and len(peaks) == 96
-                        and all(isinstance(value, (int, float)) and 0 <= value <= 1 for value in peaks)):
+                if (
+                    payload.get("version") == 3
+                    and isinstance(peaks, list)
+                    and len(peaks) >= 24
+                    and int(payload.get("durationMs") or 0) > 0
+                    and all(isinstance(value, (int, float)) and 0 <= value <= 1 for value in peaks)
+                ):
                     return payload
             except (OSError, ValueError, AttributeError):
                 pass
-        payload = desktop_videos.analyze_voice_reference(source_path, 96)
+        payload = desktop_videos.analyze_timeline_waveform(source_path)
         if cache and directory.is_dir() and payload.get("durationMs", 0) > 0:
             temporary = None
             try:
                 descriptor, temporary = tempfile.mkstemp(prefix=".waveform-", suffix=".tmp", dir=directory)
                 with os.fdopen(descriptor, "w", encoding="utf-8") as output:
-                    json.dump({**payload, "version": 1}, output)
+                    json.dump({**payload, "version": 3}, output)
                 os.replace(temporary, cache)
             except OSError:
                 pass  # Deleting a project must not recreate it from a worker.
@@ -309,8 +370,9 @@ class ManualEditorDocumentModel(QObject):
         if self._closed:
             return
         peaks = analysis.get("peaks", []) if isinstance(analysis, dict) else []
+        duration_ms = int(analysis.get("durationMs") or 0) if isinstance(analysis, dict) else 0
         if peaks:
-            self._waveforms[key] = [max(0.0, min(1.0, float(value))) for value in peaks]
+            self._waveforms[key] = ([max(0.0, min(1.0, float(value))) for value in peaks], duration_ms)
             while len(self._waveforms) > 1024:
                 self._waveforms.pop(next(iter(self._waveforms)))
             if (self._document is not None and self._document.video_id == video_id

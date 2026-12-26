@@ -180,6 +180,7 @@ def render_segment(video, document, range_ms, output, token, progress):
         report(1)
         if smart_sync_plan is not None:
             from icebearsub.pipeline.audio_timeline import _decode_window
+            from icebearsub.pipeline.voice_sync import map_editor_document, map_intervals
             from icebearsub.utils.atomic_file import atomic_json
 
             raw_source = manual_tools._video_input(video)
@@ -207,20 +208,28 @@ def render_segment(video, document, range_ms, output, token, progress):
                 bg_audio, str(directory / "smart-sync-bg.wav"), smart_sync_plan, process_id
             )
             full_audio_path = directory / "smart-sync-audio.wav"
+            mapped_doc = map_editor_document(document, smart_sync_plan)
+            smart_source_enabled, smart_source_specs, smart_music_specs = manual_tools._document_audio_clip_specs(
+                mapped_doc
+            )
             manual_tools.build_audio_timeline(
                 str(mapped_seg_path),
                 voice_dir,
                 source,
                 str(full_audio_path),
                 process_id,
-                background_audio_path=bg_audio,
+                background_audio_path=bg_audio if smart_source_enabled else None,
                 original_video_volume=getattr(video, "original_video_volume", 60),
-                background_music_path=(video.files or {}).get("background_music") or None,
+                background_music_path=smart_music_specs[0]["path"] if smart_music_specs else None,
                 background_music_volume=getattr(video, "background_music_volume", 30),
                 background_music_loop=getattr(video, "background_music_loop", True),
-                ducking_enabled=getattr(video, "audio_ducking_enabled", False),
-                ducking_reduction_db=getattr(video, "audio_ducking_reduction_db", -12.0),
+                ducking_enabled=mapped_doc.audio_ducking_enabled,
+                ducking_reduction_db=mapped_doc.audio_ducking_reduction_db,
+                ducking_attack_ms=mapped_doc.audio_ducking_attack_ms,
+                ducking_release_ms=mapped_doc.audio_ducking_release_ms,
                 tts_volume=getattr(video, "tts_volume", 100),
+                source_audio_clips=smart_source_specs if smart_source_enabled else None,
+                background_music_clips=smart_music_specs,
             )
             audio_path = directory / "audio.wav"
             mixed = _decode_window(str(full_audio_path), start, end - start, process_id)
@@ -259,6 +268,10 @@ def render_segment(video, document, range_ms, output, token, progress):
                         })
                     region = {**region, "treatment_layers": mapped_layers}
                 region = {**region, "timeline_offset_seconds": start / 1000}
+            subtitle_intervals = map_intervals(
+                manual_tools._recognition_subtitle_intervals(video, document),
+                smart_sync_plan,
+            )
         else:
             source, source_start = _source_picture(manual_tools._video_input(video), document, range_ms,
                                                    directory, process_id, report)
@@ -287,6 +300,7 @@ def render_segment(video, document, range_ms, output, token, progress):
             region = manual_tools._ocr_region(video)
             if region:
                 region = {**region, "timeline_offset_seconds": start / 1000}
+            subtitle_intervals = manual_tools._recognition_subtitle_intervals(video, document)
         quality = preset_settings(video.export_preset)["crf"]
         has_overlays = any(clip.start_ms < end and clip.start_ms + clip.duration_ms > start
                            for clip in _active_overlays(document))
@@ -299,6 +313,7 @@ def render_segment(video, document, range_ms, output, token, progress):
             original_subtitle_removal_mode=video.original_subtitle_removal_mode,
             original_subtitle_blur_strength=getattr(video, "original_subtitle_blur_strength", 100),
             original_subtitle_blur_radius=getattr(video, "original_subtitle_blur_radius", 0),
+            original_subtitle_intervals=subtitle_intervals,
             subtitle_style_overrides=subtitle_style_overrides(cues), encoding_quality=quality,
             subtitle_language=str(getattr(video, "subtitle_language", "") or getattr(video, "target_language", "")),
             export_preset="source" if has_overlays else video.export_preset,

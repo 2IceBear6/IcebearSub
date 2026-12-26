@@ -661,6 +661,9 @@ Item {
         } else if (event.key === Qt.Key_S && AppController.hasSelectedVideo) {
             root.splitSelectedClipAtPlayhead();
             event.accepted = true;
+        } else if (event.key === Qt.Key_N && AppController.hasSelectedVideo) {
+            root.timelineSnappingEnabled = !root.timelineSnappingEnabled;
+            event.accepted = true;
         } else if (event.key === Qt.Key_Delete) {
             if (root.editorHasSelection)
                 AppController.removeClips(root.selectedEditorClipIds, false);
@@ -712,7 +715,9 @@ Item {
             id: manualEditorToolbar
             Layout.fillWidth: true
             resultSelected: String(root.selectedEditorClip.kind || "") === "result"
+            snappingEnabled: root.timelineSnappingEnabled
             onResultSplitRequested: root.splitSelectedClipAtPlayhead()
+            onSnappingToggled: root.timelineSnappingEnabled = !root.timelineSnappingEnabled
             Layout.preferredHeight: 42
             projectTitle: AppController.projectName
             hasVideo: AppController.hasSelectedVideo

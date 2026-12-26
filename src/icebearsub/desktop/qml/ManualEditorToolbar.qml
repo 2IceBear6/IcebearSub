@@ -20,6 +20,7 @@ Rectangle {
     property bool resultSelected: false
     property bool comparing: false
     property bool timelineVisible: true
+    property bool snappingEnabled: true
     property real previewZoomPercent: 100
     property string outputFormat: "keep_ratio"
     property real outputSpeed: 1.0
@@ -36,6 +37,7 @@ Rectangle {
     signal previewZoomOutRequested()
     signal seekRequested(real offset)
     signal resultSplitRequested()
+    signal snappingToggled()
     signal outputFormatEdited(string value)
     signal exportRequested()
     signal exportProgressRequested()
@@ -171,6 +173,18 @@ Rectangle {
             toolTipText: qsTr("Chia đoạn tại vị trí phát (S)")
             showToolTip: true
             onClicked: root.resultSplitRequested()
+        }
+        StudioIconButton {
+            objectName: "manualSnapToggleButton"
+            visible: root.hasVideo
+            controlSize: root.toolControlSize
+            iconName: "snap"
+            checkable: true
+            checked: root.snappingEnabled
+            toolTipText: root.snappingEnabled
+                ? qsTr("Tắt tự động gắn (N)") : qsTr("Bật tự động gắn (N)")
+            showToolTip: true
+            onClicked: root.snappingToggled()
         }
     }
 

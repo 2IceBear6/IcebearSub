@@ -1396,12 +1396,16 @@ def _subtitle_patch_source_y(
     return y - height - gap
 
 
+# Tạo bộ lọc vá nền vùng phụ đề gốc từ dải ảnh lân cận (fallback sang làm mờ có giữ đủ tham số nếu thiếu chỗ).
 def _subtitle_patch_prefix(
     region: tuple[int, int, int, int],
     source_width: int,
     source_height: int,
     enable_expression: str = "",
-    *, static_mask: bool = False,
+    *,
+    static_mask: bool = False,
+    blur_strength: int = 100,
+    blur_radius: int = 0,
 ) -> str:
     """Cover the OCR box with real pixels from an adjacent picture strip."""
     x, y, width, height = region
@@ -1412,7 +1416,13 @@ def _subtitle_patch_prefix(
     patch_y = _subtitle_patch_source_y((x, y, width, height), source_height)
     if patch_y is None:
         return _subtitle_blur_prefix(
-            (x, y, width, height), source_width, source_height, enable_expression
+            (x, y, width, height),
+            source_width,
+            source_height,
+            enable_expression,
+            blur_strength=blur_strength,
+            blur_radius=blur_radius,
+            static_mask=static_mask,
         )
     feather = max(2, min(8, round(min(width, height) * 0.06)))
     edge_distance = "min(min(X,W-1-X),min(Y,H-1-Y))"
@@ -1489,7 +1499,15 @@ def _original_subtitle_removal_prefix(
     blur_radius: int = 0,
 ) -> str:
     if str(mode or "").strip().lower() in {"patch", "inpaint"}:
-        return _subtitle_patch_prefix(region, source_width, source_height, enable_expression, static_mask=static_mask)
+        return _subtitle_patch_prefix(
+            region,
+            source_width,
+            source_height,
+            enable_expression,
+            static_mask=static_mask,
+            blur_strength=blur_strength,
+            blur_radius=blur_radius,
+        )
     expanded_region = _expand_blur_region(region, source_width, source_height)
     return _subtitle_blur_prefix(
         expanded_region,
@@ -1518,10 +1536,15 @@ def _ordered_subtitle_removal_prefix(
 ):
     """Compose each timed mask onto the result of the layer below it."""
     has_intervals = bool(original_subtitle_intervals)
+    timeline_offset = (
+        float(payload.get("timeline_offset_seconds", source_start_seconds))
+        if isinstance(payload, dict)
+        else float(source_start_seconds or 0.0)
+    )
     subtitle_enable = (
         _subtitle_visibility_enable(
             original_subtitle_intervals,
-            source_start_seconds=source_start_seconds,
+            source_start_seconds=timeline_offset,
             source_duration_seconds=source_duration_seconds,
             pad_before=0.15,
             pad_after=0.25,

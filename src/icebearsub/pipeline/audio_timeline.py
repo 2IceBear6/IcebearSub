@@ -465,8 +465,16 @@ def build_audio_timeline(
                 continue
             spec_source_in = max(0, int(music_spec.get("source_in_ms") or 0))
             spec_loop = bool(music_spec.get("loop", True))
+            decode_offset_ms = spec_source_in + start - spec_start
+            if spec_loop and decode_offset_ms > 0:
+                try:
+                    file_dur_ms = int(round(get_video_duration(spec_path) * 1000))
+                    if file_dur_ms > 0:
+                        decode_offset_ms %= file_dur_ms
+                except (OSError, RuntimeError, TypeError, ValueError):
+                    pass
             music = _decode_window(spec_path,
-                spec_source_in + start - spec_start,
+                decode_offset_ms,
                 end - start, cancellation_id, loop=spec_loop)
             music = _apply_volume(music, int(music_spec.get("volume_percent", background_music_volume)), "Background music", video_id)
             music = _window_fades(music, start - spec_start,
@@ -695,13 +703,21 @@ def _finish_audio_timeline(base_audio, segments, voice_parts_dir, video_id, canc
             tts_segment = AudioSegment.from_file(part_path)
             # Trim leading/trailing silence from the generated TTS audio to remove delay/gaps
             tts_segment = trim_silence(tts_segment)
+            is_sliced_voice = (
+                seg.get("_voice_source_in_ms") is not None
+                or seg.get("_voice_source_duration_ms") is not None
+            )
+            if is_sliced_voice:
+                v_in = max(0, int(seg.get("_voice_source_in_ms") or 0))
+                v_dur = max(0, int(seg.get("_voice_source_duration_ms") or 0))
+                tts_segment = tts_segment[v_in : v_in + v_dur] if v_dur > 0 else tts_segment[v_in:]
             clip_volume = int(seg.get("_voice_volume_percent", tts_volume))
             tts_segment = _apply_volume(tts_segment, clip_volume, "TTS", video_id)
             tts_dur = len(tts_segment)
             
             # Fit speech with FFmpeg's pitch-preserving atempo filter. Unlike
             # slicing an AudioSegment, this keeps the end of every spoken line.
-            if tts_dur > available_dur:
+            if not is_sliced_voice and tts_dur > available_dur:
                 speed_factor = tts_dur / available_dur
                 log_to_video(
                     video_id,

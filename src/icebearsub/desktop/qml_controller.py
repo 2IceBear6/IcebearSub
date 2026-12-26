@@ -6528,6 +6528,7 @@ class IcebearSubController(QObject):
 
         return self._apply_editor_mutation("trim_clip", trim, merge_key=f"trim:{clip_id}:{edge}")
 
+    # Di chuyển clip (bao gồm video nguồn, nhạc, âm thanh nguồn, giọng đọc, lớp phủ) tới vị trí mới không chồng lấn.
     @Slot(str, int, str, result=bool)
     def moveClip(self, clip_id: str, start_ms: int, track_id: str = "") -> bool:
         clip_id = str(clip_id or "")
@@ -6535,7 +6536,7 @@ class IcebearSubController(QObject):
         target_track = str(track_id or "")
         current = self._manual_editor_document.document_object
         current_clip = editor_documents.clip_by_id(current, clip_id) if current else None
-        if current_clip is None or current_clip.track_id in {"source-video", "result"}:
+        if current_clip is None or current_clip.track_id == "result":
             return False
         if current_clip.track_id == "overlays" and (
             current_clip.clip_id == "watermark-1" or current_clip.kind != "image"
@@ -6551,7 +6552,7 @@ class IcebearSubController(QObject):
             clip = editor_documents.clip_by_id(document, clip_id)
             if clip is None or self._editor_track_locked(document, clip.track_id):
                 return
-            if target_track:
+            if target_track and clip.track_id != "source-video":
                 candidate = next((track for track in document.tracks if track.track_id == target_track), None)
                 if candidate and candidate.kind == next(
                     (track.kind for track in document.tracks if track.track_id == clip.track_id),
@@ -6560,6 +6561,46 @@ class IcebearSubController(QObject):
                     clip.track_id = target_track
             unmap = getattr(self, "_unmap_timeline_ms", None)
             effective_start = unmap(target_start, document) if callable(unmap) else target_start
+            if clip.track_id == "source-video":
+                others = sorted(
+                    (
+                        item for item in document.clips
+                        if item.track_id == "source-video" and item.enabled and item.clip_id != clip.clip_id
+                    ),
+                    key=lambda item: (item.start_ms, item.clip_id),
+                )
+                duration = max(1, int(clip.duration_ms))
+                candidate_start = max(0, int(effective_start))
+                # Tránh chồng lấn giữa các đoạn video nguồn: tự gắn sát mép đoạn lân cận gần nhất nếu va chạm.
+                for other in others:
+                    other_start = int(other.start_ms)
+                    other_end = other_start + int(other.duration_ms)
+                    if candidate_start < other_end and candidate_start + duration > other_start:
+                        left_snap = other_start - duration
+                        right_snap = other_end
+                        left_valid = left_snap >= 0 and all(
+                            left_snap + duration <= o.start_ms or left_snap >= o.start_ms + o.duration_ms
+                            for o in others
+                        )
+                        right_valid = all(
+                            right_snap + duration <= o.start_ms or right_snap >= o.start_ms + o.duration_ms
+                            for o in others
+                        )
+                        if left_valid and right_valid:
+                            candidate_start = (
+                                left_snap
+                                if abs(candidate_start - left_snap) <= abs(candidate_start - right_snap)
+                                else right_snap
+                            )
+                        elif left_valid:
+                            candidate_start = left_snap
+                        elif right_valid:
+                            candidate_start = right_snap
+                        else:
+                            return
+                clip.start_ms = candidate_start
+                self._refresh_source_sequence(document)
+                return
             clip.start_ms = (
                 min(effective_start, max(0, document.sequence.duration_ms - clip.duration_ms))
                 if clip.kind in {"ocr", "image"} else effective_start
@@ -6570,7 +6611,7 @@ class IcebearSubController(QObject):
 
         return self._apply_editor_mutation("move_clip", move, merge_key=f"move:{clip_id}")
 
-    # Tách một clip video nguồn, âm thanh nguồn hoặc nhạc nền tại mốc thời gian chỉ định mà không ảnh hưởng các clip khác.
+    # Tách một clip video nguồn, âm thanh nguồn, nhạc nền, giọng đọc hoặc ảnh ghép tại mốc thời gian chỉ định.
     @staticmethod
     def _split_media_clip(document, clip, position: int, id_prefix: str) -> bool:
         if not clip.enabled or not (clip.start_ms + 80 <= position <= clip.start_ms + clip.duration_ms - 80):
@@ -6581,11 +6622,17 @@ class IcebearSubController(QObject):
         right.clip_id = editor_documents.new_id(id_prefix)
         right.start_ms = position
         right.duration_ms = right_duration
-        right.source_in_ms = clip.source_in_ms + left_duration
+        next_source_in = clip.source_in_ms + left_duration
+        if clip.loop and clip.asset_id:
+            asset = editor_documents.asset_by_id(document, clip.asset_id)
+            asset_dur = int(getattr(asset, "duration_ms", 0) or 0)
+            if asset_dur > 0:
+                next_source_in %= asset_dur
+        right.source_in_ms = next_source_in
         right.source_out_ms = right.source_in_ms + right_duration
         clip.duration_ms = left_duration
         clip.source_out_ms = clip.source_in_ms + left_duration
-        if clip.track_id in {"source-audio", "music", "overlays"}:
+        if clip.track_id in {"source-audio", "music", "overlays", "voice"}:
             clip.fade_out_ms = 0
             clip.fade_in_ms = min(clip.fade_in_ms, left_duration)
             right.fade_in_ms = 0
@@ -6594,50 +6641,127 @@ class IcebearSubController(QObject):
             right.source_in_ms = 0
             right.source_out_ms = right_duration
             clip.source_out_ms = left_duration
+        if clip.track_id == "voice":
+            clip.metadata = {**clip.metadata, "split_voice": True}
+            right.metadata = {**right.metadata, "split_voice": True}
         if clip.track_id == "source-audio":
             clip.metadata["follow_source"] = False
             right.metadata["follow_source"] = False
         document.clips.append(right)
         return True
 
-    # Cắt đúng đoạn đang chọn (kết quả, video nguồn, âm thanh nguồn hoặc nhạc nền) tại vị trí phát, không cắt đoạn khác.
+    # Tách một clip phụ đề tại mốc thời gian chỉ định và đồng bộ clip giọng chưa tạo đi kèm (nếu có).
+    @classmethod
+    def _split_subtitle_clip_in_document(cls, document, subtitle, position: int) -> str:
+        if (
+            subtitle is None
+            or not subtitle.enabled
+            or not (subtitle.start_ms + 80 <= position <= subtitle.start_ms + subtitle.duration_ms - 80)
+        ):
+            return ""
+        second_segment_id = editor_documents.new_id("segment")
+        original_end = subtitle.start_ms + subtitle.duration_ms
+        progress = (position - subtitle.start_ms) / max(1, subtitle.duration_ms)
+        first_text, second_text = cls._split_subtitle_text(subtitle.name, progress)
+        second = subtitle.model_copy(deep=True)
+        second.clip_id = f"subtitle-{second_segment_id}"
+        second.segment_id = second_segment_id
+        second.name = second_text
+        second.start_ms = position
+        second.duration_ms = original_end - position
+        second.source_in_ms = 0
+        second.source_out_ms = second.duration_ms
+        second.metadata["segment_payload"] = {
+            "segment_id": second_segment_id,
+            "revision": 0,
+        }
+        subtitle.name = first_text
+        subtitle.duration_ms = position - subtitle.start_ms
+        subtitle.source_out_ms = subtitle.duration_ms
+        voice = next(
+            (
+                clip for clip in document.clips
+                if clip.track_id == "voice" and clip.segment_id == subtitle.segment_id
+            ),
+            None,
+        )
+        has_generated_voice = bool(
+            voice is not None
+            and (voice.enabled or voice.asset_id or voice.metadata.get("state") == "ready")
+        )
+        if voice is not None and not has_generated_voice:
+            voice.name = first_text
+            voice.duration_ms = subtitle.duration_ms
+            voice.source_out_ms = voice.duration_ms
+            voice.enabled = False
+            voice.metadata.update(state="stale", text_revision=0)
+        document.clips.extend([
+            second,
+            EditorClip(
+                clip_id=f"voice-{second_segment_id}",
+                track_id="voice",
+                kind="voice",
+                segment_id=second_segment_id,
+                name=second_text,
+                start_ms=position,
+                duration_ms=second.duration_ms,
+                source_out_ms=second.duration_ms,
+                enabled=False,
+                metadata={"state": "stale", "text_revision": 0},
+            ),
+        ])
+        return second_segment_id
+
+    # Cắt đúng đoạn đang chọn (kết quả, video nguồn, âm thanh nguồn, nhạc nền, phụ đề, giọng đọc hoặc ảnh ghép) tại vị trí phát.
     @Slot(str, int, str, result=bool)
     def splitClip(self, clip_id: str, time_ms: int, track_id: str = "") -> bool:
         from icebearsub.services import result_segments
 
         clip_id = str(clip_id or "")
         track_id = str(track_id or "")
-        splittable_tracks = {"result", "source-video", "source-audio", "music", "overlays"}
+        splittable_tracks = {"result", "source-video", "source-audio", "music", "overlays", "subtitles", "voice"}
         prefix_by_track = {
             "source-video": "source",
             "source-audio": "source-audio",
             "music": "music",
             "overlays": "overlay-image",
+            "voice": "voice",
         }
+
+        def _clip_contains(item, pos: int) -> bool:
+            return bool(item.enabled and item.start_ms + 80 <= pos <= item.start_ms + item.duration_ms - 80)
+
+        def _find_on_track(document, target_track: str, pos: int):
+            return next(
+                (
+                    item
+                    for item in document.clips
+                    if item.track_id == target_track
+                    and _clip_contains(item, pos)
+                    and (target_track != "overlays" or (item.clip_id != "watermark-1" and item.kind == "image"))
+                ),
+                None,
+            )
 
         def split(document):
             unmap = getattr(self, "_unmap_timeline_ms", None)
             position = max(0, unmap(int(time_ms), document) if callable(unmap) else int(time_ms))
             if clip_id:
                 target = editor_documents.clip_by_id(document, clip_id)
-                if target is None or not target.enabled or target.track_id not in splittable_tracks:
+                if target is None or target.track_id not in splittable_tracks:
                     return
                 if target.track_id == "overlays" and (target.clip_id == "watermark-1" or target.kind != "image"):
                     return
+                # Nếu vị trí phát nằm ngoài đoạn đang chọn (ví dụ sau khi vừa cắt lần 1),
+                # tự động tìm đoạn chứa vị trí phát trên cùng track đó để cắt tiếp mượt mà.
+                if not _clip_contains(target, position):
+                    target = _find_on_track(document, target.track_id, position)
+                    if target is None:
+                        return
             elif track_id:
                 if track_id not in splittable_tracks:
                     return
-                target = next(
-                    (
-                        item
-                        for item in document.clips
-                        if item.track_id == track_id
-                        and item.enabled
-                        and (track_id != "overlays" or (item.clip_id != "watermark-1" and item.kind == "image"))
-                        and item.start_ms + 80 <= position <= item.start_ms + item.duration_ms - 80
-                    ),
-                    None,
-                )
+                target = _find_on_track(document, track_id, position)
                 if target is None:
                     return
             else:
@@ -6648,6 +6772,9 @@ class IcebearSubController(QObject):
                 return
             if target.kind == "result":
                 result_segments.split(document, target.clip_id, position, editor_documents.new_id("result"))
+                return
+            if target.track_id == "subtitles":
+                IcebearSubController._split_subtitle_clip_in_document(document, target, position)
                 return
             if not self._split_media_clip(document, target, position, prefix_by_track[target.track_id]):
                 return
@@ -6750,7 +6877,20 @@ class IcebearSubController(QObject):
                 ]
                 if not remaining_sources:
                     return
-            document.clips = [clip for clip in document.clips if clip.clip_id not in selected]
+            removed_ids = set(selected)
+            deleted_sub_segments = {
+                clip.segment_id for clip in targets
+                if clip.track_id == "subtitles" and clip.segment_id
+            }
+            if deleted_sub_segments:
+                for clip in document.clips:
+                    if (
+                        clip.track_id == "voice"
+                        and clip.segment_id in deleted_sub_segments
+                        and not (clip.enabled or clip.asset_id or clip.metadata.get("state") == "ready")
+                    ):
+                        removed_ids.add(clip.clip_id)
+            document.clips = [clip for clip in document.clips if clip.clip_id not in removed_ids]
             empty_ocr_tracks = {clip.track_id for clip in targets if clip.kind == "ocr"}
             occupied = {clip.track_id for clip in document.clips}
             document.tracks = [track for track in document.tracks
@@ -6963,12 +7103,14 @@ class IcebearSubController(QObject):
         split_at = min(boundaries, key=lambda value: abs(value - target)) if boundaries else target
         return content[:split_at].rstrip(), content[split_at:].lstrip()
 
+    # Cắt một câu phụ đề theo segment_id tại mốc thời gian chỉ định (có ánh xạ khi smart_slowdown bật).
     @Slot(str, int, result=str)
     def splitSubtitleSegment(self, segment_id: str, time_ms: int) -> str:
         segment_id = str(segment_id or "")
-        second_segment_id = editor_documents.new_id("segment")
+        created_id = ""
 
         def split(document):
+            nonlocal created_id
             if self._editor_track_locked(document, "subtitles"):
                 return
             subtitle = next(
@@ -6978,58 +7120,11 @@ class IcebearSubController(QObject):
             )
             if subtitle is None:
                 return
-            split_at = int(time_ms)
-            if not subtitle.start_ms + 120 <= split_at <= subtitle.start_ms + subtitle.duration_ms - 120:
-                return
-            original_end = subtitle.start_ms + subtitle.duration_ms
-            progress = (split_at - subtitle.start_ms) / max(1, subtitle.duration_ms)
-            first_text, second_text = self._split_subtitle_text(subtitle.name, progress)
-            second = subtitle.model_copy(deep=True)
-            second.clip_id = f"subtitle-{second_segment_id}"
-            second.segment_id = second_segment_id
-            second.name = second_text
-            second.start_ms = split_at
-            second.duration_ms = original_end - split_at
-            second.source_in_ms = 0
-            second.source_out_ms = second.duration_ms
-            second.metadata["segment_payload"] = {
-                "segment_id": second_segment_id, "revision": 0,
-            }
-            subtitle.name = first_text
-            subtitle.duration_ms = split_at - subtitle.start_ms
-            subtitle.source_out_ms = subtitle.duration_ms
-            voice = next(
-                (clip for clip in document.clips
-                 if clip.track_id == "voice" and clip.segment_id == segment_id),
-                None,
-            )
-            has_generated_voice = bool(
-                voice is not None
-                and (voice.enabled or voice.asset_id or voice.metadata.get("state") == "ready")
-            )
-            if voice is not None and not has_generated_voice:
-                voice.name = first_text
-                voice.duration_ms = subtitle.duration_ms
-                voice.source_out_ms = voice.duration_ms
-                voice.enabled = False
-                voice.metadata.update(state="stale", text_revision=0)
-            document.clips.extend([
-                second,
-                EditorClip(
-                    clip_id=f"voice-{second_segment_id}",
-                    track_id="voice",
-                    kind="voice",
-                    segment_id=second_segment_id,
-                    name=second_text,
-                    start_ms=split_at,
-                    duration_ms=second.duration_ms,
-                    source_out_ms=second.duration_ms,
-                    enabled=False,
-                    metadata={"state": "stale", "text_revision": 0},
-                ),
-            ])
+            unmap = getattr(self, "_unmap_timeline_ms", None)
+            split_at = max(0, unmap(int(time_ms), document) if callable(unmap) else int(time_ms))
+            created_id = IcebearSubController._split_subtitle_clip_in_document(document, subtitle, split_at)
 
-        return second_segment_id if self._apply_editor_mutation("split_subtitle", split) else ""
+        return created_id if self._apply_editor_mutation("split_subtitle", split) else ""
 
     @Slot(str, result=bool)
     def mergeSubtitleWithNext(self, segment_id: str) -> bool:
@@ -7543,6 +7638,29 @@ class IcebearSubController(QObject):
                     clip.loop = bool(enabled)
 
         return self._apply_editor_mutation("music_loop", update, merge_key="music-loop")
+
+    # Cập nhật thời lượng fade in và fade out (ms) cho đoạn nhạc nền đang chọn hoặc các clip nhạc nền.
+    @Slot(str, int, int, result=bool)
+    def setMusicFade(self, clip_id: str, fade_in_ms: int, fade_out_ms: int) -> bool:
+        target_id = str(clip_id or "")
+        req_in = max(0, int(fade_in_ms))
+        req_out = max(0, int(fade_out_ms))
+
+        def update(document):
+            targets = [
+                clip for clip in document.clips
+                if clip.track_id == "music" and (not target_id or clip.clip_id == target_id)
+            ]
+            for clip in targets:
+                max_fade = max(0, int(clip.duration_ms))
+                clip.fade_in_ms = min(max_fade, req_in)
+                clip.fade_out_ms = min(max_fade, req_out)
+
+        return self._apply_editor_mutation(
+            "music_fade",
+            update,
+            merge_key=f"music-fade:{target_id or 'all'}",
+        )
 
     @Slot(bool, float, int, int, result=bool)
     def setAudioDucking(self, enabled: bool, reduction_db: float, attack_ms: int, release_ms: int) -> bool:

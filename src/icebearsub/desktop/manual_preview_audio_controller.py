@@ -1038,11 +1038,15 @@ class ManualPreviewAudioController(QObject):
                                 if source_index is not None and source_index < len(signatures)
                                 else str((asset.fingerprint if asset else "") or voice_clip.asset_id or clip_path)
                             )
-                            mapped_item = mapped_by_id.get(seg_id)
+                            is_sliced = bool(voice_clip.source_in_ms > 0 or voice_clip.metadata.get("split_voice"))
+                            mapped_item = mapped_by_id.get(seg_id) if not is_sliced else None
                             if mapped_item is not None:
                                 start = int(round(float(mapped_item["start"]) * 1000))
                                 end = int(round(float(mapped_item["end"]) * 1000))
                                 duration = max(0, end - start)
+                            elif is_sliced:
+                                start = voice_clip.start_ms
+                                duration = max(0, int(voice_clip.duration_ms))
                             else:
                                 start = voice_clip.start_ms
                                 end = start + voice_clip.duration_ms
@@ -1056,20 +1060,22 @@ class ManualPreviewAudioController(QObject):
                                 continue
                             current_seg = segment_by_id.get(seg_id) or {}
                             track = {
-                                "id": seg_id or voice_clip.clip_id,
+                                "id": voice_clip.clip_id if is_sliced else (seg_id or voice_clip.clip_id),
                                 "kind": "voice",
                                 "text": str(voice_clip.name or current_seg.get("text") or ""),
                                 "signature": signature,
                                 "start": start * RATE // 1000,
+                                "source_offset": int(max(0, voice_clip.source_in_ms) * RATE / 1000) if is_sliced else 0,
                                 "gain": voice_clip.volume_percent / baseline,
                                 "duration_frames": duration * RATE // 1000,
                                 "fade_in_frames": int(voice_clip.fade_in_ms * RATE / 1000),
                                 "fade_out_frames": int(voice_clip.fade_out_ms * RATE / 1000),
                             }
+                            decode_duration = max(duration + max(0, int(voice_clip.source_in_ms)), duration) if is_sliced else duration
                             voice_plans.append((
                                 index,
                                 track,
-                                (clip_path, duration, bool(current_seg.get("fit_voice_to_timing")), signature),
+                                (clip_path, decode_duration, False if is_sliced else bool(current_seg.get("fit_voice_to_timing")), signature),
                             ))
                 else:
                     for index, segment in enumerate(segments):

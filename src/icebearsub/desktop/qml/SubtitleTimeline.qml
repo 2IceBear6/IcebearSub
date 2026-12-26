@@ -18,10 +18,12 @@ Rectangle {
     property bool editingClip: false
     property bool managedScrubbing: false
     property bool snappingEnabled: true
+    property real activeSnapGuideTime: -1
     property var editorTracks: []
     property var editorClips: []
     property var waveformModel: null
     readonly property int waveformRevision: waveformModel ? waveformModel.waveformRevision : 0
+    readonly property bool sourceMoveEnabled: true
     readonly property bool sourceTrimEnabled: false
     property var selectedClipIds: []
     property var visibleSegments: []
@@ -70,7 +72,8 @@ Rectangle {
     readonly property real fitPixelsPerSecond: usableWidth / Math.max(0.1, timelineDuration)
     readonly property real pixelsPerSecond: fitPixelsPerSecond * zoomFactor
     readonly property real trackWidth: Math.max(usableWidth, timelineDuration * pixelsPerSecond)
-    readonly property real snapDistanceSeconds: Math.min(0.16, 8 / Math.max(1, pixelsPerSecond))
+    // Vùng hút nam châm tính theo 14 pixel trên màn hình để luôn cảm nhận rõ ở mọi mức zoom (giống CapCut).
+    readonly property real snapDistanceSeconds: Math.min(2.5, 14 / Math.max(0.5, pixelsPerSecond))
     readonly property var snapIndex: TimelineViewport.buildSnapIndex(segments, editorClips)
     readonly property real tickStep: TimelineViewport.tickInterval(pixelsPerSecond)
     readonly property var clipIndicesById: {
@@ -196,11 +199,125 @@ Rectangle {
         return targets;
     }
 
-    function snapAnyTime(value) {
-        if (!snappingEnabled)
+    // Tìm vị trí gắn tự động cho một mốc thời gian (loại trừ clip/phụ đề đang kéo) và cập nhật đường gióng.
+    function snapEdge(value, excludeClipId, excludeSegmentIndex) {
+        if (!snappingEnabled) {
+            activeSnapGuideTime = -1;
             return value;
-        return TimelineViewport.snap(snapIndex, value, snapDistanceSeconds,
-            [0, duration, timelineDuration, position], []);
+        }
+        const skipSeg = excludeSegmentIndex === undefined ? -1 : Number(excludeSegmentIndex);
+        const dynamic = [0, duration, timelineDuration, position];
+        let best = value;
+        let bestGap = snapDistanceSeconds;
+        let matched = false;
+        function consider(target) {
+            const gap = Math.abs(value - target);
+            if (gap <= bestGap) {
+                bestGap = gap;
+                best = target;
+                matched = true;
+            }
+        }
+        for (let i = 0; i < dynamic.length; ++i)
+            consider(dynamic[i]);
+        for (let i = 0; i < segments.length; ++i) {
+            if (i === skipSeg)
+                continue;
+            consider(Number(segments[i].start || 0));
+            consider(Number(segments[i].end || 0));
+        }
+        for (let i = 0; i < editorClips.length; ++i) {
+            const c = editorClips[i];
+            if (excludeClipId && String(c.clip_id || "") === excludeClipId)
+                continue;
+            const s = Number(c.start_ms || 0) / 1000;
+            consider(s);
+            consider(s + Number(c.duration_ms || 0) / 1000);
+        }
+        activeSnapGuideTime = matched ? best : -1;
+        return best;
+    }
+
+    // Tự động gắn đầu phát (playhead) vào mép clip hoặc phụ đề gần nhất khi kéo chuột.
+    function snapPlayhead(value) {
+        if (!snappingEnabled) {
+            activeSnapGuideTime = -1;
+            return value;
+        }
+        let best = value;
+        let bestGap = snapDistanceSeconds;
+        let matched = false;
+        function consider(target) {
+            const gap = Math.abs(value - target);
+            if (gap <= bestGap) {
+                bestGap = gap;
+                best = target;
+                matched = true;
+            }
+        }
+        consider(0);
+        consider(duration);
+        for (let i = 0; i < segments.length; ++i) {
+            consider(Number(segments[i].start || 0));
+            consider(Number(segments[i].end || 0));
+        }
+        for (let i = 0; i < editorClips.length; ++i) {
+            const c = editorClips[i];
+            const s = Number(c.start_ms || 0) / 1000;
+            consider(s);
+            consider(s + Number(c.duration_ms || 0) / 1000);
+        }
+        activeSnapGuideTime = matched ? best : -1;
+        return best;
+    }
+
+    // Tự động gắn cả mép đầu lẫn mép cuối của đoạn đang kéo vào đầu phát hoặc mép clip khác.
+    function snapClipRange(startSec, durationSec, excludeClipId, excludeSegmentIndex) {
+        if (!snappingEnabled) {
+            activeSnapGuideTime = -1;
+            return Math.max(0, startSec);
+        }
+        const skipSeg = excludeSegmentIndex === undefined ? -1 : Number(excludeSegmentIndex);
+        const dynamic = [0, duration, timelineDuration, position];
+        let bestStart = startSec;
+        let bestGap = snapDistanceSeconds;
+        let guide = -1;
+        function consider(target) {
+            const gapStart = Math.abs(startSec - target);
+            if (gapStart <= bestGap) {
+                bestGap = gapStart;
+                bestStart = target;
+                guide = target;
+            }
+            const gapEnd = Math.abs((startSec + durationSec) - target);
+            if (gapEnd < bestGap) {
+                bestGap = gapEnd;
+                bestStart = target - durationSec;
+                guide = target;
+            }
+        }
+        for (let i = 0; i < dynamic.length; ++i)
+            consider(dynamic[i]);
+        for (let i = 0; i < segments.length; ++i) {
+            if (i === skipSeg)
+                continue;
+            consider(Number(segments[i].start || 0));
+            consider(Number(segments[i].end || 0));
+        }
+        for (let i = 0; i < editorClips.length; ++i) {
+            const c = editorClips[i];
+            if (excludeClipId && String(c.clip_id || "") === excludeClipId)
+                continue;
+            const s = Number(c.start_ms || 0) / 1000;
+            consider(s);
+            consider(s + Number(c.duration_ms || 0) / 1000);
+        }
+        activeSnapGuideTime = guide;
+        return Math.max(0, bestStart);
+    }
+
+    function snapAnyTime(value) {
+        return snapEdge(value, "", -1);
     }
 
     function zoomAt(viewX, requestedFactor) {
@@ -637,37 +754,118 @@ Rectangle {
                                     textFormat: Text.PlainText
                                 }
 
-                                Row {
-                                    id: waveformRow
-                                    readonly property var peaks: root.waveformModel && root.waveformRevision >= 0
-                                        ? root.waveformModel.waveformPeaks(String(editorClip.modelData.asset_id || ""))
-                                        : editorClip.modelData.waveform || []
-                                    readonly property int barCount: Math.min(peaks.length,
-                                        Math.max(1, Math.floor(width / 3)))
+                                // Vẽ sóng âm kiểu CapCut: dạng dải sóng đặc liên tục bám đáy (mountain silhouette),
+                                // nổi rõ đoạn cao/thấp, đoạn im lặng phẳng đáy và đường dốc fade in/out.
+                                Canvas {
+                                    id: waveformCanvas
+                                    readonly property bool isAudioClip: String(editorClip.modelData.kind || "") === "audio"
+                                        || String(editorClip.modelData.kind || "") === "voice"
+                                    readonly property string assetId: String(editorClip.modelData.asset_id || "")
+                                    readonly property int sourceInMs: Number(editorClip.modelData.source_in_ms || 0)
+                                    readonly property int durationMs: Math.max(1, editorClip.previewDurationMs)
+                                    readonly property bool loopAudio: Boolean(editorClip.modelData.loop)
+                                    readonly property int fadeInMs: Number(editorClip.modelData.fade_in_ms || 0)
+                                    readonly property int fadeOutMs: Number(editorClip.modelData.fade_out_ms || 0)
+                                    readonly property bool clipMuted: Boolean(editorClip.modelData.muted)
+                                        || Boolean(layerTrack.modelData.muted)
+                                    readonly property int waveRev: root.waveformRevision
+                                    readonly property int barCount: Math.max(16, Math.min(1200, Math.floor(width / 1.5)))
                                     anchors.left: parent.left
                                     anchors.right: parent.right
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    anchors.leftMargin: 3
-                                    anchors.rightMargin: 3
-                                    height: parent.height - 8
-                                    spacing: 1
-                                    visible: peaks.length > 0
-                                    opacity: layerTrack.combinedVoice ? 0.8 : 0.42
+                                    anchors.bottom: parent.bottom
+                                    anchors.leftMargin: 1
+                                    anchors.rightMargin: 1
+                                    anchors.bottomMargin: 1
+                                    height: Math.max(10, parent.height - 2)
+                                    visible: isAudioClip && assetId.length > 0 && width >= 6
+                                    opacity: clipMuted ? 0.22 : 1.0
 
-                                    Repeater {
-                                        model: waveformRow.barCount
-                                        delegate: Rectangle {
-                                            required property int index
-                                            width: Math.max(1, (waveformRow.width
-                                                - Math.max(0, waveformRow.barCount - 1)
-                                                * waveformRow.spacing)
-                                                / Math.max(1, waveformRow.barCount))
-                                            height: Math.max(2, waveformRow.height * Number(
-                                                waveformRow.peaks[Math.floor(index * waveformRow.peaks.length
-                                                    / waveformRow.barCount)] || 0.08))
-                                            y: (waveformRow.height - height) / 2
-                                            radius: width > 2 ? 1 : 0
-                                            color: layerTrack.combinedVoice ? Theme.success : Theme.text
+                                    onWaveRevChanged: if (visible) requestPaint()
+                                    onWidthChanged: if (visible) requestPaint()
+                                    onSourceInMsChanged: if (visible) requestPaint()
+                                    onDurationMsChanged: if (visible) requestPaint()
+                                    onLoopAudioChanged: if (visible) requestPaint()
+                                    onFadeInMsChanged: if (visible) requestPaint()
+                                    onFadeOutMsChanged: if (visible) requestPaint()
+                                    onClipMutedChanged: if (visible) requestPaint()
+
+                                    onPaint: {
+                                        const ctx = getContext("2d");
+                                        ctx.clearRect(0, 0, width, height);
+                                        if (!root.waveformModel || assetId.length === 0 || width <= 0 || height <= 0)
+                                            return;
+                                        const peaks = root.waveformModel.clipWaveformPeaks(
+                                            assetId, sourceInMs, durationMs, loopAudio, barCount);
+                                        if (!peaks || peaks.length === 0)
+                                            return;
+
+                                        const count = peaks.length;
+                                        const maxH = Math.max(4, height - 2);
+                                        const baseColor = layerTrack.combinedVoice
+                                            ? String(Theme.success) : "#38BDF8";
+
+                                        // Tạo dải sóng đặc liên tục bám đáy kiểu CapCut.
+                                        ctx.beginPath();
+                                        ctx.moveTo(0, height);
+                                        for (let i = 0; i < count; ++i) {
+                                            const x = count > 1 ? (i / (count - 1)) * width : 0;
+                                            let amp = Number(peaks[i] || 0);
+                                            const tMs = ((i + 0.5) / count) * durationMs;
+                                            if (fadeInMs > 0 && tMs < fadeInMs)
+                                                amp *= Math.max(0.0, tMs / fadeInMs);
+                                            if (fadeOutMs > 0 && tMs > durationMs - fadeOutMs)
+                                                amp *= Math.max(0.0, (durationMs - tMs) / fadeOutMs);
+                                            const y = amp <= 0.002 ? height : Math.max(1, height - amp * maxH);
+                                            ctx.lineTo(x, y);
+                                        }
+                                        ctx.lineTo(width, height);
+                                        ctx.closePath();
+
+                                        ctx.fillStyle = baseColor;
+                                        ctx.globalAlpha = layerTrack.combinedVoice ? 0.55 : 0.45;
+                                        ctx.fill();
+
+                                        // Viền sáng mảnh chạy dọc đỉnh sóng để nổi bật từng nhịp cao/thấp.
+                                        ctx.beginPath();
+                                        for (let i = 0; i < count; ++i) {
+                                            const x = count > 1 ? (i / (count - 1)) * width : 0;
+                                            let amp = Number(peaks[i] || 0);
+                                            const tMs = ((i + 0.5) / count) * durationMs;
+                                            if (fadeInMs > 0 && tMs < fadeInMs)
+                                                amp *= Math.max(0.0, tMs / fadeInMs);
+                                            if (fadeOutMs > 0 && tMs > durationMs - fadeOutMs)
+                                                amp *= Math.max(0.0, (durationMs - tMs) / fadeOutMs);
+                                            const y = amp <= 0.002 ? height : Math.max(1, height - amp * maxH);
+                                            if (i === 0)
+                                                ctx.moveTo(x, y);
+                                            else
+                                                ctx.lineTo(x, y);
+                                        }
+                                        ctx.strokeStyle = baseColor;
+                                        ctx.lineWidth = 1.1;
+                                        ctx.globalAlpha = layerTrack.combinedVoice ? 0.92 : 0.85;
+                                        ctx.stroke();
+
+                                        // Vẽ đường dốc fade in / fade out trực quan ở hai đầu clip nếu có cài đặt.
+                                        if (fadeInMs > 0) {
+                                            const fadeInW = Math.min(width, (fadeInMs / durationMs) * width);
+                                            ctx.beginPath();
+                                            ctx.moveTo(0, height);
+                                            ctx.lineTo(fadeInW, 1);
+                                            ctx.strokeStyle = "#FFFFFF";
+                                            ctx.lineWidth = 1.2;
+                                            ctx.globalAlpha = 0.7;
+                                            ctx.stroke();
+                                        }
+                                        if (fadeOutMs > 0) {
+                                            const fadeOutW = Math.min(width, (fadeOutMs / durationMs) * width);
+                                            ctx.beginPath();
+                                            ctx.moveTo(width - fadeOutW, 1);
+                                            ctx.lineTo(width, height);
+                                            ctx.strokeStyle = "#FFFFFF";
+                                            ctx.lineWidth = 1.2;
+                                            ctx.globalAlpha = 0.7;
+                                            ctx.stroke();
                                         }
                                     }
                                 }
@@ -688,6 +886,7 @@ Rectangle {
                                             if (layerTrack.trackId === "result"
                                                     || layerTrack.trackId === "source-audio"
                                                     || layerTrack.trackId === "music"
+                                                    || layerTrack.trackId === "voice"
                                                     || editorClip.isImageOverlay) {
                                                 if (resultClipMenuLoader.status === Loader.Ready)
                                                     resultClipMenuLoader.item.popup();
@@ -712,11 +911,19 @@ Rectangle {
                                         const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
                                         const deltaMs = Math.round((point.x - editorClip.gesturePointerX)
                                             / root.pixelsPerSecond * 1000);
+                                        const rawStartSec = Math.max(0, Math.min(
+                                            root.timelineDuration - editorClip.gestureDurationMs / 1000,
+                                            (editorClip.gestureStartMs + deltaMs) / 1000));
+                                        const snappedSec = root.snapClipRange(
+                                            rawStartSec,
+                                            editorClip.gestureDurationMs / 1000,
+                                            editorClip.clipId);
                                         editorClip.previewStartMs = Math.max(0, Math.min(
                                             Math.round(root.timelineDuration * 1000) - editorClip.gestureDurationMs,
-                                            editorClip.gestureStartMs + deltaMs));
+                                            Math.round(snappedSec * 1000)));
                                     }
                                     onReleased: {
+                                        root.activeSnapGuideTime = -1;
                                         if (editorClip.clipMovable && editorClip.manipulating) {
                                             root.clipMoveCommitted(editorClip.clipId,
                                                 editorClip.previewStartMs,
@@ -726,6 +933,7 @@ Rectangle {
                                         }
                                     }
                                     onCanceled: {
+                                        root.activeSnapGuideTime = -1;
                                         editorClip.previewStartMs = Number(editorClip.modelData.start_ms || 0);
                                         editorClip.previewDurationMs = Number(editorClip.modelData.duration_ms || 0);
                                         editorClip.manipulating = false;
@@ -738,6 +946,7 @@ Rectangle {
                                     active: layerTrack.trackId === "result"
                                         || layerTrack.trackId === "source-audio"
                                         || layerTrack.trackId === "music"
+                                        || layerTrack.trackId === "voice"
                                         || editorClip.isImageOverlay
                                     sourceComponent: TopBarPopupMenu {
                                         menuContentWidth: 188
@@ -798,14 +1007,18 @@ Rectangle {
                                             const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
                                             const deltaMs = Math.round((point.x - editorClip.gesturePointerX)
                                                 / root.pixelsPerSecond * 1000);
+                                            const snappedMs = Math.round(root.snapEdge(
+                                                (editorClip.gestureStartMs + deltaMs) / 1000,
+                                                editorClip.clipId) * 1000);
                                             const nextStart = Math.max(0, Math.min(
                                                 editorClip.gestureStartMs + editorClip.gestureDurationMs - 80,
-                                                editorClip.gestureStartMs + deltaMs));
+                                                snappedMs));
                                             editorClip.previewStartMs = nextStart;
                                             editorClip.previewDurationMs = editorClip.gestureDurationMs
                                                 - (nextStart - editorClip.gestureStartMs);
                                         }
                                         onReleased: {
+                                            root.activeSnapGuideTime = -1;
                                             if (editorClip.clipEditable)
                                                 root.clipTrimCommitted(editorClip.clipId, "left", editorClip.previewStartMs);
                                             editorClip.manipulating = false;
@@ -842,10 +1055,13 @@ Rectangle {
                                             const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
                                             const deltaMs = Math.round((point.x - editorClip.gesturePointerX)
                                                 / root.pixelsPerSecond * 1000);
+                                            const proposedEndSec = (editorClip.gestureStartMs + editorClip.gestureDurationMs + deltaMs) / 1000;
+                                            const snappedEndMs = Math.round(root.snapEdge(proposedEndSec, editorClip.clipId) * 1000);
                                             editorClip.previewDurationMs = Math.max(80,
-                                                editorClip.gestureDurationMs + deltaMs);
+                                                snappedEndMs - editorClip.gestureStartMs);
                                         }
                                         onReleased: {
+                                            root.activeSnapGuideTime = -1;
                                             if (editorClip.clipEditable)
                                                 root.clipTrimCommitted(editorClip.clipId, "right",
                                                     editorClip.previewStartMs + editorClip.previewDurationMs);
@@ -929,8 +1145,8 @@ Rectangle {
                                 anchors.rightMargin: 8
                                 id: sourceMoveArea
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                                cursorShape: pressed && root.sourceTrimEnabled ? Qt.ClosedHandCursor
-                                    : root.sourceTrimEnabled ? Qt.OpenHandCursor : Qt.PointingHandCursor
+                                cursorShape: pressed && root.sourceMoveEnabled ? Qt.ClosedHandCursor
+                                    : root.sourceMoveEnabled ? Qt.OpenHandCursor : Qt.PointingHandCursor
                                 preventStealing: true
                                 onPressed: function(mouse) {
                                     root.clipSelected(sourceClip.clipId,
@@ -940,7 +1156,7 @@ Rectangle {
                                             sourceClipMenuLoader.item.popup();
                                         return;
                                     }
-                                    if (!root.sourceTrimEnabled)
+                                    if (!root.sourceMoveEnabled)
                                         return;
                                     sourceClip.gestureStartMs = Number(sourceClip.modelData.start_ms || 0);
                                     sourceClip.gestureDurationMs = Number(sourceClip.modelData.duration_ms || 0);
@@ -950,14 +1166,19 @@ Rectangle {
                                     root.editingClip = true;
                                 }
                                 onPositionChanged: function(mouse) {
-                                    if (!pressed || !root.sourceTrimEnabled) return;
+                                    if (!pressed || !root.sourceMoveEnabled || !sourceClip.moving) return;
                                     const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
                                     const delta = (point.x - sourceClip.gesturePointerX) / sourceClip.gestureScale;
-                                    sourceClip.previewStartMs = Math.round(Math.max(0,
-                                        root.snapAnyTime(sourceClip.gestureStartMs / 1000 + delta)) * 1000);
+                                    const rawStart = Math.max(0, sourceClip.gestureStartMs / 1000 + delta);
+                                    const snappedStart = root.snapClipRange(
+                                        rawStart,
+                                        sourceClip.gestureDurationMs / 1000,
+                                        sourceClip.clipId);
+                                    sourceClip.previewStartMs = Math.max(0, Math.round(snappedStart * 1000));
                                 }
                                 onReleased: {
-                                    if (!root.sourceTrimEnabled)
+                                    root.activeSnapGuideTime = -1;
+                                    if (!root.sourceMoveEnabled || !sourceClip.moving)
                                         return;
                                     if (sourceClip.previewStartMs !== sourceClip.gestureStartMs)
                                         root.clipMoveCommitted(sourceClip.clipId, sourceClip.previewStartMs, "source-video");
@@ -967,6 +1188,7 @@ Rectangle {
                                     sourceClip.previewDurationMs = Number(sourceClip.modelData.duration_ms || 0);
                                 }
                                 onCanceled: {
+                                    root.activeSnapGuideTime = -1;
                                     sourceClip.moving = false;
                                     root.editingClip = false;
                                     sourceClip.previewStartMs = Number(sourceClip.modelData.start_ms || 0);
@@ -1202,6 +1424,7 @@ Rectangle {
                         }
 
                         function cancelTiming() {
+                            root.activeSnapGuideTime = -1;
                             previewStart = Number(modelData.start || 0);
                             previewEnd = Number(modelData.end || 0);
                             editingTiming = false;
@@ -1218,6 +1441,7 @@ Rectangle {
                         }
 
                         function commitTiming() {
+                            root.activeSnapGuideTime = -1;
                             editingTiming = false;
                             root.editingClip = false;
                             const oldStart = Number(modelData.start || 0);
@@ -1266,33 +1490,62 @@ Rectangle {
                             anchors.fill: parent
                             anchors.leftMargin: 9
                             anchors.rightMargin: 9
-                            acceptedButtons: Qt.LeftButton
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
                             cursorShape: Qt.SizeAllCursor
                             preventStealing: true
 
                             onPressed: function (mouse) {
+                                if (mouse.button === Qt.RightButton) {
+                                    root.segmentFocused(clip.sourceIndex);
+                                    if (subtitleClipMenuLoader.status === Loader.Ready)
+                                        subtitleClipMenuLoader.item.popup();
+                                    return;
+                                }
                                 clip.beginTiming(moveArea, mouse);
                             }
                             onPositionChanged: function (mouse) {
-                                if (!pressed)
+                                if (!pressed || !clip.editingTiming)
                                     return;
                                 const delta = (clip.pointerInCanvas(moveArea, mouse) - clip.pointerStartX) / root.pixelsPerSecond;
                                 const duration = clip.gestureEnd - clip.gestureStart;
                                 const lower = 0;
                                 const upper = Math.max(0, root.timelineDuration - duration);
-                                let nextStart = root.clamp(clip.gestureStart + delta, lower, upper);
-                                const startSnapped = root.snapTime(nextStart, clip.sourceIndex, true, false);
-                                const endSnapped = root.snapTime(nextStart + duration, clip.sourceIndex, false, true);
-                                if (Math.abs(startSnapped - nextStart) <= root.snapDistanceSeconds)
-                                    nextStart = startSnapped;
-                                else if (Math.abs(endSnapped - (nextStart + duration)) <= root.snapDistanceSeconds)
-                                    nextStart = endSnapped - duration;
-                                clip.previewStart = root.clamp(nextStart, lower, upper);
+                                const rawStart = root.clamp(clip.gestureStart + delta, lower, upper);
+                                const subClipId = "subtitle-" + String(clip.modelData.segment_id || "");
+                                const snappedStart = root.snapClipRange(rawStart, duration, subClipId, clip.sourceIndex);
+                                clip.previewStart = root.clamp(snappedStart, lower, upper);
                                 clip.previewEnd = clip.previewStart + duration;
                             }
-                            onReleased: clip.commitTiming()
+                            onReleased: function (mouse) {
+                                if (mouse.button === Qt.RightButton || !clip.editingTiming)
+                                    return;
+                                clip.commitTiming();
+                            }
                             onCanceled: clip.cancelTiming()
                             onDoubleClicked: root.seekRequested(clip.previewStart)
+                        }
+
+                        Loader {
+                            id: subtitleClipMenuLoader
+                            active: true
+                            sourceComponent: TopBarPopupMenu {
+                                menuContentWidth: 188
+                                AppMenuItem {
+                                    text: qsTr("Chia tại vị trí phát")
+                                    iconGlyph: IconCatalog.glyph("split")
+                                    enabled: root.position >= clip.previewStart + 0.08
+                                        && root.position <= clip.previewEnd - 0.08
+                                    onTriggered: root.resultSplitRequested(
+                                        "subtitle-" + String(clip.modelData.segment_id || ""),
+                                        Math.round(root.position * 1000))
+                                }
+                                AppMenuItem {
+                                    text: qsTr("Xóa đoạn")
+                                    iconGlyph: IconCatalog.glyph("delete")
+                                    onTriggered: root.resultDeleteRequested(
+                                        "subtitle-" + String(clip.modelData.segment_id || ""))
+                                }
+                            }
                         }
 
                         Rectangle {
@@ -1320,7 +1573,8 @@ Rectangle {
                                     const lower = root.previousEnd(clip.sourceIndex);
                                     const upper = clip.gestureEnd - root.minimumSegmentDuration;
                                     const proposed = root.clamp(clip.gestureStart + delta, lower, upper);
-                                    clip.previewStart = root.clamp(root.snapTime(proposed, clip.sourceIndex, true, false), lower, upper);
+                                    const subClipId = "subtitle-" + String(clip.modelData.segment_id || "");
+                                    clip.previewStart = root.clamp(root.snapEdge(proposed, subClipId, clip.sourceIndex), lower, upper);
                                 }
                                 onReleased: clip.commitTiming()
                                 onCanceled: clip.cancelTiming()
@@ -1352,12 +1606,34 @@ Rectangle {
                                     const lower = clip.gestureStart + root.minimumSegmentDuration;
                                     const upper = root.nextStart(clip.sourceIndex);
                                     const proposed = root.clamp(clip.gestureEnd + delta, lower, upper);
-                                    clip.previewEnd = root.clamp(root.snapTime(proposed, clip.sourceIndex, false, true), lower, upper);
+                                    const subClipId = "subtitle-" + String(clip.modelData.segment_id || "");
+                                    clip.previewEnd = root.clamp(root.snapEdge(proposed, subClipId, clip.sourceIndex), lower, upper);
                                 }
                                 onReleased: clip.commitTiming()
                                 onCanceled: clip.cancelTiming()
                             }
                         }
+                    }
+                }
+
+                // Đường gióng dọc hiển thị trực quan vị trí tự động gắn khi đang kéo/trim clip hoặc đầu phát.
+                Rectangle {
+                    id: snapGuideLine
+                    visible: root.snappingEnabled && root.editingClip && root.activeSnapGuideTime >= 0
+                    x: root.trackLeft + root.activeSnapGuideTime * root.pixelsPerSecond
+                    y: 16
+                    width: 2
+                    height: root.trackCanvasHeight - 16
+                    color: Theme.focus
+                    z: 9
+
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: -3
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: Theme.focus
                     }
                 }
 
@@ -1390,7 +1666,8 @@ Rectangle {
                         onPressed: function(mouse) {
                             root.editingClip = true;
                             const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
-                            lastTarget = root.clamp((point.x - root.trackLeft) / root.pixelsPerSecond, 0, root.duration);
+                            const rawTarget = root.clamp((point.x - root.trackLeft) / root.pixelsPerSecond, 0, root.duration);
+                            lastTarget = root.clamp(root.snapPlayhead(rawTarget), 0, root.duration);
                             root.scrubStarted(lastTarget);
                             if (!root.managedScrubbing) root.seekRequested(lastTarget);
                         }
@@ -1398,12 +1675,13 @@ Rectangle {
                             if (!pressed)
                                 return;
                             const point = mapToItem(timelineCanvas, mouse.x, mouse.y);
-                            lastTarget = root.clamp((point.x - root.trackLeft) / root.pixelsPerSecond, 0, root.duration);
+                            const rawTarget = root.clamp((point.x - root.trackLeft) / root.pixelsPerSecond, 0, root.duration);
+                            lastTarget = root.clamp(root.snapPlayhead(rawTarget), 0, root.duration);
                             root.scrubMoved(lastTarget);
                             if (!root.managedScrubbing) root.seekRequested(lastTarget);
                         }
-                        onReleased: { root.editingClip = false; root.scrubFinished(lastTarget); }
-                        onCanceled: { root.editingClip = false; root.scrubFinished(lastTarget); }
+                        onReleased: { root.activeSnapGuideTime = -1; root.editingClip = false; root.scrubFinished(lastTarget); }
+                        onCanceled: { root.activeSnapGuideTime = -1; root.editingClip = false; root.scrubFinished(lastTarget); }
                     }
                 }
             }

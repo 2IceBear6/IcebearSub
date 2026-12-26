@@ -90,6 +90,86 @@ def analyze_voice_reference(source_path: str, bucket_count: int = 48) -> dict[st
     }
 
 
+# Phân tích sóng âm độ phân giải cao cho toàn bộ thời lượng âm thanh/video trên timeline (giữ đúng đoạn cao/thấp/im lặng).
+def analyze_timeline_waveform(
+    source_path: str,
+    *,
+    peaks_per_second: int = 25,
+    max_buckets: int = 24_000,
+) -> dict[str, object]:
+    import numpy as np
+
+    path = os.path.abspath(str(source_path or "").strip()) if source_path else ""
+    empty = {"durationMs": 0, "peaks": []}
+    if not path or not os.path.isfile(path) or os.path.getsize(path) <= 0:
+        return empty
+
+    sample_rate = 4_000
+    try:
+        completed = subprocess.run(
+            [
+                _binary("ffmpeg"),
+                "-v",
+                "error",
+                "-i",
+                path,
+                "-vn",
+                "-ac",
+                "1",
+                "-ar",
+                str(sample_rate),
+                "-f",
+                "s16le",
+                "pipe:1",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=60,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return empty
+    if completed.returncode != 0 or len(completed.stdout) < 2:
+        return empty
+
+    usable_bytes = len(completed.stdout) - (len(completed.stdout) % 2)
+    samples = np.frombuffer(completed.stdout[:usable_bytes], dtype="<i2").astype(np.float32) / 32768.0
+    if samples.size == 0:
+        return empty
+
+    duration_ms = max(1, round(samples.size * 1000 / sample_rate))
+    target_buckets = max(
+        24,
+        min(int(max_buckets), round((duration_ms / 1000.0) * max(1, int(peaks_per_second)))),
+    )
+    bucket_size = max(1, math.ceil(samples.size / target_buckets))
+    padded_len = target_buckets * bucket_size
+    if padded_len > samples.size:
+        padded = np.pad(samples, (0, padded_len - samples.size), mode="constant")
+    else:
+        padded = samples[:padded_len]
+    blocks = padded.reshape(target_buckets, bucket_size)
+    abs_blocks = np.abs(blocks)
+    block_peak = abs_blocks.max(axis=1)
+    block_rms = np.sqrt(np.mean(blocks * blocks, axis=1))
+    # Kết hợp 70% đỉnh sóng và 30% RMS giúp thấy rõ cả nhịp đập mạnh lẫn độ dày giọng nói.
+    envelope = 0.7 * block_peak + 0.3 * block_rms
+
+    # Ngưỡng im lặng (~ -42 dBFS): đoạn không có tiếng trả về đúng 0.0.
+    noise_floor = 0.008
+    max_level = float(envelope.max())
+    if max_level < noise_floor:
+        return {"durationMs": duration_ms, "peaks": [0.0] * target_buckets}
+
+    # Chuẩn hóa theo phân vị 99% và giữ độ tương phản cao (mũ 1.25) để đoạn cao/thấp nổi rõ kiểu CapCut.
+    reference = max(float(np.percentile(envelope, 99)), 0.05)
+    normalized = np.clip((envelope - noise_floor) / max(1e-6, reference - noise_floor), 0.0, 1.0)
+    shaped = np.where(envelope < noise_floor, 0.0, np.power(normalized, 1.25))
+    peaks = [round(float(val), 3) for val in shaped]
+    return {"durationMs": duration_ms, "peaks": peaks}
+
+
 def _same_path(first: str, second: str) -> bool:
     return os.path.normcase(os.path.abspath(first)) == os.path.normcase(os.path.abspath(second))
 

@@ -2556,6 +2556,78 @@ def _register_voice_manifest_from_parts(video, parts_dir: Path) -> dict[str, Any
         manual_artifacts.discard_staging_directory(staging)
 
 
+# Trích xuất danh sách clip âm thanh nguồn và nhạc nền đang bật từ EditorDocument để phối âm chính xác khi xuất.
+def _document_audio_clip_specs(document) -> tuple[bool, list[dict], list[dict]]:
+    if document is None:
+        return True, [], []
+    tracks = {track.track_id: track for track in document.tracks}
+
+    def track_audible(track_id: str) -> bool:
+        track = tracks.get(track_id)
+        if track is None:
+            return False
+        return bool(track.visible and not track.muted)
+
+    source_clips = sorted(
+        (clip for clip in document.clips if clip.track_id == "source-audio" and clip.enabled and not clip.muted),
+        key=lambda item: (item.start_ms, item.clip_id),
+    )
+    source_enabled = bool(track_audible("source-audio") and source_clips)
+    source_specs = [
+        {
+            "start_ms": clip.start_ms,
+            "duration_ms": clip.duration_ms,
+            "source_in_ms": clip.source_in_ms,
+            "volume_percent": clip.volume_percent,
+            "fade_in_ms": clip.fade_in_ms,
+            "fade_out_ms": clip.fade_out_ms,
+        }
+        for clip in source_clips
+    ] if source_enabled else []
+    music_clips = sorted(
+        (clip for clip in document.clips if clip.track_id == "music" and clip.enabled and not clip.muted),
+        key=lambda item: (item.start_ms, item.clip_id),
+    )
+    music_specs: list[dict] = []
+    if track_audible("music"):
+        for clip in music_clips:
+            asset = editor_documents.asset_by_id(document, clip.asset_id)
+            path = str(asset.path) if asset and asset.path else ""
+            if not path:
+                continue
+            music_specs.append({
+                "path": path,
+                "start_ms": clip.start_ms,
+                "duration_ms": clip.duration_ms,
+                "source_in_ms": clip.source_in_ms,
+                "volume_percent": clip.volume_percent,
+                "loop": clip.loop,
+                "fade_in_ms": clip.fade_in_ms,
+                "fade_out_ms": clip.fade_out_ms,
+            })
+    return source_enabled, source_specs, music_specs
+
+
+# Lấy danh sách khoảng thời gian có phụ đề gốc từ artifact recognition đã ánh xạ theo EditorDocument.
+def _recognition_subtitle_intervals(video, document) -> list[tuple[float, float]]:
+    from icebearsub.pipeline.sequence_compiler import map_source_intervals
+
+    source_segments = manual_artifacts.active(video, "recognition")
+    intervals: list[tuple[float, float]] = []
+    if source_segments:
+        try:
+            source_payload = json.loads(
+                Path(source_segments["resolved_outputs"]["segments"]).read_text(encoding="utf-8")
+            )
+            intervals = [
+                (float(item.get("start") or 0), float(item.get("end") or 0))
+                for item in source_payload if isinstance(item, dict)
+            ]
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
+            intervals = []
+    return map_source_intervals(document, intervals)
+
+
 def _compose_manual_audio(video, output_path: Path, work_dir: Path, reporter=None, *,
                           document=None, range_ms=None, bounded_video=None,
                           bounded_background=None, process_id=None) -> list[str]:
@@ -2595,6 +2667,7 @@ def _compose_manual_audio(video, output_path: Path, work_dir: Path, reporter=Non
         subtitle_clip = subtitle_by_segment.get(voice_clip.segment_id) if voice_clip.segment_id else None
         stored = subtitle_clip.metadata.get("segment_payload") if subtitle_clip is not None else None
         segment = dict(stored) if isinstance(stored, dict) else {}
+        is_sliced_voice = bool(voice_clip.source_in_ms > 0 or voice_clip.metadata.get("split_voice"))
         segment.update(
             segment_id=key,
             text=voice_clip.name or (subtitle_clip.name if subtitle_clip is not None else ""),
@@ -2605,7 +2678,11 @@ def _compose_manual_audio(video, output_path: Path, work_dir: Path, reporter=Non
             _voice_fade_in_ms=voice_clip.fade_in_ms,
             _voice_fade_out_ms=voice_clip.fade_out_ms,
         )
-        if bool(segment.get("timeline_edited")) or (
+        if is_sliced_voice:
+            segment["_voice_source_in_ms"] = max(0, int(voice_clip.source_in_ms))
+            segment["_voice_source_duration_ms"] = max(0, int(voice_clip.duration_ms))
+            segment["fit_voice_to_timing"] = False
+        elif bool(segment.get("timeline_edited")) or (
             subtitle_clip is not None and voice_clip.duration_ms != subtitle_clip.duration_ms
         ):
             segment["fit_voice_to_timing"] = True
@@ -2768,7 +2845,6 @@ def _ocr_region(video) -> dict[str, Any] | None:
 
 def _run_export(video, reporter) -> None:
     from icebearsub.pipeline.sequence_compiler import (
-        map_source_intervals,
         resolved_subtitle_style,
         subtitle_style_overrides,
         write_subtitles,
@@ -2818,20 +2894,7 @@ def _run_export(video, reporter) -> None:
             reporter.update(5, "manual_export_preparing", "Đang chuẩn bị video nguồn")
             render_input = _video_input(video)
             render_audio = audio_path
-            source_segments = manual_artifacts.active(video, "recognition")
-            intervals: list[tuple[float, float]] = []
-            if source_segments:
-                try:
-                    source_payload = json.loads(
-                        Path(source_segments["resolved_outputs"]["segments"]).read_text(encoding="utf-8")
-                    )
-                    intervals = [
-                        (float(item.get("start") or 0), float(item.get("end") or 0))
-                        for item in source_payload if isinstance(item, dict)
-                    ]
-                except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
-                    intervals = []
-            intervals = map_source_intervals(editor_document, intervals)
+            intervals = _recognition_subtitle_intervals(video, editor_document)
             export_ocr_region = _ocr_region(video)
             render_document = editor_document
             if getattr(video, "voice_sync_mode", "speed_up_voice") == "smart_slowdown" and subtitle:
@@ -2907,20 +2970,27 @@ def _run_export(video, reporter) -> None:
                             # Ánh xạ EditorDocument sang trục thời gian đã kéo chậm để render_video không cắt theo thời lượng gốc.
                             render_document = map_editor_document(editor_document, plan)
                         render_audio = str(staging / "smart-sync-audio.wav")
+                        smart_source_enabled, smart_source_specs, smart_music_specs = _document_audio_clip_specs(
+                            render_document
+                        )
                         build_audio_timeline(
                             str(mapped_seg_path),
                             voice_dir,
                             render_input,
                             render_audio,
                             video.video_id,
-                            background_audio_path=bg_audio,
+                            background_audio_path=bg_audio if smart_source_enabled else None,
                             original_video_volume=getattr(video, "original_video_volume", 60),
-                            background_music_path=(video.files or {}).get("background_music") or None,
+                            background_music_path=smart_music_specs[0]["path"] if smart_music_specs else None,
                             background_music_volume=getattr(video, "background_music_volume", 30),
                             background_music_loop=getattr(video, "background_music_loop", True),
-                            ducking_enabled=getattr(video, "audio_ducking_enabled", False),
-                            ducking_reduction_db=getattr(video, "audio_ducking_reduction_db", -12.0),
+                            ducking_enabled=render_document.audio_ducking_enabled,
+                            ducking_reduction_db=render_document.audio_ducking_reduction_db,
+                            ducking_attack_ms=render_document.audio_ducking_attack_ms,
+                            ducking_release_ms=render_document.audio_ducking_release_ms,
                             tts_volume=getattr(video, "tts_volume", 100),
+                            source_audio_clips=smart_source_specs if smart_source_enabled else None,
+                            background_music_clips=smart_music_specs,
                         )
             reporter.update(20, "manual_export_preparing", "Đang khởi tạo bộ mã hóa")
             render_video(

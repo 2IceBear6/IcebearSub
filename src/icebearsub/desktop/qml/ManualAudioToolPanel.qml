@@ -48,9 +48,20 @@ ColumnLayout {
         spacing: Theme.space8
         readonly property var editorDocument: AppController.manualEditorDocumentModel.document || ({})
         readonly property bool duckingEnabled: Boolean(editorDocument.audio_ducking_enabled)
-        readonly property var musicClip: (editorDocument.clips || []).find(function(clip) {
-            return clip.track_id === "music";
-        }) || ({})
+        readonly property var selectedClip: AppController.manualEditorDocumentModel.selectedClip || ({})
+        readonly property bool hasSelectedMusicClip: String(selectedClip.track_id || "") === "music"
+            && String(selectedClip.clip_id || "").length > 0
+        readonly property var musicClip: hasSelectedMusicClip
+            ? selectedClip
+            : ((editorDocument.clips || []).find(function(clip) {
+                return clip.track_id === "music";
+            }) || ({}))
+        readonly property string targetMusicClipId: hasSelectedMusicClip
+            ? String(selectedClip.clip_id || "") : ""
+        readonly property int maxMusicFadeMs: Math.min(
+            10000,
+            Math.max(500, Math.round(Number(musicClip.duration_ms || 5000)))
+        )
 
         PropertyRow {
             label: qsTr("Lặp nhạc nền")
@@ -59,6 +70,62 @@ ColumnLayout {
                 checked: Boolean(duckingSection.musicClip.loop)
                 enabled: root.inspector.editable && AppController.backgroundMusicPath.length > 0
                 onToggled: AppController.setMusicLoop(checked)
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: AppController.backgroundMusicPath.length > 0
+                && String(duckingSection.musicClip.clip_id || "").length > 0
+            spacing: Theme.space8
+            SettingLabel {
+                Layout.preferredWidth: 84
+                text: qsTr("Fade in")
+                helpText: qsTr("Tăng dần âm lượng nhạc nền ở đầu đoạn (ms).")
+            }
+            ValueSlider {
+                objectName: "manualMusicFadeInSlider"
+                Layout.fillWidth: true
+                enabled: root.inspector.editable
+                from: 0
+                to: duckingSection.maxMusicFadeMs
+                stepSize: 100
+                suffix: " ms"
+                value: Math.round(Number(duckingSection.musicClip.fade_in_ms || 0))
+                onCommitted: function(_before, v) {
+                    AppController.setMusicFade(
+                        duckingSection.targetMusicClipId,
+                        Math.round(v),
+                        Math.round(Number(duckingSection.musicClip.fade_out_ms || 0)));
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            visible: AppController.backgroundMusicPath.length > 0
+                && String(duckingSection.musicClip.clip_id || "").length > 0
+            spacing: Theme.space8
+            SettingLabel {
+                Layout.preferredWidth: 84
+                text: qsTr("Fade out")
+                helpText: qsTr("Giảm dần âm lượng nhạc nền ở cuối đoạn (ms).")
+            }
+            ValueSlider {
+                objectName: "manualMusicFadeOutSlider"
+                Layout.fillWidth: true
+                enabled: root.inspector.editable
+                from: 0
+                to: duckingSection.maxMusicFadeMs
+                stepSize: 100
+                suffix: " ms"
+                value: Math.round(Number(duckingSection.musicClip.fade_out_ms || 0))
+                onCommitted: function(_before, v) {
+                    AppController.setMusicFade(
+                        duckingSection.targetMusicClipId,
+                        Math.round(Number(duckingSection.musicClip.fade_in_ms || 0)),
+                        Math.round(v));
+                }
             }
         }
 
