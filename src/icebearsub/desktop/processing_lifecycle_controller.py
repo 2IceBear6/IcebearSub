@@ -193,7 +193,11 @@ class ProcessingLifecycleController:
             )
             # A selected cue is not a pending write. QML keeps uncommitted
             # text in its draft buffer; do not hold old published captions.
-            reload_subtitles = subtitles is not None and not saving_or_failed and (
+            # Khi tác vụ xuất (export) vừa hoàn tất (status == "done"), không chạy
+            # sync_subtitle_clips để tránh ghi đè editor_document làm lệch chữ ký
+            # bản dựng vừa tạo trước khi VideoExportController kịp copy file ra đích.
+            export_completed = getattr(video, "status", "") == "done" and not translation
+            reload_subtitles = not export_completed and subtitles is not None and not saving_or_failed and (
                 translation or not getattr(host, "_manual_editing_segment_id", "")
             )
             if reload_subtitles:
@@ -201,6 +205,8 @@ class ProcessingLifecycleController:
                 document = editor_documents.sync_subtitle_clips(video, subtitles.segments)
             elif translation:
                 return False
+            elif export_completed:
+                document = editor_documents.load(video.video_id) or editor_documents.ensure(video)
             else:
                 document = editor_documents.ensure(video)
             host._manual_editor_document.set_document(document)

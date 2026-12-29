@@ -866,6 +866,9 @@ class VideoExportController(QObject):
                 continue
             if self.worker and self.worker.is_alive():
                 continue
+            # Đọc lại trạng thái mới nhất sau khi hàng đợi đã nhả video để tránh
+            # dùng snapshot cũ (pending/manual_ready) gây báo lỗi oan ở lần xuất đầu.
+            video = video_store.get_video(job["videoId"])
             if video and video.status == "processing":
                 # The queue must remain the owner until it detaches the item.
                 continue
@@ -880,6 +883,14 @@ class VideoExportController(QObject):
                 job["status"] = "pending"
                 self.launch([job])
             else:
+                if video and not getattr(video, "error", ""):
+                    video_store.log_to_video(
+                        video.video_id,
+                        f"Export poll could not start copy: status={video.status}, step={getattr(video, 'step', '')}, "
+                        f"has_export_artifact={bool((getattr(video, 'active_artifacts', {}) or {}).get('export'))}",
+                        level="WARNING",
+                        component="EXPORT",
+                    )
                 job.update(status="failed", error=str(getattr(video, "error", "") or "") or self.text("Chưa hoàn tất dựng video. Tiếp tục tác vụ trong dự án rồi xuất lại.",
                                                             "Render not completed. Resume the project task, then export again."))
             changed = True

@@ -76,6 +76,7 @@ from icebearsub.desktop.project_import_controller import ProjectImportController
 from icebearsub.desktop.project_workspace_controller import ProjectWorkspaceController
 from icebearsub.desktop.resource_pack_controller import ResourcePackController
 from icebearsub.desktop.runtime_device_controller import RuntimeDeviceController
+from icebearsub.desktop.pronunciation_dictionary_controller import PronunciationDictionaryController
 from icebearsub.desktop.settings_controller import SettingsController
 from icebearsub.desktop.smart_warmup_controller import SmartWarmupController
 from icebearsub.desktop.social_publish_controller import SocialPublishController
@@ -226,6 +227,7 @@ class IcebearSubController(QObject):
     projectCatalogChanged = Signal()
 
     settingsChanged = Signal()
+    pronunciationDictionaryChanged = Signal()
     hardwareChanged = Signal()
     languageOptionsChanged = Signal()
     projectSetupChanged = Signal()
@@ -484,6 +486,8 @@ class IcebearSubController(QObject):
         self._media_downloader = MediaDownloadController(self)
         self._tiktok_publisher = SocialPublishController(self)
         self._settings_controller = SettingsController(self)
+        self._pronunciation_dictionary = PronunciationDictionaryController(self)
+        self.languageOptionsChanged.connect(self.pronunciationDictionaryChanged.emit)
         self._project_workspace = ProjectWorkspaceController(self)
         self._project_commands = ProjectCommandsController(self)
         self._project_import = ProjectImportController(self)
@@ -1451,6 +1455,59 @@ class IcebearSubController(QObject):
             for code, english_name, native_name in POPULAR_TARGET_LANGUAGES
         ]
 
+    # Trả về controller quản lý từ điển phát âm (khởi tạo dự phòng nếu cần).
+    def _pronunciation_controller(self) -> PronunciationDictionaryController:
+        controller = getattr(self, "_pronunciation_dictionary", None)
+        if controller is None:
+            controller = PronunciationDictionaryController(self)
+            self._pronunciation_dictionary = controller
+        return controller
+
+    # Danh sách các mục từ điển phát âm hiển thị trên giao diện QML.
+    @Property("QVariantList", notify=pronunciationDictionaryChanged)
+    def pronunciationDictionaryEntries(self):
+        return self._pronunciation_controller().entries_for_ui()
+
+    # Số lượng mục từ điển phát âm đang được bật.
+    @Property(int, notify=pronunciationDictionaryChanged)
+    def pronunciationDictionaryEnabledCount(self):
+        return self._pronunciation_controller().enabled_count()
+
+    # Danh sách lựa chọn ngôn ngữ cho từ điển phát âm (bao gồm 'Tất cả ngôn ngữ').
+    @Property("QVariantList", notify=languageOptionsChanged)
+    def pronunciationLanguageOptions(self):
+        return self._pronunciation_controller().language_options()
+
+    # Thêm một mục mới vào từ điển phát âm từ QML.
+    @Slot(str, str, str, bool, result="QVariantMap")
+    def addPronunciationEntry(self, source, replacement, language="all", case_sensitive=False):
+        return self._pronunciation_controller().add_entry(source, replacement, language, case_sensitive)
+
+    # Cập nhật một mục từ điển phát âm theo mã id từ QML.
+    @Slot(str, str, str, str, bool, result="QVariantMap")
+    def updatePronunciationEntry(self, entry_id, source, replacement, language="all", case_sensitive=False):
+        return self._pronunciation_controller().update_entry(entry_id, source, replacement, language, case_sensitive)
+
+    # Xóa một mục khỏi từ điển phát âm theo mã id từ QML.
+    @Slot(str, result=bool)
+    def deletePronunciationEntry(self, entry_id):
+        return self._pronunciation_controller().delete_entry(entry_id)
+
+    # Bật hoặc tắt một mục trong từ điển phát âm từ QML.
+    @Slot(str, bool, result=bool)
+    def setPronunciationEntryEnabled(self, entry_id, enabled):
+        return self._pronunciation_controller().set_entry_enabled(entry_id, enabled)
+
+    # Di chuyển thứ tự ưu tiên của một mục trong từ điển phát âm từ QML.
+    @Slot(str, int, result=bool)
+    def movePronunciationEntry(self, entry_id, delta):
+        return self._pronunciation_controller().move_entry(entry_id, delta)
+
+    # Thêm hàng loạt nhiều mục vào từ điển phát âm từ chuỗi nhiều dòng.
+    @Slot(str, str, bool, result="QVariantMap")
+    def bulkAddPronunciationEntries(self, raw_text, language="all", case_sensitive=False):
+        return self._pronunciation_controller().bulk_add_entries(raw_text, language, case_sensitive)
+
     @Property(str, notify=targetLanguageChanged)
     def targetLanguage(self):
         return self._target_language
@@ -2383,6 +2440,16 @@ class IcebearSubController(QObject):
         if re.fullmatch(r"#[0-9A-F]{6}", normalized):
             self._set_subtitle_style_option("text_color", normalized)
 
+    # Trạng thái bật/tắt hiệu ứng chạy màu chữ karaoke cho phụ đề.
+    @Property(bool, notify=subtitleSettingsChanged)
+    def subtitleKaraokeEnabled(self):
+        return bool(self._subtitle_style.karaoke_enabled)
+
+    # Cập nhật trạng thái bật/tắt hiệu ứng chạy màu chữ karaoke.
+    @subtitleKaraokeEnabled.setter
+    def subtitleKaraokeEnabled(self, value):
+        self._set_subtitle_style_option("karaoke_enabled", bool(value))
+
     @Property(str, notify=subtitleSettingsChanged)
     def subtitleKaraokeColor(self):
         return self._subtitle_style.karaoke_color
@@ -2453,7 +2520,7 @@ class IcebearSubController(QObject):
 
     @Slot("QVariantMap", result=bool)
     def applySubtitleAppearance(self, patch):
-        allowed = {"font_family", "font_size", "text_color", "karaoke_color", "outline_color",
+        allowed = {"font_family", "font_size", "text_color", "karaoke_enabled", "karaoke_color", "outline_color",
                    "outline", "bold", "italic", "uppercase", "shadow", "letter_spacing", "alignment"}
         if not isinstance(patch, dict) or not patch or set(patch) - allowed:
             return False
@@ -6448,6 +6515,7 @@ class IcebearSubController(QObject):
 
         return self._apply_editor_mutation("trim_source_boundary", trim)
 
+    # Điều chỉnh mép trái/phải của clip (bao gồm video nguồn, âm thanh, nhạc nền, giọng đọc, phụ đề, lớp phủ).
     @Slot(str, str, int, result=bool)
     def trimClip(self, clip_id: str, edge: str, time_ms: int) -> bool:
         clip_id = str(clip_id or "")
@@ -6457,9 +6525,7 @@ class IcebearSubController(QObject):
             return False
         current = self._manual_editor_document.document_object
         current_clip = editor_documents.clip_by_id(current, clip_id) if current else None
-        # Source edge dragging is suspended; the explicit source-cut command
-        # remains independent and saved source decisions stay renderable.
-        if current_clip is None or current_clip.track_id == "source-video":
+        if current_clip is None:
             return False
         if current_clip.track_id == "overlays" and (
             current_clip.clip_id == "watermark-1" or current_clip.kind != "image"
@@ -6492,6 +6558,39 @@ class IcebearSubController(QObject):
             old_end = clip.start_ms + clip.duration_ms
             asset = editor_documents.asset_by_id(document, clip.asset_id) if clip.asset_id else None
             asset_duration = int(getattr(asset, "duration_ms", 0) or 0)
+            if clip.track_id == "source-video":
+                others = [
+                    item for item in document.clips
+                    if item.track_id == "source-video" and item.enabled and item is not clip
+                ]
+                if edge == "left":
+                    prev_end = max(
+                        (item.start_ms + item.duration_ms for item in others if item.start_ms < clip.start_ms),
+                        default=0,
+                    )
+                    earliest = max(prev_end, clip.start_ms - clip.source_in_ms)
+                    next_start = max(earliest, min(effective_pos, old_end - 80))
+                    delta = next_start - clip.start_ms
+                    clip.start_ms = next_start
+                    clip.duration_ms -= delta
+                    clip.source_in_ms = max(0, clip.source_in_ms + delta)
+                else:
+                    next_start_limit = min(
+                        (item.start_ms for item in others if item.start_ms > clip.start_ms),
+                        default=86_400_000,
+                    )
+                    maximum_end = next_start_limit
+                    if asset_duration:
+                        maximum_end = min(
+                            maximum_end,
+                            clip.start_ms + max(80, asset_duration - clip.source_in_ms),
+                        )
+                    maximum_end = max(clip.start_ms + 80, maximum_end)
+                    next_end = min(maximum_end, max(clip.start_ms + 80, effective_pos))
+                    clip.duration_ms = next_end - clip.start_ms
+                clip.source_out_ms = clip.source_in_ms + clip.duration_ms
+                self._refresh_source_sequence(document)
+                return
             if edge == "left":
                 earliest = (
                     0
@@ -6611,11 +6710,11 @@ class IcebearSubController(QObject):
 
         return self._apply_editor_mutation("move_clip", move, merge_key=f"move:{clip_id}")
 
-    # Tách một clip video nguồn, âm thanh nguồn, nhạc nền, giọng đọc hoặc ảnh ghép tại mốc thời gian chỉ định.
+    # Tách một clip video nguồn, âm thanh nguồn, nhạc nền, giọng đọc hoặc ảnh ghép tại mốc thời gian chỉ định và trả về clip_id mới.
     @staticmethod
-    def _split_media_clip(document, clip, position: int, id_prefix: str) -> bool:
+    def _split_media_clip(document, clip, position: int, id_prefix: str) -> str:
         if not clip.enabled or not (clip.start_ms + 80 <= position <= clip.start_ms + clip.duration_ms - 80):
-            return False
+            return ""
         left_duration = position - clip.start_ms
         right_duration = clip.duration_ms - left_duration
         right = clip.model_copy(deep=True)
@@ -6648,7 +6747,7 @@ class IcebearSubController(QObject):
             clip.metadata["follow_source"] = False
             right.metadata["follow_source"] = False
         document.clips.append(right)
-        return True
+        return right.clip_id
 
     # Tách một clip phụ đề tại mốc thời gian chỉ định và đồng bộ clip giọng chưa tạo đi kèm (nếu có).
     @classmethod
@@ -6712,14 +6811,15 @@ class IcebearSubController(QObject):
         ])
         return second_segment_id
 
-    # Cắt đúng đoạn đang chọn (kết quả, video nguồn, âm thanh nguồn, nhạc nền, phụ đề, giọng đọc hoặc ảnh ghép) tại vị trí phát.
-    @Slot(str, int, str, result=bool)
-    def splitClip(self, clip_id: str, time_ms: int, track_id: str = "") -> bool:
+    # Cắt một hoặc nhiều clip đang chọn, theo track đang chọn, hoặc cắt toàn bộ các lớp dưới đầu phát (kiểu CapCut).
+    @Slot("QVariantList", int, str, result=bool)
+    def splitAtPlayhead(self, clip_ids, time_ms: int, track_id: str = "") -> bool:
         from icebearsub.services import result_segments
 
-        clip_id = str(clip_id or "")
+        selected_ids = [str(value) for value in (clip_ids or []) if str(value or "")]
         track_id = str(track_id or "")
-        splittable_tracks = {"result", "source-video", "source-audio", "music", "overlays", "subtitles", "voice"}
+        splittable_tracks = ("source-video", "source-audio", "music", "voice", "subtitles", "overlays", "result")
+        splittable_set = set(splittable_tracks)
         prefix_by_track = {
             "source-video": "source",
             "source-audio": "source-audio",
@@ -6727,63 +6827,115 @@ class IcebearSubController(QObject):
             "overlays": "overlay-image",
             "voice": "voice",
         }
+        created_clip_ids: list[str] = []
 
         def _clip_contains(item, pos: int) -> bool:
             return bool(item.enabled and item.start_ms + 80 <= pos <= item.start_ms + item.duration_ms - 80)
+
+        def _is_splittable(item) -> bool:
+            if item.track_id not in splittable_set:
+                return False
+            if item.track_id == "overlays":
+                return item.clip_id != "watermark-1" and item.kind == "image"
+            return True
 
         def _find_on_track(document, target_track: str, pos: int):
             return next(
                 (
                     item
                     for item in document.clips
-                    if item.track_id == target_track
-                    and _clip_contains(item, pos)
-                    and (target_track != "overlays" or (item.clip_id != "watermark-1" and item.kind == "image"))
+                    if item.track_id == target_track and _is_splittable(item) and _clip_contains(item, pos)
                 ),
                 None,
             )
 
+        def _split_one(document, target, pos: int) -> str:
+            if target is None or not _is_splittable(target) or self._editor_track_locked(document, target.track_id):
+                return ""
+            if target.kind == "result":
+                new_id = editor_documents.new_id("result")
+                return new_id if result_segments.split(document, target.clip_id, pos, new_id) else ""
+            if target.track_id == "subtitles":
+                new_seg_id = IcebearSubController._split_subtitle_clip_in_document(document, target, pos)
+                return f"subtitle-{new_seg_id}" if new_seg_id else ""
+            return self._split_media_clip(document, target, pos, prefix_by_track[target.track_id])
+
         def split(document):
             unmap = getattr(self, "_unmap_timeline_ms", None)
             position = max(0, unmap(int(time_ms), document) if callable(unmap) else int(time_ms))
-            if clip_id:
-                target = editor_documents.clip_by_id(document, clip_id)
-                if target is None or target.track_id not in splittable_tracks:
-                    return
-                if target.track_id == "overlays" and (target.clip_id == "watermark-1" or target.kind != "image"):
-                    return
-                # Nếu vị trí phát nằm ngoài đoạn đang chọn (ví dụ sau khi vừa cắt lần 1),
-                # tự động tìm đoạn chứa vị trí phát trên cùng track đó để cắt tiếp mượt mà.
-                if not _clip_contains(target, position):
-                    target = _find_on_track(document, target.track_id, position)
-                    if target is None:
-                        return
+            targets = []
+            seen_ids: set[str] = set()
+
+            if selected_ids:
+                for cid in selected_ids:
+                    target = editor_documents.clip_by_id(document, cid)
+                    if target is None or not _is_splittable(target):
+                        continue
+                    # Nếu đang chọn 1 clip nhưng playhead đã di chuyển sang đoạn khác trên cùng track,
+                    # tự tìm đoạn chứa playhead trên cùng track để cắt liên tiếp mượt mà kiểu CapCut.
+                    if not _clip_contains(target, position) and len(selected_ids) == 1:
+                        target = _find_on_track(document, target.track_id, position)
+                    if target is not None and _clip_contains(target, position) and target.clip_id not in seen_ids:
+                        targets.append(target)
+                        seen_ids.add(target.clip_id)
             elif track_id:
-                if track_id not in splittable_tracks:
-                    return
-                target = _find_on_track(document, track_id, position)
-                if target is None:
-                    return
+                if track_id in splittable_set:
+                    target = _find_on_track(document, track_id, position)
+                    if target is not None:
+                        targets.append(target)
+                        seen_ids.add(target.clip_id)
             else:
-                result_segments.split_at(document, position, editor_documents.new_id("result"))
+                # Không chọn clip/track nào: cắt tất cả các clip nằm dưới đầu phát trên các track đang hiển thị (kiểu CapCut).
+                visible_tracks = {
+                    track.track_id for track in document.tracks
+                    if track.visible and not self._editor_track_locked(document, track.track_id)
+                }
+                for item in list(document.clips):
+                    if (
+                        item.track_id in visible_tracks
+                        and _is_splittable(item)
+                        and _clip_contains(item, position)
+                        and item.clip_id not in seen_ids
+                    ):
+                        targets.append(item)
+                        seen_ids.add(item.clip_id)
+
+            if not targets:
                 return
 
-            if self._editor_track_locked(document, target.track_id):
+            touched_source_video = False
+            for target in targets:
+                new_id = _split_one(document, target, position)
+                if new_id:
+                    created_clip_ids.append(new_id)
+                    if target.track_id == "source-video":
+                        touched_source_video = True
+
+            if not created_clip_ids:
                 return
-            if target.kind == "result":
-                result_segments.split(document, target.clip_id, position, editor_documents.new_id("result"))
-                return
-            if target.track_id == "subtitles":
-                IcebearSubController._split_subtitle_clip_in_document(document, target, position)
-                return
-            if not self._split_media_clip(document, target, position, prefix_by_track[target.track_id]):
-                return
-            if target.track_id == "source-video":
+            if touched_source_video:
                 self._refresh_source_sequence(document)
             else:
                 editor_documents.refresh_sequence_duration(document)
 
-        return self._apply_editor_mutation("split_clip", split)
+        accepted = self._apply_editor_mutation("split_clip", split)
+        # Khi cắt đúng 1 clip đang chọn, tự động chọn mảnh bên phải mới tạo (giống CapCut) để dễ xóa/kéo ngay.
+        if accepted and len(selected_ids) == 1 and len(created_clip_ids) == 1:
+            select_clip = getattr(self._manual_editor_document, "selectClip", None)
+            if callable(select_clip):
+                select_clip(created_clip_ids[0], False)
+        return accepted
+
+    # Cắt đúng đoạn đang chọn (kết quả, video nguồn, âm thanh nguồn, nhạc nền, phụ đề, giọng đọc hoặc ảnh ghép) tại vị trí phát.
+    @Slot(str, int, str, result=bool)
+    def splitClip(self, clip_id: str, time_ms: int, track_id: str = "") -> bool:
+        clip_id = str(clip_id or "")
+        return IcebearSubController.splitAtPlayhead(
+            self,
+            [clip_id] if clip_id else [],
+            int(time_ms),
+            str(track_id or ""),
+        )
 
     # Cắt đoạn kết quả tại vị trí phát (giữ tương thích với các lời gọi cũ).
     @Slot(str, int, result=bool)
@@ -8958,6 +9110,7 @@ class IcebearSubController(QObject):
                     "uppercase": legacy.uppercase,
                     "font_size": legacy.font_size,
                     "text_color": legacy.text_color,
+                    "karaoke_enabled": legacy.karaoke_enabled,
                     "karaoke_color": legacy.karaoke_color,
                     "outline_color": legacy.outline_color,
                     "outline_width": legacy.outline,

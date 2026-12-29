@@ -49,7 +49,13 @@ def voice_selection_identity(voice: str, speaker_mode: str) -> str:
     return "per-speaker" if speaker_mode == "multiple" else str(voice or "")
 
 
-def preprocess_text_for_tts(text: str) -> str:
+# Chuẩn hóa văn bản và áp dụng từ điển phát âm (nếu có) trước khi gửi vào TTS.
+def preprocess_text_for_tts(
+    text: str,
+    *,
+    language: str | None = None,
+    pronunciation_entries=None,
+) -> str:
     """Normalize invisible and punctuation characters without changing words."""
     if not text:
         return ""
@@ -60,6 +66,14 @@ def preprocess_text_for_tts(text: str) -> str:
             "\u2013": ",", "\u2014": ",", "\u2026": "...",
         })
     )
+    if language is not None or pronunciation_entries is not None:
+        from icebearsub.services.pronunciation_dictionary import apply_pronunciation_dictionary
+
+        text = apply_pronunciation_dictionary(
+            text,
+            language=language or "all",
+            entries=pronunciation_entries,
+        )
     text = " ".join(text.split())
     text = re.sub(r"\s+([,.;:!?])", r"\1", text)
     if text and text[-1] not in ".!?,;:。！？；：":
@@ -266,11 +280,27 @@ def generate_voice_parts(
     requested_segments = [(index, segments[index - 1]) for index in requested_indices]
     if not requested_segments:
         return
+    from icebearsub.services.pronunciation_dictionary import (
+        active_entries_for_language,
+        apply_pronunciation_dictionary,
+    )
+
+    pronunciation_entries = active_entries_for_language(target_language)
     if backend == "vieneu":
         from icebearsub.core.vieneu_voices import unsupported_text_notice
 
-        notice = unsupported_text_notice([{**segment, "index": index} if isinstance(segment, dict) else {}
-                                  for index, segment in requested_segments])
+        checked_segments = []
+        for index, segment in requested_segments:
+            if isinstance(segment, dict):
+                spoken_text = apply_pronunciation_dictionary(
+                    str(segment.get("text") or ""),
+                    language=target_language,
+                    entries=pronunciation_entries,
+                )
+                checked_segments.append({**segment, "index": index, "text": spoken_text})
+            else:
+                checked_segments.append({})
+        notice = unsupported_text_notice(checked_segments)
         if notice:
             raise ValueError(notice[1])
     total = len(requested_segments)
@@ -288,7 +318,14 @@ def generate_voice_parts(
                 text = str((segment or {}).get("text") or "").strip() if isinstance(segment, dict) else ""
                 if not text:
                     raise RuntimeError(f"Translated subtitle segment {index} is missing text.")
-                yield preprocess_text_for_tts(text), os.path.join(voice_parts_dir, f"voice_{index:04d}.mp3")
+                yield (
+                    preprocess_text_for_tts(
+                        text,
+                        language=target_language,
+                        pronunciation_entries=pronunciation_entries,
+                    ),
+                    os.path.join(voice_parts_dir, f"voice_{index:04d}.mp3"),
+                )
 
         def report_completed(completed):
             if status_callback:
@@ -313,7 +350,14 @@ def generate_voice_parts(
                 text = str((segment or {}).get("text") or "").strip() if isinstance(segment, dict) else ""
                 if not text:
                     raise RuntimeError(f"Translated subtitle segment {index} is missing text.")
-                yield preprocess_text_for_tts(text), os.path.join(voice_parts_dir, f"voice_{index:04d}.mp3")
+                yield (
+                    preprocess_text_for_tts(
+                        text,
+                        language=target_language,
+                        pronunciation_entries=pronunciation_entries,
+                    ),
+                    os.path.join(voice_parts_dir, f"voice_{index:04d}.mp3"),
+                )
 
         # Báo cáo tiến độ hoàn thành từng câu về controller.
         def report_capcut_completed(completed):
@@ -525,7 +569,11 @@ def generate_voice_parts(
                                  f"offset_ms={utterance['offset_ms']} duration_ms={utterance['duration_ms']}")
                 piece_path = str(Path(composition_work.name)/f'{index}-{number}.mp3') if len(plan)>1 else part_path
                 pending.append({
-                    "text": preprocess_text_for_tts(utterance['text']),
+                    "text": preprocess_text_for_tts(
+                        utterance['text'],
+                        language=target_language,
+                        pronunciation_entries=pronunciation_entries,
+                    ),
                     "voice": str(utterance['voice']),
                     "output_path": piece_path,
                     "index": str(index),
@@ -612,23 +660,31 @@ def generate_single_voice(
     target_language: str = "vi",
 ):
     """Create and verify a complete narration file with the selected provider."""
+    from icebearsub.services.pronunciation_dictionary import active_entries_for_language
+
     backend = resolve_tts_provider(provider, target_language)
+    pronunciation_entries = active_entries_for_language(target_language)
+    spoken_text = preprocess_text_for_tts(
+        text,
+        language=target_language,
+        pronunciation_entries=pronunciation_entries,
+    )
     if backend == "edge":
         from icebearsub.pipeline.edge_tts_backend import synthesize_to_mp3
 
-        return synthesize_to_mp3(preprocess_text_for_tts(text), voice, output_path, video_id,
+        return synthesize_to_mp3(spoken_text, voice, output_path, video_id,
                                  language_id=target_language)
     if backend == "capcut":
         from icebearsub.pipeline.capcut_tts_backend import synthesize_to_mp3
 
-        return synthesize_to_mp3(preprocess_text_for_tts(text), voice, output_path, video_id,
+        return synthesize_to_mp3(spoken_text, voice, output_path, video_id,
                                  language_id=target_language)
     if backend == "vieneu":
         from icebearsub.pipeline.vieneu_tts import synthesize_to_mp3
 
         video = get_video(video_id) if voice == "vieneu:clone" else None
         reference = str(((video.files if video else {}) or {}).get("voice_reference") or "")
-        return synthesize_to_mp3(preprocess_text_for_tts(text), voice, output_path, video_id,
+        return synthesize_to_mp3(spoken_text, voice, output_path, video_id,
                                  language_id=target_language,
                                  reference_path=reference,
                                  device="gpu" if provider.endswith("-gpu") else "cpu")
@@ -643,7 +699,7 @@ def generate_single_voice(
     if voice == "omnivoice:clone" and (not reference_path or not os.path.isfile(reference_path)):
         raise RuntimeError("OmniVoice voice cloning requires an authorised reference sample.")
     synthesize_to_mp3(
-        preprocess_text_for_tts(text),
+        spoken_text,
         voice,
         output_path,
         video_id,

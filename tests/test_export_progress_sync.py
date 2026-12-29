@@ -175,3 +175,37 @@ ApplicationWindow {{
         window.deleteLater()
         engine.deleteLater()
         app.processEvents()
+
+
+# Kiểm tra poll() đọc lại trạng thái video mới nhất sau khi hàng đợi vừa nhả video để không báo lỗi oan bằng snapshot pending cũ.
+def test_poll_rereads_video_after_queue_detaches_to_avoid_stale_snapshot_failure(monkeypatch):
+    host = QObject()
+    host.exportStateChanged = Mock()
+    host._settings_language = "vi"
+    host._processing_queue = SimpleNamespace(contains=lambda _key: False)
+    exporter = VideoExportController(host)
+    exporter.timer.stop()
+    launched = []
+    exporter.launch = lambda jobs: launched.extend(jobs)
+    job = {"videoId": "video-a", "path": "out.mp4", "status": "rendering", "progress": 0, "renderRequired": True}
+    exporter.jobs = [job]
+
+    snapshots = iter([
+        SimpleNamespace(video_id="video-a", step="queued", progress=0, status="pending", error=""),
+        SimpleNamespace(video_id="video-a", step="done", progress=100, status="done", error=""),
+    ])
+    monkeypatch.setattr(
+        "icebearsub.desktop.video_export_controller.video_store.get_video",
+        lambda _key: next(snapshots),
+    )
+    monkeypatch.setattr(
+        "icebearsub.desktop.video_export_controller.current_render",
+        lambda video, verify=False: {"resolved_outputs": {"video": "render.mp4"}} if video.status == "done" else None,
+    )
+    try:
+        exporter.poll()
+        assert job["status"] == "pending"
+        assert job.get("error", "") == ""
+        assert len(launched) == 1
+    finally:
+        exporter.shutdown()

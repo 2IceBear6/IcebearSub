@@ -797,6 +797,11 @@ def _write_positioned_ass(
         subtitle_style.font_size,
         subtitle_style.outline,
     )
+    header_primary_color = (
+        subtitle_style.karaoke_color
+        if subtitle_style.karaoke_enabled
+        else subtitle_style.text_color
+    )
     header = "\n".join(
         [
             "[Script Info]",
@@ -811,7 +816,7 @@ def _write_positioned_ass(
             # sweeps PrimaryColour across each word. Bangers supplies the chunky,
             # naturally slanted display shape used by modern short-video captions.
             f"Style: Default,{ass_font_family(subtitle_style.font_family)},{subtitle_style.font_size},"
-            f"{_ass_color(subtitle_style.karaoke_color)},{_ass_color(subtitle_style.text_color)},"
+            f"{_ass_color(header_primary_color)},{_ass_color(subtitle_style.text_color)},"
             f"{_ass_color(subtitle_style.outline_color)},&H80000000,"
             f"{-1 if subtitle_style.bold else 0},{-1 if subtitle_style.italic else 0},0,0,"
             f"100,100,{subtitle_style.letter_spacing},0,1,{style_outline},{subtitle_style.shadow},5,0,0,{subtitle_style.margin_bottom},1",
@@ -865,11 +870,20 @@ def _write_positioned_ass(
             ):
                 if cue_style.uppercase:
                     units = [unit.upper() for unit in units]
-                karaoke = _karaoke_ass_from_units(units, durations)
+                cue_primary = (
+                    cue_style.karaoke_color
+                    if cue_style.karaoke_enabled
+                    else cue_style.text_color
+                )
+                rendered_text = (
+                    _karaoke_ass_from_units(units, durations)
+                    if cue_style.karaoke_enabled
+                    else "".join(_escape_ass_text(unit) for unit in units)
+                )
                 cue_outline = _karaoke_outline(font_size, cue_style.outline)
                 inline_style = (
                     f"\\fn{ass_font_family(cue_style.font_family)}"
-                    f"\\1c{_ass_color(cue_style.karaoke_color)}"
+                    f"\\1c{_ass_color(cue_primary)}"
                     f"\\2c{_ass_color(cue_style.text_color)}"
                     f"\\3c{_ass_color(cue_style.outline_color)}"
                     f"\\b{1 if cue_style.bold else 0}"
@@ -879,14 +893,21 @@ def _write_positioned_ass(
                 lines.append(
                     f"Dialogue: 0,{_ass_timestamp(start_time)},{_ass_timestamp(end_time)},Default,,0,0,0,,"
                     f"{{\\an{alignment_tag}\\pos({x},{y})\\fs{font_size}\\fscx{scale_x}{inline_style}\\bord{cue_outline}"
-                    f"\\shad{cue_style.shadow}}}{karaoke}"
+                    f"\\shad{cue_style.shadow}}}{rendered_text}"
                 )
         else:
             start_time = _ass_timestamp(subtitle.start)
             end_time = _ass_timestamp(subtitle.start + timedelta(seconds=speech_seconds))
-            karaoke = _karaoke_ass_text(
-                subtitle.content.upper() if cue_style.uppercase else subtitle.content,
-                speech_seconds,
+            raw_content = subtitle.content.upper() if cue_style.uppercase else subtitle.content
+            rendered_text = (
+                _karaoke_ass_text(raw_content, speech_seconds)
+                if cue_style.karaoke_enabled
+                else _escape_ass_text(raw_content)
+            )
+            cue_primary = (
+                cue_style.karaoke_color
+                if cue_style.karaoke_enabled
+                else cue_style.text_color
             )
             cue_outline = _karaoke_outline(
                 cue_style.font_size,
@@ -894,8 +915,9 @@ def _write_positioned_ass(
             )
             lines.append(
                 f"Dialogue: 0,{start_time},{end_time},Default,,0,0,0,,"
-                f"{{\\an{alignment_tag}\\pos({x},{y})\\fn{ass_font_family(cue_style.font_family)}\\fsp{cue_style.letter_spacing}"
-                f"\\bord{cue_outline}\\shad{cue_style.shadow}}}{karaoke}"
+                f"{{\\an{alignment_tag}\\pos({x},{y})\\fn{ass_font_family(cue_style.font_family)}"
+                f"\\1c{_ass_color(cue_primary)}\\2c{_ass_color(cue_style.text_color)}\\fsp{cue_style.letter_spacing}"
+                f"\\bord{cue_outline}\\shad{cue_style.shadow}}}{rendered_text}"
             )
     with open(ass_path, "w", encoding="utf-8-sig") as file:
         file.write("\n".join(lines))
@@ -1214,6 +1236,7 @@ def resolve_subtitle_preview_layout(
         "fontFamily": effective_style.font_family,
         "fontLanguage": subtitle_language or caption_region(requested=effective_style.font_family),
         "textColor": effective_style.text_color,
+        "karaokeEnabled": effective_style.karaoke_enabled,
         "karaokeColor": effective_style.karaoke_color,
         "outlineColor": effective_style.outline_color,
         "bold": effective_style.bold,
@@ -1875,6 +1898,7 @@ def render_video(
             font_family=raw.get("font_family", payload["font_family"]),
             font_size=round(float(raw.get("font_size", payload["font_size"]))),
             text_color=raw.get("text_color", payload["text_color"]),
+            karaoke_enabled=bool(raw.get("karaoke_enabled", payload["karaoke_enabled"])),
             karaoke_color=raw.get("karaoke_color", payload["karaoke_color"]),
             outline_color=raw.get("outline_color", payload["outline_color"]),
             outline=round(float(raw.get("outline_width", payload["outline"]))),

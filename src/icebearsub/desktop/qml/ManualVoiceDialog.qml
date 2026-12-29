@@ -197,6 +197,11 @@ AppDialog {
                     currentIndex: root.draftVoiceSyncMode === "smart_slowdown" ? 1 : 0
                     onActivated: root.draftVoiceSyncMode = String(currentValue || "speed_up_voice")
                 }
+
+                PronunciationDictionaryButton {
+                    objectName: "manualVoiceDialogPronunciationButton"
+                    Layout.fillWidth: true
+                }
             }
         }
     }

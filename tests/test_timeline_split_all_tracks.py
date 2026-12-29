@@ -264,3 +264,161 @@ def test_build_audio_timeline_slices_split_voice_without_speedup(tmp_path):
     # Đoạn 500ms..1000ms phải có âm thanh, còn đoạn 1100ms..1900ms phải im lặng (không tràn qua 1000ms).
     assert mixed[550:950].rms > 100
     assert mixed[1100:1900].rms == 0
+
+
+# Kiểm tra hành vi cắt kiểu CapCut: không chọn clip thì cắt tất cả các lớp dưới đầu phát, chọn nhiều clip thì cắt đúng các clip đó, và bảo toàn mảnh giọng đọc sau sync/reconcile.
+def test_capcut_split_all_and_preserve_split_voice_across_sync(tmp_path, monkeypatch):
+    video_dir = tmp_path / "video-capcut-split"
+    (video_dir / "input").mkdir(parents=True)
+    source_video = video_dir / "input" / "source.mp4"
+    source_video.write_bytes(b"mp4")
+    music_file = video_dir / "input" / "bgm.mp3"
+    music_file.write_bytes(b"mp3")
+    voice_file = video_dir / "input" / "voice1.mp3"
+    voice_file.write_bytes(b"mp3")
+
+    video = SimpleNamespace(
+        video_id="manual-capcut-split",
+        original_filename="source.mp4",
+        project_type="manual",
+        subtitle_style=SubtitleStyle(),
+        files={"video_input": str(source_video), "background_music": str(music_file)},
+        active_artifacts={"tts_manifest": "sig-1"},
+        video_width=1920,
+        video_height=1080,
+        original_video_volume=60,
+        background_music_volume=30,
+        tts_volume=100,
+        editor_document_schema_version=0,
+        editor_document_revision=0,
+        editor_document_path="",
+    )
+    monkeypatch.setattr(video_store, "get_video_dir", lambda _vid: str(video_dir))
+    monkeypatch.setattr(video_store, "get_video", lambda _vid: video)
+    monkeypatch.setattr(video_store, "update_video", lambda _vid, **_kw: video)
+    monkeypatch.setattr(editor_documents, "get_video_duration", lambda _path: 10.0)
+    monkeypatch.setattr(
+        editor_documents,
+        "_published_voice_sources",
+        lambda _video: (
+            {"resolved_outputs": {"clip_1": str(voice_file)}},
+            [{"segment_id": "seg1", "text": "Xin chào các bạn hôm nay", "start": 0.0, "end": 6.0}],
+        ),
+    )
+    monkeypatch.setattr(
+        editor_documents,
+        "_legacy_segments",
+        lambda _video: [{"segment_id": "seg1", "text": "Xin chào các bạn hôm nay", "start": 0.0, "end": 6.0}],
+    )
+
+    document = EditorDocument(
+        video_id=video.video_id,
+        sequence=EditorSequence(duration_ms=10000, source_asset_id="source"),
+        tracks=[
+            EditorTrack(track_id="source-video", kind="source_video", name="Video nguồn", order=0),
+            EditorTrack(track_id="subtitles", kind="subtitle", name="Phụ đề", order=10),
+            EditorTrack(track_id="voice", kind="voice", name="Giọng đọc", order=30),
+            EditorTrack(track_id="source-audio", kind="source_audio", name="Âm thanh nguồn", order=40),
+            EditorTrack(track_id="music", kind="music", name="Nhạc nền", order=50),
+        ],
+        assets=[
+            EditorAsset(asset_id="source", kind="source", path=str(source_video), duration_ms=10000),
+            EditorAsset(asset_id="background-music", kind="audio", path=str(music_file), duration_ms=10000),
+            EditorAsset(asset_id="v1", kind="audio", path=str(voice_file), duration_ms=6000),
+        ],
+        clips=[
+            EditorClip(
+                clip_id="source-1", track_id="source-video", kind="source_video",
+                asset_id="source", start_ms=0, duration_ms=10000, source_out_ms=10000,
+            ),
+            EditorClip(
+                clip_id="source-audio-1", track_id="source-audio", kind="audio",
+                asset_id="source", start_ms=0, duration_ms=10000, source_out_ms=10000,
+                metadata={"follow_source": True},
+            ),
+            EditorClip(
+                clip_id="music-1", track_id="music", kind="audio",
+                asset_id="background-music", start_ms=0, duration_ms=10000, source_out_ms=10000, loop=True,
+            ),
+            EditorClip(
+                clip_id="subtitle-seg1", track_id="subtitles", kind="subtitle",
+                segment_id="seg1", name="Xin chào các bạn hôm nay",
+                start_ms=0, duration_ms=6000, source_out_ms=6000,
+            ),
+            EditorClip(
+                clip_id="voice-seg1", track_id="voice", kind="voice",
+                segment_id="seg1", asset_id="v1", name="Xin chào các bạn hôm nay",
+                start_ms=0, duration_ms=6000, source_out_ms=6000, enabled=True,
+                metadata={"state": "ready"},
+            ),
+        ],
+    )
+    editor_documents.save(video, document, bump_revision=False)
+
+    model = ManualEditorDocumentModel()
+    model.load(video)
+    host = _make_host(video, model)
+
+    # 1. Không chọn clip nào -> cắt tất cả các track đang nằm dưới đầu phát tại 3000ms (video, âm thanh nguồn, nhạc nền, giọng đọc, phụ đề).
+    assert IcebearSubController.splitAtPlayhead(host, [], 3000, "") is True
+    doc = model.document_object
+    assert len([c for c in doc.clips if c.track_id == "source-video"]) == 2
+    assert len([c for c in doc.clips if c.track_id == "source-audio"]) == 2
+    assert len([c for c in doc.clips if c.track_id == "music"]) == 2
+    assert len([c for c in doc.clips if c.track_id == "subtitles"]) == 2
+    ready_voices = sorted(
+        (c for c in doc.clips if c.track_id == "voice" and c.enabled),
+        key=lambda c: c.start_ms,
+    )
+    assert [(c.start_ms, c.duration_ms, c.source_in_ms) for c in ready_voices] == [
+        (0, 3000, 0),
+        (3000, 3000, 3000),
+    ]
+
+    # 2. Reconcile và sync phụ đề KHÔNG được xóa mất hay đánh dấu stale mảnh giọng đọc thứ 2 đã cắt.
+    reconciled = editor_documents._reconcile_media_assets(
+        video,
+        doc,
+        subtitle_segments=[{"segment_id": "seg1", "text": "Xin chào các bạn hôm nay", "start": 0.0, "end": 6.0}],
+    )
+    reconciled_voices = sorted(
+        (c for c in reconciled.clips if c.track_id == "voice" and c.enabled),
+        key=lambda c: c.start_ms,
+    )
+    assert [(c.start_ms, c.duration_ms, c.source_in_ms) for c in reconciled_voices] == [
+        (0, 3000, 0),
+        (3000, 3000, 3000),
+    ]
+
+    synced = editor_documents.sync_subtitle_clips(
+        video,
+        [{"segment_id": "seg1", "text": "Xin chào các bạn hôm nay", "start": 0.0, "end": 6.0}],
+    )
+    synced_voices = sorted(
+        (c for c in synced.clips if c.track_id == "voice" and c.enabled),
+        key=lambda c: c.start_ms,
+    )
+    assert [(c.start_ms, c.duration_ms, c.source_in_ms) for c in synced_voices] == [
+        (0, 3000, 0),
+        (3000, 3000, 3000),
+    ]
+
+    # 3. Chọn riêng 1 clip rồi cắt -> tự động chuyển selection sang mảnh bên phải mới tạo.
+    music_clips = sorted((c for c in model.document_object.clips if c.track_id == "music"), key=lambda c: c.start_ms)
+    second_music_id = music_clips[1].clip_id
+    model.selectClip(second_music_id, False)
+    assert IcebearSubController.splitAtPlayhead(host, [second_music_id], 7000, "") is True
+    assert len(model.selectedClipIds) == 1
+    assert model.selectedClipIds[0] != second_music_id
+    assert model.selectedClip["start_ms"] == 7000
+
+    # 4. Chọn nhiều clip cùng lúc (Ctrl+Click) -> chỉ cắt đúng các clip đang chọn.
+    video_right = sorted((c for c in model.document_object.clips if c.track_id == "source-video"), key=lambda c: c.start_ms)[1]
+    audio_right = sorted((c for c in model.document_object.clips if c.track_id == "source-audio"), key=lambda c: c.start_ms)[1]
+    music_count_before = len([c for c in model.document_object.clips if c.track_id == "music"])
+    assert IcebearSubController.splitAtPlayhead(host, [video_right.clip_id, audio_right.clip_id], 5000, "") is True
+    assert len([c for c in model.document_object.clips if c.track_id == "source-video"]) == 3
+    assert len([c for c in model.document_object.clips if c.track_id == "source-audio"]) == 3
+    assert len([c for c in model.document_object.clips if c.track_id == "music"]) == music_count_before
+
+    model.close()

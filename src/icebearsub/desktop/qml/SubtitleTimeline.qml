@@ -24,7 +24,7 @@ Rectangle {
     property var waveformModel: null
     readonly property int waveformRevision: waveformModel ? waveformModel.waveformRevision : 0
     readonly property bool sourceMoveEnabled: true
-    readonly property bool sourceTrimEnabled: false
+    readonly property bool sourceTrimEnabled: true
     property var selectedClipIds: []
     property var visibleSegments: []
     property var visibleTicks: []
@@ -526,6 +526,9 @@ Rectangle {
                     onClicked: function (mouse) {
                         if (mouse.x < root.trackLeft)
                             return;
+                        if (AppController.manualEditorDocumentModel
+                                && typeof AppController.manualEditorDocumentModel.clearSelection === "function")
+                            AppController.manualEditorDocumentModel.clearSelection();
                         root.interactionDismissed();
                         root.seekRequested(root.clamp((mouse.x - root.trackLeft) / root.pixelsPerSecond, 0, root.duration));
                     }
@@ -699,9 +702,10 @@ Rectangle {
                                 property int gestureDurationMs: previewDurationMs
                                 property real gesturePointerX: 0
                                 property bool manipulating: false
+                                readonly property int handleWidth: Math.min(6, Math.max(2, Math.floor(width / 4)))
                                 x: root.trackLeft + previewStartMs / 1000 * root.pixelsPerSecond
                                 y: layerTrack.combinedVoice ? 0 : 3
-                                width: Math.max(8, previewDurationMs / 1000 * root.pixelsPerSecond)
+                                width: Math.max(8, previewDurationMs / 1000 * root.pixelsPerSecond - 1)
                                 height: layerTrack.combinedVoice ? 16 : layerTrack.height - 6
                                 radius: Theme.radiusTiny
                                 color: String(modelData.kind || "") === "voice"
@@ -873,8 +877,8 @@ Rectangle {
                                 MouseArea {
                                     id: editorMoveArea
                                     anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 8
+                                    anchors.leftMargin: editorClip.handleWidth
+                                    anchors.rightMargin: editorClip.handleWidth
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     cursorShape: !editorClip.clipEditable
                                         ? Qt.ForbiddenCursor : editorClip.clipMovable ? Qt.SizeAllCursor : Qt.PointingHandCursor
@@ -982,7 +986,7 @@ Rectangle {
                                 Rectangle {
                                     anchors.left: parent.left
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 8
+                                    width: editorClip.handleWidth
                                     height: parent.height
                                     color: editorClip.clipEditable
                                         && (editorClip.selected || leftClipHandle.containsMouse)
@@ -995,6 +999,8 @@ Rectangle {
                                             ? Qt.ForbiddenCursor : Qt.SizeHorCursor
                                         preventStealing: true
                                         onPressed: function(mouse) {
+                                            root.clipSelected(editorClip.clipId,
+                                                (mouse.modifiers & Qt.ControlModifier) !== 0);
                                             if (!editorClip.clipEditable) return;
                                             editorClip.gestureStartMs = Number(editorClip.modelData.start_ms || 0);
                                             editorClip.gestureDurationMs = Number(editorClip.modelData.duration_ms || 0);
@@ -1030,7 +1036,7 @@ Rectangle {
                                 Rectangle {
                                     anchors.right: parent.right
                                     anchors.verticalCenter: parent.verticalCenter
-                                    width: 8
+                                    width: editorClip.handleWidth
                                     height: parent.height
                                     color: editorClip.clipEditable
                                         && (editorClip.selected || rightClipHandle.containsMouse)
@@ -1043,6 +1049,8 @@ Rectangle {
                                             ? Qt.ForbiddenCursor : Qt.SizeHorCursor
                                         preventStealing: true
                                         onPressed: function(mouse) {
+                                            root.clipSelected(editorClip.clipId,
+                                                (mouse.modifiers & Qt.ControlModifier) !== 0);
                                             if (!editorClip.clipEditable) return;
                                             editorClip.gestureStartMs = Number(editorClip.modelData.start_ms || 0);
                                             editorClip.gestureDurationMs = Number(editorClip.modelData.duration_ms || 0);
@@ -1080,34 +1088,12 @@ Rectangle {
                     id: videoTrack
                     x: root.trackLeft
                     y: 30 + root.resultTrackOffset
-                    width: (root.sourcePictureEnd || root.duration) * root.pixelsPerSecond
+                    width: root.trackWidth
                     height: 40
-                    color: Theme.video
+                    color: Theme.input
                     border.width: 1
                     border.color: Theme.divider
                     clip: true
-
-                    Row {
-                        anchors.fill: parent
-
-                        Repeater {
-                            model: Math.max(1, Math.min(80, Math.ceil(videoTrack.width / 150)))
-
-                            delegate: Image {
-                                id: thumbnailTile
-                                required property int index
-                                readonly property int tileCount: Math.max(1, Math.min(80, Math.ceil(videoTrack.width / 150)))
-                                width: videoTrack.width / tileCount
-                                height: videoTrack.height
-                                source: root.thumbnailSource
-                                sourceSize.width: 240
-                                sourceSize.height: 96
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                opacity: status === Image.Ready ? 0.72 : 0
-                            }
-                        }
-                    }
 
                     Repeater {
                         model: visibleSourceClipModel
@@ -1116,6 +1102,8 @@ Rectangle {
                             required property int entryIndex
                             readonly property var modelData: root.editorClips[entryIndex] || ({})
                             readonly property string clipId: String(modelData.clip_id || "")
+                            readonly property bool selected: root.selectedClipIds.indexOf(clipId) >= 0
+                            readonly property int handleWidth: Math.min(8, Math.max(3, Math.floor(width / 4)))
                             property int previewStartMs: Number(modelData.start_ms || 0)
                             property int previewDurationMs: Number(modelData.duration_ms || 0)
                             property int gestureStartMs: previewStartMs
@@ -1125,12 +1113,36 @@ Rectangle {
                             property bool moving: false
                             property bool trimming: false
                             x: previewStartMs / 1000 * root.pixelsPerSecond
-                            width: Math.max(8, previewDurationMs / 1000 * root.pixelsPerSecond)
-                            height: videoTrack.height
-                            color: "transparent"
-                            border.width: root.selectedClipIds.indexOf(clipId) >= 0 ? 2 : 1
-                            border.color: root.selectedClipIds.indexOf(clipId) >= 0
-                                ? Theme.focus : Theme.divider
+                            y: 1
+                            width: Math.max(8, previewDurationMs / 1000 * root.pixelsPerSecond - 1)
+                            height: videoTrack.height - 2
+                            radius: Theme.radiusTiny
+                            clip: true
+                            color: Theme.video
+                            border.width: selected ? 2 : 1
+                            border.color: selected ? Theme.focus : Theme.outlineStrong
+
+                            Row {
+                                anchors.fill: parent
+                                anchors.margins: 1
+
+                                Repeater {
+                                    model: Math.max(1, Math.min(40, Math.ceil(sourceClip.width / 120)))
+
+                                    delegate: Image {
+                                        required property int index
+                                        readonly property int tileCount: Math.max(1, Math.min(40, Math.ceil(sourceClip.width / 120)))
+                                        width: sourceClip.width / tileCount
+                                        height: sourceClip.height - 2
+                                        source: root.thumbnailSource
+                                        sourceSize.width: 240
+                                        sourceSize.height: 96
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        opacity: status === Image.Ready ? 0.72 : 0
+                                    }
+                                }
+                            }
 
                             onModelDataChanged: {
                                 if (!trimming && !moving) {
@@ -1141,8 +1153,8 @@ Rectangle {
 
                             MouseArea {
                                 anchors.fill: parent
-                                anchors.leftMargin: 8
-                                anchors.rightMargin: 8
+                                anchors.leftMargin: sourceClip.handleWidth
+                                anchors.rightMargin: sourceClip.handleWidth
                                 id: sourceMoveArea
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: pressed && root.sourceMoveEnabled ? Qt.ClosedHandCursor
@@ -1222,9 +1234,9 @@ Rectangle {
                             Rectangle {
                                 anchors.left: parent.left
                                 visible: root.sourceTrimEnabled
-                                width: 8
+                                width: sourceClip.handleWidth
                                 height: parent.height
-                                color: root.selectedClipIds.indexOf(sourceClip.clipId) >= 0
+                                color: sourceClip.selected
                                     || sourceLeftHandle.containsMouse ? Theme.interactive : "transparent"
                                 MouseArea {
                                     id: sourceLeftHandle
@@ -1233,6 +1245,8 @@ Rectangle {
                                     cursorShape: Qt.SizeHorCursor
                                     preventStealing: true
                                     onPressed: function(mouse) {
+                                        root.clipSelected(sourceClip.clipId,
+                                            (mouse.modifiers & Qt.ControlModifier) !== 0);
                                         sourceClip.gestureStartMs = Number(sourceClip.modelData.start_ms || 0);
                                         sourceClip.gestureDurationMs = Number(sourceClip.modelData.duration_ms || 0);
                                         sourceClip.gesturePointerX = mapToItem(timelineCanvas, mouse.x, mouse.y).x;
@@ -1276,9 +1290,9 @@ Rectangle {
                             Rectangle {
                                 anchors.right: parent.right
                                 visible: root.sourceTrimEnabled
-                                width: 8
+                                width: sourceClip.handleWidth
                                 height: parent.height
-                                color: root.selectedClipIds.indexOf(sourceClip.clipId) >= 0
+                                color: sourceClip.selected
                                     || sourceRightHandle.containsMouse ? Theme.interactive : "transparent"
                                 MouseArea {
                                     id: sourceRightHandle
@@ -1287,6 +1301,8 @@ Rectangle {
                                     cursorShape: Qt.SizeHorCursor
                                     preventStealing: true
                                     onPressed: function(mouse) {
+                                        root.clipSelected(sourceClip.clipId,
+                                            (mouse.modifiers & Qt.ControlModifier) !== 0);
                                         sourceClip.gestureStartMs = Number(sourceClip.modelData.start_ms || 0);
                                         sourceClip.gestureDurationMs = Number(sourceClip.modelData.duration_ms || 0);
                                         sourceClip.gesturePointerX = mapToItem(timelineCanvas, mouse.x, mouse.y).x;

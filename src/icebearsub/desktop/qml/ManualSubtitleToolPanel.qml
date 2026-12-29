@@ -12,7 +12,9 @@ ColumnLayout {
     readonly property string segmentId: segment ? String(segment.segment_id || "") : ""
     readonly property var draft: inspector.subtitleDrafts[segmentId] || null
     readonly property bool writable: inspector.editable && !inspector.taskQueued
-    height: Math.max(320, inspector.panelBodyHeight)
+    height: root.currentTab === "style"
+        ? Math.max(320, inspector.panelBodyHeight, implicitHeight)
+        : Math.max(320, inspector.panelBodyHeight)
     spacing: Theme.space8
 
     function focusEditor() {

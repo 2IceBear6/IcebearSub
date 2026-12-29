@@ -70,6 +70,7 @@ class EditorTextStyle(BaseModel):
     line_spacing: float = Field(default=1.0, ge=0.5, le=4)
     alignment: Literal["left", "center", "right"] = "center"
     text_color: str = "#FFFFFF"
+    karaoke_enabled: bool = True
     karaoke_color: str = "#FFEF00"
     outline_color: str = "#000000"
     outline_width: float = Field(default=2.0, ge=0, le=40)

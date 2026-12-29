@@ -348,3 +348,23 @@ def test_qml_ordinary_edits_still_use_debounce(preview_qml):
     assert not host.preview_requests
     QTest.qWait(140)
     assert len(host.preview_requests) == 1
+
+
+# Kiểm tra khi công cụ xuất video thủ công hoàn tất (status == "done"), không chạy sync_subtitle_clips làm thay đổi editor_document và lệch chữ ký bản dựng.
+def test_export_completion_does_not_mutate_editor_document_via_subtitle_sync(session, monkeypatch):
+    host, video, sync = session
+    video.status = "done"
+    video.step = "done"
+    loaded_doc = object()
+    load_doc = Mock(return_value=loaded_doc)
+    monkeypatch.setattr("icebearsub.services.editor_documents.load", load_doc)
+
+    ready = QSignalSpy(host.manualToolPreviewReady)
+    host._processing_lifecycle.on_queue_video_finished("a")
+    QTest.qWait(30)
+
+    sync.assert_not_called()
+    host._manual_subtitles.load.assert_not_called()
+    load_doc.assert_called_once_with("a")
+    host._manual_editor_document.set_document.assert_called_once_with(loaded_doc)
+    assert ready.count() == 1 and ready.at(0) == ["a"]

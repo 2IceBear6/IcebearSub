@@ -268,6 +268,7 @@ InspectorPanel {
         contentHeight: stageLoader.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
 
         Loader {
             id: stageLoader

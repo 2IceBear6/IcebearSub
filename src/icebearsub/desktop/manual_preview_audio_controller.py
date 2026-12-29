@@ -199,6 +199,7 @@ class ManualPreviewAudioController(QObject):
         self._generation = 0
         self._video_id = ""
         self._key = ""
+        self._decode_key = ""
         self._reconciled_voice_state = None
         self._cursor = 0
         self._playback_rate = 1.0
@@ -616,6 +617,7 @@ class ManualPreviewAudioController(QObject):
         if self._native_source:
             self._stop_streaming_source()
             self._key = ""
+            self._decode_key = ""
         disabled_voices = tuple(
             (clip.segment_id, clip.name, clip.metadata.get("text_revision"))
             for clip in document.clips
@@ -675,10 +677,16 @@ class ManualPreviewAudioController(QObject):
         # Caption style, OCR geometry and document revisions cannot change PCM.
         # Fingerprint only inputs consumed by prepare(), otherwise every visual
         # step cancels the active mix and reopens all voice decoders.
+        # Khi đã có editor_document và không dùng smart_slowdown, clip giọng đọc
+        # được lưu trực tiếp trên track "voice" nên sửa chữ phụ đề không làm đổi PCM.
+        voice_sync_mode = str(getattr(video, "voice_sync_mode", "speed_up_voice") or "speed_up_voice")
+        segment_fields = (
+            ("segment_id", "start", "end", "fit_voice_to_timing")
+            if document is not None and voice_sync_mode != "smart_slowdown"
+            else ("segment_id", "text", "start", "end", "fit_voice_to_timing")
+        )
         audio_segments = [
-            {name: segment.get(name) for name in (
-                "segment_id", "text", "start", "end", "fit_voice_to_timing",
-            )}
+            {name: segment.get(name) for name in segment_fields}
             for segment in segments
         ]
         audio_clips = [
@@ -706,7 +714,7 @@ class ManualPreviewAudioController(QObject):
             video.video_id,
             bool(active_voice),
             active_voice_signature,
-            str(getattr(video, "voice_sync_mode", "speed_up_voice") or "speed_up_voice"),
+            voice_sync_mode,
             video.enable_audio_separation,
             {name: file_identity(path) for name, path in audio_inputs.items()},
             active_audio_artifacts,
@@ -733,15 +741,53 @@ class ManualPreviewAudioController(QObject):
                 ) if document else (),
             },
         )
+        decode_config = (
+            video.video_id,
+            bool(active_voice),
+            active_voice_signature,
+            voice_sync_mode,
+            video.enable_audio_separation,
+            {name: file_identity(path) for name, path in audio_inputs.items()},
+            active_audio_artifacts,
+            audio_segments if active_voice else [],
+            {
+                "sequence": document.sequence.model_dump() if document else {},
+                "clips": [
+                    clip.model_dump(include=(
+                        {"clip_id", "track_id", "kind", "asset_id", "segment_id",
+                         "duration_ms", "source_in_ms", "enabled", "loop"}
+                        if voice_sync_mode != "smart_slowdown" and (
+                            clip.track_id in {"source-audio", "music", "overlays"}
+                            or (clip.track_id == "voice" and (clip.source_in_ms > 0 or bool(clip.metadata.get("split_voice"))))
+                        )
+                        else {"clip_id", "track_id", "kind", "asset_id", "segment_id",
+                              "start_ms", "duration_ms", "source_in_ms", "enabled", "loop"}
+                    ))
+                    for clip in audio_clips
+                ],
+                "assets": {name: file_identity(path) for name, path in asset_inputs.items()},
+            },
+        )
         key = hashlib.sha256(json.dumps(config, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+        decode_key = hashlib.sha256(json.dumps(decode_config, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+        if key == self._key:
+            return
+        if (
+            decode_key == self._decode_key
+            and not self._busy
+            and self._tracks
+            and document is not None
+            and self._apply_realtime_mix_patch(video, document, voice_enabled, voice_sync_mode)
+        ):
+            self._key = key
+            return
         # Giữ nguyên giọng đã tạo khi sửa hoặc xóa phụ đề; chỉ tắt tiếng khi track voice bị tắt.
         muted_ids = {t["id"] for t in self._tracks if t["kind"] == "voice" and not voice_enabled}
         if muted_ids != self._muted_ids and self._tempo_stream is not None:
             self.seek(self._position_seconds)
         self._muted_ids = muted_ids
-        if key == self._key:
-            return
         self._key = key
+        self._decode_key = decode_key
         self._generation += 1
         generation = self._generation
         self._cancel_decode()
@@ -843,6 +889,7 @@ class ManualPreviewAudioController(QObject):
                                     src_dur_frames = int(source_clip.duration_ms * RATE / 1000)
                                 tracks.append({
                                     "id": f"source:{source_clip.clip_id}",
+                                    "clip_id": source_clip.clip_id,
                                     "kind": "source",
                                     "start": int(src_start_ms * RATE / 1000),
                                     "source_offset": int(max(0, src_in_ms) * RATE / 1000),
@@ -896,6 +943,7 @@ class ManualPreviewAudioController(QObject):
                                 mus_dur_ms = music_clip.duration_ms
                             tracks.append({
                                 "id": f"music:{music_clip.clip_id}",
+                                "clip_id": music_clip.clip_id,
                                 "kind": "music",
                                 "start": int(mus_start_ms * RATE / 1000),
                                 "source_offset": int(max(0, music_clip.source_in_ms) * RATE / 1000),
@@ -933,6 +981,7 @@ class ManualPreviewAudioController(QObject):
                         overlay_samples = overlay_samples[source_in:]
                         tracks.append({
                             "id": f"overlay:{overlay_clip.clip_id}",
+                            "clip_id": overlay_clip.clip_id,
                             "kind": "overlay",
                             "start": int(overlay_clip.start_ms * RATE / 1000),
                             "loop": bool(overlay_clip.loop),
@@ -1061,6 +1110,7 @@ class ManualPreviewAudioController(QObject):
                             current_seg = segment_by_id.get(seg_id) or {}
                             track = {
                                 "id": voice_clip.clip_id if is_sliced else (seg_id or voice_clip.clip_id),
+                                "clip_id": voice_clip.clip_id,
                                 "kind": "voice",
                                 "text": str(voice_clip.name or current_seg.get("text") or ""),
                                 "signature": signature,
@@ -1185,6 +1235,7 @@ class ManualPreviewAudioController(QObject):
             self._tracks = []
             self._mix_tracks = None
             self._key = ""
+            self._decode_key = ""
             if self._native_player is None:
                 self._native_output = QAudioOutput(QMediaDevices.defaultAudioOutput(), self)
                 self._native_player = QMediaPlayer(self)
@@ -1260,6 +1311,7 @@ class ManualPreviewAudioController(QObject):
             # The next refresh should retry rather than returning the stale
             # (possibly silent) track list.
             self._key = ""
+            self._decode_key = ""
             self._finish_preparing()
             self.errorChanged.emit(error)
             return
@@ -1275,6 +1327,108 @@ class ManualPreviewAudioController(QObject):
         self._muted_ids.clear()
         self.voiceTimingsChanged.emit()
         self._finish_preparing()
+
+    # Cập nhật trực tiếp các thông số trộn thời gian thực (âm lượng, fade, mute, ducking, vị trí clip) lên track đã nạp sẵn trong RAM để preview tức thì không cần chạy lại prepare().
+    def _apply_realtime_mix_patch(self, video, document, voice_enabled: bool, voice_sync_mode: str) -> bool:
+        loaded_by_clip_id = {t["clip_id"]: t for t in self._tracks if t.get("clip_id")}
+        if len(loaded_by_clip_id) != len(self._tracks):
+            return False
+        editor_tracks = {track.track_id: track for track in document.tracks}
+
+        def track_audible(track_id: str) -> bool:
+            track = editor_tracks.get(track_id)
+            if track is None:
+                return True
+            if track_id == "overlays":
+                return bool(track.visible)
+            return bool(track.visible and not track.muted)
+
+        clip_by_id = {
+            clip.clip_id: clip
+            for clip in document.clips
+            if clip.track_id in {"source-audio", "voice", "music"}
+            or (clip.track_id == "overlays" and clip.kind == "video")
+        }
+        for clip in clip_by_id.values():
+            clip_audible = (
+                clip.enabled
+                and not clip.muted
+                and track_audible(clip.track_id)
+                and (voice_enabled or clip.track_id != "voice")
+            )
+            if clip_audible and clip.clip_id not in loaded_by_clip_id:
+                return False
+
+        baselines = {
+            "source": max(1, int(video.original_video_volume or 100)),
+            "voice": max(1, int(video.tts_volume or 100)),
+            "music": max(1, int(video.background_music_volume or 100)),
+            "overlay": 100,
+        }
+        updated_tracks = []
+        new_muted_ids = set()
+        start_changed = False
+        for track in self._tracks:
+            clip = clip_by_id.get(track["clip_id"])
+            if clip is None:
+                return False
+            item = dict(track)
+            item.pop("_duck_index", None)
+            clip_audible = (
+                clip.enabled
+                and not clip.muted
+                and track_audible(clip.track_id)
+                and (voice_enabled or clip.track_id != "voice")
+            )
+            if not clip_audible:
+                new_muted_ids.add(item["id"])
+            item["gain"] = clip.volume_percent / baselines.get(item["kind"], 100)
+            item["fade_in_frames"] = int(clip.fade_in_ms * RATE / 1000)
+            item["fade_out_frames"] = int(clip.fade_out_ms * RATE / 1000)
+            if voice_sync_mode != "smart_slowdown" and (
+                clip.track_id in {"source-audio", "music", "overlays"}
+                or (clip.track_id == "voice" and (clip.source_in_ms > 0 or bool(clip.metadata.get("split_voice"))))
+            ):
+                new_start = int(clip.start_ms * RATE / 1000)
+                if item["start"] != new_start:
+                    item["start"] = new_start
+                    start_changed = True
+            updated_tracks.append(item)
+
+        if document.audio_ducking_enabled:
+            voice_ranges = [
+                (t["start"], t["start"] + int(t.get("duration_frames") or len(t["samples"])))
+                for t in updated_tracks
+                if t["kind"] == "voice" and t["id"] not in new_muted_ids
+            ]
+            duck_gain = 10 ** (document.audio_ducking_reduction_db / 20.0)
+            duck_attack = document.audio_ducking_attack_ms * RATE // 1000
+            duck_release = document.audio_ducking_release_ms * RATE // 1000
+            for item in updated_tracks:
+                if item["kind"] != "music":
+                    continue
+                item["duck_ranges"] = voice_ranges
+                item["duck_gain"] = duck_gain
+                item["duck_attack_frames"] = duck_attack
+                item["duck_release_frames"] = duck_release
+        else:
+            for item in updated_tracks:
+                if item["kind"] != "music":
+                    continue
+                item.pop("duck_ranges", None)
+                item.pop("duck_gain", None)
+                item.pop("duck_attack_frames", None)
+                item.pop("duck_release_frames", None)
+
+        indexed = IndexedAudioTracks(updated_tracks)
+        self._tracks = indexed
+        self._mix_tracks = indexed
+        self._muted_ids = new_muted_ids
+        if self._tempo_stream is not None:
+            self.seek(self._position_seconds)
+        if start_changed:
+            self.voiceTimingsChanged.emit()
+        return True
 
     @Slot(int, int, int)
     def setVolumes(self, original, voice, music):
@@ -1503,6 +1657,7 @@ class ManualPreviewAudioController(QObject):
             self._future.cancel()
             self._future = None
         self._key = ""
+        self._decode_key = ""
         self._pcm_cache_directory = None
         self._reconciled_voice_state = None
         self._playing = False

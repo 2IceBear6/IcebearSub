@@ -54,6 +54,7 @@ def export_events(segments, layout, fixed, directory):
                 positionYPercent=style_payload.get("position_y_percent", resolved.get("positionYPercent")),
                 fontFamily=style_payload.get("font_family", resolved.get("fontFamily")),
                 textColor=style_payload.get("text_color", resolved.get("textColor")),
+                karaokeEnabled=bool(style_payload.get("karaoke_enabled", resolved.get("karaokeEnabled", True))),
                 karaokeColor=style_payload.get("karaoke_color", resolved.get("karaokeColor")),
                 outlineColor=style_payload.get("outline_color", resolved.get("outlineColor")),
                 bold=int(style_payload.get("font_weight", 400)) >= 600,
@@ -85,6 +86,7 @@ def export_events(segments, layout, fixed, directory):
             position_y_percent=round(float(resolved["positionYPercent"])),
             font_family=str(resolved.get("fontFamily") or "Bangers"),
             text_color=str(resolved.get("textColor") or "#FFFFFF"),
+            karaoke_enabled=bool(resolved.get("karaokeEnabled", True)),
             karaoke_color=str(resolved.get("karaokeColor") or "#FFEF00"),
             outline_color=str(resolved.get("outlineColor") or "#000000"),
             bold=bool(resolved.get("bold", False)),
@@ -208,9 +210,15 @@ def rasterize(header, body, layout, directory):
             color = fallback.lstrip("#")
         return f"{color[4:6]}{color[2:4]}{color[0:2]}".upper()
 
+    karaoke_enabled = bool(layout.get("karaokeEnabled", True))
+    karaoke_sprite_color = (
+        ass_bgr(layout.get("karaokeColor"), "#FFEF00")
+        if karaoke_enabled
+        else ass_bgr(layout.get("textColor"), "#FFFFFF")
+    )
     for name, color in (
         ("normal", ass_bgr(layout.get("textColor"), "#FFFFFF")),
-        ("karaoke", ass_bgr(layout.get("karaokeColor"), "#FFEF00")),
+        ("karaoke", karaoke_sprite_color),
     ):
         ass = directory / f"{name}.ass"
         ass.write_text(

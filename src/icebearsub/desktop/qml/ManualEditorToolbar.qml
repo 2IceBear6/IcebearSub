@@ -170,7 +170,7 @@ Rectangle {
             visible: root.hasVideo
             controlSize: root.toolControlSize
             iconName: "split"
-            toolTipText: qsTr("Chia đoạn tại vị trí phát (S)")
+            toolTipText: qsTr("Chia đoạn tại vị trí phát (S / Ctrl+B)")
             showToolTip: true
             onClicked: root.resultSplitRequested()
         }

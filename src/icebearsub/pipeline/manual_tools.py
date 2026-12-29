@@ -621,6 +621,9 @@ def _voice_clip_signatures(video, segments: list[dict[str, Any]]) -> list[str]:
     reference_text = str(files.get("voice_reference_transcript") or "")
     recognition = recognition_signature(video) if speaker_mode == "multiple" or any(
         value.get("speaker_mode") == "multiple" for value in overrides.values() if isinstance(value, dict)) else ""
+    from icebearsub.services.pronunciation_dictionary import active_entries_for_language
+
+    pronunciation_entries = active_entries_for_language(language)
     signatures = []
     for index, segment in enumerate(segments):
         segment_id = str(segment.get("segment_id") or "")
@@ -641,7 +644,11 @@ def _voice_clip_signatures(video, segments: list[dict[str, Any]]) -> list[str]:
         from icebearsub.core.vieneu_assets import CACHE_VERSION as VIENEU_CACHE_VERSION
         signatures.append(
             manual_artifacts.signature(
-                preprocess_text_for_tts(str(segment.get("text") or "")),
+                preprocess_text_for_tts(
+                    str(segment.get("text") or ""),
+                    language=language,
+                    pronunciation_entries=pronunciation_entries,
+                ),
                 provider,
                 resolve_tts_provider(provider, language),
                 language,
@@ -2255,14 +2262,26 @@ def _run_voice(video, reporter) -> None:
             source_indices = voice_source_indices(video.video_id, segments, source_segments)
             available_clips = manual_artifacts.resolve_many(video.video_id, "tts_clip",
                 clip_signatures + (source_signatures if selection is None else []))
+            from icebearsub.services.pronunciation_dictionary import active_entries_for_language
+
+            voice_language = str(getattr(video, "target_language", "vi") or "vi")
+            pronunciation_entries = active_entries_for_language(voice_language)
             for index, clip_signature in enumerate(clip_signatures, 1):
                 requested = selection is None or segments[index - 1].get("segment_id") in selection
                 clip = available_clips.get(clip_signature)
                 if selection is not None and not requested and not clip:
                     source_index = source_indices.get(index - 1)
                     if (source_index is not None and source_index < len(published_signatures)
-                            and preprocess_text_for_tts(str(source_segments[source_index].get("text") or ""))
-                            == preprocess_text_for_tts(str(segments[index - 1].get("text") or ""))):
+                            and preprocess_text_for_tts(
+                                str(source_segments[source_index].get("text") or ""),
+                                language=voice_language,
+                                pronunciation_entries=pronunciation_entries,
+                            )
+                            == preprocess_text_for_tts(
+                                str(segments[index - 1].get("text") or ""),
+                                language=voice_language,
+                                pronunciation_entries=pronunciation_entries,
+                            )):
                         old_path = str((published or {}).get("resolved_outputs", {}).get(f"clip_{source_index + 1}") or "")
                         if old_path and _is_valid_mp3(old_path):
                             clip = {"resolved_outputs": {"audio": old_path}}
@@ -2277,8 +2296,16 @@ def _run_voice(video, reporter) -> None:
                     source_index = source_indices.get(index - 1)
                     if (source_index is not None and source_index < len(published_signatures)
                             and source_signatures[source_index] == published_signatures[source_index]
-                            and preprocess_text_for_tts(str(source_segments[source_index].get("text") or ""))
-                            == preprocess_text_for_tts(str(segments[index - 1].get("text") or ""))):
+                            and preprocess_text_for_tts(
+                                str(source_segments[source_index].get("text") or ""),
+                                language=voice_language,
+                                pronunciation_entries=pronunciation_entries,
+                            )
+                            == preprocess_text_for_tts(
+                                str(segments[index - 1].get("text") or ""),
+                                language=voice_language,
+                                pronunciation_entries=pronunciation_entries,
+                            )):
                         clip = available_clips.get(source_signatures[source_index])
                 if clip:
                     destination = parts_dir / f"voice_{index:04d}.mp3"

@@ -447,6 +447,8 @@ Item {
         fontFamily: editorSubtitleStyle.font_family || AppController.subtitleFontFamily,
         fontLanguage: AppController.manualVoiceLanguage,
         textColor: editorSubtitleStyle.text_color || AppController.subtitleTextColor,
+        karaokeEnabled: editorSubtitleStyle.karaoke_enabled === undefined
+            ? AppController.subtitleKaraokeEnabled : Boolean(editorSubtitleStyle.karaoke_enabled),
         karaokeColor: editorSubtitleStyle.karaoke_color || AppController.subtitleKaraokeColor,
         outlineColor: editorSubtitleStyle.outline_color || AppController.subtitleOutlineColor,
         bold: editorSubtitleStyle.font_weight === undefined
@@ -640,13 +642,31 @@ Item {
         }
     }
 
-    // Cắt đúng đoạn đang chọn (kết quả, video nguồn, âm thanh nguồn hoặc nhạc nền) tại vị trí phát hiện tại.
+    // Kiểm tra xem tiêu điểm hiện tại có đang nằm trong ô nhập văn bản hay không để tránh cướp phím tắt.
+    function isTextInputFocused() {
+        const item = root.Window.activeFocusItem;
+        if (!item)
+            return false;
+        return item.cursorVisible !== undefined || item.readOnly === false;
+    }
+
+    // Cắt các đoạn đang chọn hoặc cắt toàn bộ các lớp dưới đầu phát (kiểu CapCut) tại vị trí phát hiện tại.
     function splitSelectedClipAtPlayhead() {
         const timeMs = Math.round(comparePreview.positionSeconds * 1000);
-        const clipId = root.selectedEditorClipIds.length > 0
-            ? String(root.selectedEditorClipIds[0] || "") : "";
-        const trackId = clipId ? "" : String(root.editorModel.selectedTrackId || "");
-        AppController.splitClip(clipId, timeMs, trackId);
+        const clipIds = root.selectedEditorClipIds && root.selectedEditorClipIds.length > 0
+            ? root.selectedEditorClipIds : [];
+        const trackId = clipIds.length === 0 ? String(root.editorModel.selectedTrackId || "") : "";
+        AppController.splitAtPlayhead(clipIds, timeMs, trackId);
+    }
+
+    Shortcut {
+        sequences: ["S", "Ctrl+B"]
+        enabled: root.visible && !AppController.manualSetupMode && AppController.hasSelectedVideo
+        context: Qt.WindowShortcut
+        onActivated: {
+            if (!root.isTextInputFocused())
+                root.splitSelectedClipAtPlayhead();
+        }
     }
 
     Keys.onPressed: function(event) {

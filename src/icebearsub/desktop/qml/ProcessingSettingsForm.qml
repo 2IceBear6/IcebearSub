@@ -51,6 +51,7 @@ GridLayout {
     property var voiceSyncOptions: []
     property int voiceSyncIndex: 0
     property bool removeOriginalSubtitles: true
+    property bool subtitleKaraokeEnabled: true
     property string subtitleRemovalMode: "patch"
     property int subtitleBlurStrength: 100
     property int subtitleBlurRadius: 0
@@ -79,6 +80,7 @@ GridLayout {
     signal speakerModeEdited(string value)
     signal voiceSyncModeEdited(string value)
     signal removeOriginalSubtitlesEdited(bool value)
+    signal subtitleKaraokeEnabledEdited(bool value)
     signal subtitleRemovalModeEdited(string value)
     signal subtitleBlurStrengthEdited(int value)
     signal subtitleBlurRadiusEdited(int value)
@@ -336,6 +338,12 @@ GridLayout {
                     currentIndex: root.voiceSyncIndex
                     onActivated: root.voiceSyncModeEdited(currentValue)
                 }
+
+                PronunciationDictionaryButton {
+                    objectName: "processingVoicePronunciationButton"
+                    Layout.fillWidth: true
+                    enabled: root.editable
+                }
             }
 
         }
@@ -394,6 +402,14 @@ GridLayout {
                     enabled: root.editable && root.hasSource
                     onClicked: root.subtitleLayoutRequested()
                 }
+            }
+            AppCheckBox {
+                objectName: "processingSubtitleKaraokeToggle"
+                Layout.fillWidth: true
+                enabled: root.editable
+                text: qsTr("Chạy màu chữ theo giọng đọc (Karaoke)")
+                checked: root.subtitleKaraokeEnabled
+                onToggled: root.subtitleKaraokeEnabledEdited(checked)
             }
             SegmentedControl {
                 Layout.fillWidth: true

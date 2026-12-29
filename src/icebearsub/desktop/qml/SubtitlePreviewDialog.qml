@@ -78,6 +78,7 @@ FloatingToolDialog {
             fontFamily: style.font_family || "Bangers",
             fontLanguage: root.fontLanguage,
             textColor: style.text_color || "#FFFFFF",
+            karaokeEnabled: style.karaoke_enabled === undefined ? true : Boolean(style.karaoke_enabled),
             karaokeColor: style.karaoke_color || "#FFEF00",
             outlineColor: style.outline_color || "#000000",
             outline: Number(style.outline ?? 2),

@@ -101,3 +101,89 @@ def test_multi_clip_source_mapping_uses_disk_allocator_and_retains_gaps():
         audio.close()
         gc.collect()
         app.processEvents()
+
+
+# Kiểm tra sửa chữ phụ đề và chỉnh âm lượng/fade/mute/ducking/vị trí clip cập nhật trực tiếp trong RAM mà không chạy lại prepare() 0-100%.
+def test_subtitle_text_and_realtime_mix_edits_skip_full_audio_reload():
+    from icebearsub.schemas.editor import EditorClip, EditorDocument, EditorSequence, EditorTrack
+
+    app = QGuiApplication.instance() or QGuiApplication([])
+    audio = ManualPreviewAudioController()
+    video = SimpleNamespace(
+        video_id="video-instant",
+        project_type="manual",
+        enable_audio_separation=False,
+        voice_sync_mode="speed_up_voice",
+        original_video_volume=60,
+        tts_volume=100,
+        background_music_volume=30,
+        files={},
+        active_artifacts={},
+    )
+    document = EditorDocument(
+        video_id="video-instant",
+        sequence=EditorSequence(duration_ms=5000),
+        tracks=[
+            EditorTrack(track_id="subtitles", kind="subtitle", name="Sub", order=0),
+            EditorTrack(track_id="voice", kind="voice", name="Voice", order=1),
+            EditorTrack(track_id="music", kind="music", name="Music", order=2),
+        ],
+        clips=[
+            EditorClip(clip_id="sub-1", track_id="subtitles", kind="subtitle", segment_id="s1",
+                       name="Chữ ban đầu", start_ms=0, duration_ms=2000),
+            EditorClip(clip_id="voice-1", track_id="voice", kind="voice", segment_id="s1",
+                       name="Chữ ban đầu", start_ms=0, duration_ms=2000, enabled=True, volume_percent=100),
+            EditorClip(clip_id="music-1", track_id="music", kind="audio",
+                       name="Nhạc", start_ms=0, duration_ms=5000, enabled=True, volume_percent=30),
+        ],
+    )
+    voice_record = {"signature": "voice-sig-1", "resolved_outputs": {}}
+    dummy_samples = np.full((RATE * 2, 2), 1000, dtype="<i2")
+    try:
+        with patch("icebearsub.services.editor_documents.load", side_effect=lambda _vid: document), \
+                patch("icebearsub.services.editor_documents.ensure", side_effect=lambda _v: document), \
+                patch("icebearsub.pipeline.manual_tools.published_voice_record", return_value=voice_record), \
+                patch.object(audio._executor, "submit") as submit:
+            # Lần đầu cần chuẩn bị PCM.
+            audio.request(video, [{"segment_id": "s1", "text": "Chữ ban đầu", "start": 0.0, "end": 2.0}])
+            assert submit.call_count == 1
+            audio._accept((audio._generation, [
+                {"id": "s1", "clip_id": "voice-1", "kind": "voice", "start": 0,
+                 "duration_frames": RATE * 2, "gain": 1.0, "fade_in_frames": 0, "fade_out_frames": 0,
+                 "samples": dummy_samples},
+                {"id": "music:music-1", "clip_id": "music-1", "kind": "music", "start": 0,
+                 "duration_frames": RATE * 5, "gain": 1.0, "fade_in_frames": 0, "fade_out_frames": 0,
+                 "samples": dummy_samples},
+            ], ""))
+            assert not audio.busy
+
+            # 1. Sửa chữ phụ đề: không chạy lại prepare().
+            document.clips[0].name = "Chữ đã sửa mới"
+            audio.request(video, [{"segment_id": "s1", "text": "Chữ đã sửa mới", "start": 0.0, "end": 2.0}])
+            assert submit.call_count == 1
+            assert not audio.busy
+
+            # 2. Chỉnh âm lượng, fade, ducking và kéo vị trí nhạc nền: cập nhật tức thì trong RAM.
+            document.clips[2].volume_percent = 60
+            document.clips[2].fade_in_ms = 250
+            document.clips[2].start_ms = 500
+            document.audio_ducking_enabled = True
+            document.audio_ducking_reduction_db = -12
+            audio.request(video, [{"segment_id": "s1", "text": "Chữ đã sửa mới", "start": 0.0, "end": 2.0}])
+            assert submit.call_count == 1
+            assert not audio.busy
+            music_track = next(t for t in audio._tracks if t["clip_id"] == "music-1")
+            assert music_track["gain"] == 60 / 30
+            assert music_track["fade_in_frames"] == int(250 * RATE / 1000)
+            assert music_track["start"] == int(500 * RATE / 1000)
+            assert music_track.get("duck_ranges")
+
+            # 3. Tắt tiếng clip nhạc nền: cập nhật _muted_ids tức thì không load lại.
+            document.clips[2].muted = True
+            audio.request(video, [{"segment_id": "s1", "text": "Chữ đã sửa mới", "start": 0.0, "end": 2.0}])
+            assert submit.call_count == 1
+            assert "music:music-1" in audio._muted_ids
+            assert not audio.busy
+    finally:
+        audio.close()
+        app.processEvents()

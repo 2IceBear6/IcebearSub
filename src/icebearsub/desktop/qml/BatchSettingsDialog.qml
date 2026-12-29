@@ -468,6 +468,11 @@ FloatingToolDialog {
                 onSpeakerModeEdited: function(value) { root.draftSpeakerMode = value }
                 onVoiceSyncModeEdited: function(value) { root.draftVoiceSyncMode = value }
                 onRemoveOriginalSubtitlesEdited: function(value) { root.draftRemoveOriginalSubtitles = value }
+                subtitleKaraokeEnabled: root.draftSubtitleStyle.karaoke_enabled === undefined
+                    ? true : Boolean(root.draftSubtitleStyle.karaoke_enabled)
+                onSubtitleKaraokeEnabledEdited: function(value) {
+                    root.draftSubtitleStyle = Object.assign({}, root.draftSubtitleStyle, { "karaoke_enabled": value });
+                }
                 onSubtitleRemovalModeEdited: function(value) { root.draftOriginalSubtitleRemovalMode = value }
                 onSubtitleBlurStrengthEdited: function(value) { root.draftOriginalSubtitleBlurStrength = value }
                 onSubtitleBlurRadiusEdited: function(value) { root.draftOriginalSubtitleBlurRadius = value }

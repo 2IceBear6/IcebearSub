@@ -90,11 +90,13 @@ def _voice_checkpoint_signature(video, transcript_state, *, segments=None):
     from icebearsub.pipeline.capcut_tts_backend import CAPCUT_CACHE_VERSION
     from icebearsub.pipeline.tts_quality import voice_text_policy_versions
     from icebearsub.core.vieneu_assets import CACHE_VERSION as VIENEU_CACHE_VERSION
+    from icebearsub.services.pronunciation_dictionary import dictionary_fingerprint
 
     speaker_mode = str(getattr(video, "speaker_mode", "single") or "single")
     provider = str(getattr(video, "tts_provider", "omnivoice") or "omnivoice")
     language = str(getattr(video, "target_language", "vi") or "vi")
     files = dict(video.files or {})
+    pronunciation_signature = dictionary_fingerprint(language)
     return _signature(
         transcript_state, provider, resolve_tts_provider(provider, language), language,
         voice_selection_identity(video.tts_voice, speaker_mode), speaker_mode,
@@ -111,6 +113,7 @@ def _voice_checkpoint_signature(video, transcript_state, *, segments=None):
           if provider.startswith("omnivoice") else ()),
         *((VIENEU_CACHE_VERSION,)
           if provider.startswith("vieneu") else ()),
+        *((pronunciation_signature,) if pronunciation_signature else ()),
     )
 
 

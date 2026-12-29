@@ -400,6 +400,7 @@ def resolved_subtitle_style(document: EditorDocument | None, fallback: SubtitleS
         font_family=style.font_family,
         font_size=round(style.font_size),
         text_color=style.text_color,
+        karaoke_enabled=style.karaoke_enabled,
         karaoke_color=style.karaoke_color,
         outline_color=style.outline_color,
         outline=round(style.outline_width),

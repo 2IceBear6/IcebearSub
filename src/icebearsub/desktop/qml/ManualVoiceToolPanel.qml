@@ -39,6 +39,12 @@ ColumnLayout {
         }
     }
 
+    PronunciationDictionaryButton {
+        objectName: "manualVoicePronunciationButton"
+        Layout.fillWidth: true
+        enabled: !root.inspector.taskQueued
+    }
+
     StudioButton {
         Layout.fillWidth: true
         visible: !root.inspector.hasPublishedVoice

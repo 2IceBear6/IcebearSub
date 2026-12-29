@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "."
 
@@ -21,14 +22,27 @@ InspectorPanel {
         }
     }
 
+    Flickable {
+        id: setupScroll
+        objectName: "dubbingSetupScroll"
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.minimumHeight: 0
+        contentWidth: width
+        contentHeight: settingsForm.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.VerticalFlick
+        ScrollBar.vertical: ScrollBar {
+            policy: ScrollBar.AsNeeded
+        }
+
         ProcessingSettingsForm {
             id: settingsForm
             objectName: "autoProcessingSettingsForm"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: implicitHeight
-            Layout.alignment: Qt.AlignTop
-            availableHeight: Math.max(0, root.height - root.padding * 2)
+            width: Math.max(0, setupScroll.width - (setupScroll.contentHeight > setupScroll.height ? Theme.space12 : 0))
+            height: implicitHeight
+            availableHeight: Math.max(0, setupScroll.height)
             editable: AppController.canEditSelectedVideo
             cpuOnly: AppController.cpuOnly
             hasSource: AppController.videoPath.length > 0
@@ -71,6 +85,7 @@ InspectorPanel {
             voiceSyncOptions: AppController.voiceSyncModeOptions
             voiceSyncIndex: AppController.voiceSyncModeIndex
             removeOriginalSubtitles: AppController.removeOriginalSubtitles
+            subtitleKaraokeEnabled: AppController.subtitleKaraokeEnabled
             subtitleRemovalMode: AppController.originalSubtitleRemovalMode
             subtitleBlurStrength: AppController.originalSubtitleBlurStrength
             subtitleBlurRadius: AppController.originalSubtitleBlurRadius
@@ -114,6 +129,7 @@ InspectorPanel {
             onSpeakerModeEdited: function(value) { AppController.speakerMode = value; root.scheduleVideoSettingsSave() }
             onVoiceSyncModeEdited: function(value) { AppController.voiceSyncMode = value; root.scheduleVideoSettingsSave() }
             onRemoveOriginalSubtitlesEdited: function(value) { AppController.removeOriginalSubtitles = value; root.scheduleVideoSettingsSave() }
+            onSubtitleKaraokeEnabledEdited: function(value) { AppController.subtitleKaraokeEnabled = value; root.scheduleVideoSettingsSave() }
             onSubtitleRemovalModeEdited: function(value) { AppController.originalSubtitleRemovalMode = value; root.scheduleVideoSettingsSave() }
             onSubtitleBlurStrengthEdited: function(value) { AppController.originalSubtitleBlurStrength = value; root.scheduleVideoSettingsSave() }
             onSubtitleBlurRadiusEdited: function(value) { AppController.originalSubtitleBlurRadius = value; root.scheduleVideoSettingsSave() }
@@ -137,6 +153,7 @@ InspectorPanel {
             }
             onWatermarkRequested: watermarkDialogLoader.invoke("openForSelectedVideo", [])
         }
+    }
 
     LazyDialogLoader {
         id: audioMixDialogLoader

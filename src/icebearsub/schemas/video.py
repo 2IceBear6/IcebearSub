@@ -51,6 +51,7 @@ class SubtitleStyle(BaseModel):
     box_height_percent: int = Field(default=6, ge=1, le=100)
     font_family: str = Field(default=SUBTITLE_FONT_FAMILY, max_length=80)
     text_color: str = Field(default="#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    karaoke_enabled: bool = True
     karaoke_color: str = Field(default="#FFEF00", pattern=r"^#[0-9A-Fa-f]{6}$")
     outline_color: str = Field(default="#000000", pattern=r"^#[0-9A-Fa-f]{6}$")
     bold: bool = False

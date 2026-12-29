@@ -9,6 +9,8 @@ ColumnLayout {
 
     property var style: ({})
     property bool karaokeEnabled: false
+    readonly property bool karaokeHighlightEnabled: root.style.karaoke_enabled === undefined
+        ? true : Boolean(root.style.karaoke_enabled)
     property string fontLanguage: "vi"
     property int maximumOutline: 20
     signal changeRequested(var patch)
@@ -52,10 +54,19 @@ ColumnLayout {
         onColorSelected: function(value) { root.changeRequested({ "text_color": value }) }
     }
 
+    AppCheckBox {
+        objectName: "subtitleKaraokeToggle"
+        Layout.fillWidth: true
+        visible: root.karaokeEnabled
+        text: qsTr("Chạy màu chữ (Karaoke)")
+        checked: root.karaokeHighlightEnabled
+        onToggled: root.changeRequested({ "karaoke_enabled": checked })
+    }
+
     TextColorStrip {
         objectName: "subtitleKaraokeColorStrip"
         Layout.fillWidth: true
-        visible: root.karaokeEnabled
+        visible: root.karaokeEnabled && root.karaokeHighlightEnabled
         label: qsTr("Màu karaoke")
         selectedColor: String(root.style.karaoke_color || "#FFEF00")
         onColorSelected: function(value) { root.changeRequested({ "karaoke_color": value }) }

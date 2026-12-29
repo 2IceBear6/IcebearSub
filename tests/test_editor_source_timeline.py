@@ -56,16 +56,21 @@ def mutation_host(document):
     ), history
 
 
-def test_source_drag_and_edge_resize_are_temporarily_disabled():
+# Kiểm tra kéo mép trái/phải của đoạn video nguồn cập nhật chính xác thời lượng và edit_decisions.
+def test_source_edge_trim_updates_source_sequence():
     document = source_document()
     host, history = mutation_host(document)
-    untouched = document.model_dump()
-    for edge in ("left", "right"):
-        assert not IcebearSubController.trimClip(host, "source", edge, 3000)
-    assert not IcebearSubController.moveClip(host, "source", 5000, "source-video")
-    assert not IcebearSubController.moveClip(host, "source", 5000)
-    assert document.model_dump() == untouched
-    assert history == []
+    assert IcebearSubController.trimClip(host, "source", "right", 7000)
+    assert document.clips[0].duration_ms == 7000
+    assert document.clips[0].source_out_ms == 7000
+    assert document.sequence.edit_decisions[0].source_end_ms == 7000
+    assert IcebearSubController.trimClip(host, "source", "left", 1500)
+    assert document.clips[0].start_ms == 1500
+    assert document.clips[0].duration_ms == 5500
+    assert document.clips[0].source_in_ms == 1500
+    assert document.sequence.edit_decisions[0].sequence_start_ms == 1500
+    assert document.sequence.edit_decisions[0].source_start_ms == 1500
+    assert len(history) == 2
 
 
 def test_subtitle_and_voice_edge_editing_is_not_disabled_with_source():

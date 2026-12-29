@@ -251,9 +251,12 @@ def test_split_clip_never_cuts_unselected_clip():
     assert IcebearSubController.splitClip(host, "music-1", 1000, "") is False
     assert document.model_dump() == snapshot
 
-    # Đang chọn phụ đề: không được cắt nhầm bất kỳ clip nào khác.
-    assert IcebearSubController.splitClip(host, "subtitle-1", 3000, "") is False
-    assert document.model_dump() == snapshot
+    # Đang chọn phụ đề: chỉ cắt phụ đề, không được cắt nhầm video/âm thanh/nhạc/kết quả.
+    assert IcebearSubController.splitClip(host, "subtitle-1", 3000, "") is True
+    assert len([c for c in document.clips if c.track_id == "subtitles"]) == 2
+    assert len([c for c in document.clips if c.track_id == "music"]) == 1
+    assert len([c for c in document.clips if c.track_id == "result"]) == 1
+    assert len([c for c in document.clips if c.track_id == "source-video"]) == 1
 
     # Chọn header track nhạc nền ở mốc 3500ms: chỉ cắt đúng nhạc nền.
     assert IcebearSubController.splitClip(host, "", 3500, "music") is True

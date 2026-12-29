@@ -30,3 +30,6 @@ singleton Motion 1.0 Motion.qml
 singleton UiMetrics 1.0 UiMetrics.qml
 singleton UiState 1.0 UiState.qml
 singleton IconCatalog 1.0 IconCatalog.qml
+PronunciationBulkAddDialog 1.0 PronunciationBulkAddDialog.qml
+PronunciationDictionaryDialog 1.0 PronunciationDictionaryDialog.qml
+PronunciationDictionaryButton 1.0 PronunciationDictionaryButton.qml

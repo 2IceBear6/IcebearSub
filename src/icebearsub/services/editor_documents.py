@@ -130,6 +130,7 @@ def _subtitle_style(video) -> EditorTextStyle:
         uppercase=style.uppercase,
         font_size=style.font_size,
         text_color=style.text_color,
+        karaoke_enabled=style.karaoke_enabled,
         karaoke_color=style.karaoke_color,
         outline_color=style.outline_color,
         outline_width=style.outline,
@@ -151,6 +152,7 @@ def _watermark_style(video) -> EditorTextStyle:
         font_weight=700 if getattr(video, "watermark_bold", True) else 400,
         italic=getattr(video, "watermark_italic", True),
         text_color=getattr(video, "watermark_text_color", "#FFFFFF"),
+        karaoke_enabled=False,
         karaoke_color=getattr(video, "watermark_text_color", "#FFFFFF"),
         outline_width=max(0.0, float(getattr(video, "watermark_outline_percent", 100)) / 50.0),
     )
@@ -489,11 +491,10 @@ def _reconcile_media_assets(
         (subtitle_segments if subtitle_segments is not None else _legacy_segments(video))
         if source_segments and clip_outputs else []
     )
-    voice_by_segment = {
-        clip.segment_id: clip
-        for clip in changed.clips
-        if clip.track_id == "voice" and clip.segment_id
-    }
+    voice_by_segment: dict[str, list[EditorClip]] = {}
+    for clip in changed.clips:
+        if clip.track_id == "voice" and clip.segment_id:
+            voice_by_segment.setdefault(clip.segment_id, []).append(clip)
     subtitle_clips = sorted(
         (clip for clip in changed.clips if clip.track_id == "subtitles" and clip.segment_id),
         key=lambda clip: (clip.start_ms, clip.clip_id),
@@ -511,12 +512,15 @@ def _reconcile_media_assets(
     subtitle_by_id = {clip.segment_id: clip for clip in subtitle_clips}
     matched_voice_segments: set[str] = set()
     active_voice_paths = {str(path) for path in clip_outputs.values() if path}
-    # Giữ nguyên các clip giọng thuộc manifest đang kích hoạt ngay cả khi phụ đề bị sửa chữ hoặc đã bị xóa.
-    for segment_id, clip in voice_by_segment.items():
-        if clip.enabled and _has_valid_voice_asset(clip, assets_by_id):
-            asset = assets_by_id.get(clip.asset_id)
-            if asset is not None and str(asset.path) in active_voice_paths:
-                matched_voice_segments.add(segment_id)
+    # Giữ nguyên tất cả các mảnh giọng thuộc manifest đang kích hoạt (kể cả sau khi cắt nhiều mảnh hoặc sửa/xóa phụ đề).
+    for segment_id, clips in voice_by_segment.items():
+        if any(
+            clip.enabled
+            and _has_valid_voice_asset(clip, assets_by_id)
+            and str(assets_by_id[clip.asset_id].path) in active_voice_paths
+            for clip in clips
+        ):
+            matched_voice_segments.add(segment_id)
     for current_index, index in source_indices.items():
         if index not in clip_outputs:
             continue
@@ -524,7 +528,7 @@ def _reconcile_media_assets(
         current_id = str(current.get("segment_id") or current.get("id") or "")
         if current_id in matched_voice_segments:
             continue
-        clip = voice_by_segment.get(current_id)
+        clips = voice_by_segment.get(current_id) or []
         subtitle = subtitle_by_id.get(current_id)
         if (subtitle is not None
                 and _normalized_text(subtitle.name) != _normalized_text(source_segments[index].get("text"))):
@@ -534,7 +538,7 @@ def _reconcile_media_assets(
             continue
         audio_path = str(clip_outputs[index] or "")
         if (
-            clip is None
+            not clips
             or not audio_path
             or not _is_nonempty_file(audio_path)
         ):
@@ -546,7 +550,7 @@ def _reconcile_media_assets(
             asset = EditorAsset(
                 asset_id=asset_id,
                 kind="audio",
-                name=clip.name or current_id,
+                name=clips[0].name or current_id,
                 path=audio_path,
                 fingerprint=fingerprint,
             )
@@ -558,27 +562,29 @@ def _reconcile_media_assets(
             asset.fingerprint = fingerprint
             dirty = True
         revision = int(current.get("revision") or 0)
-        if (
-            clip.asset_id != asset_id
-            or not clip.enabled
-            or clip.metadata.get("state") != "ready"
-            or int(clip.metadata.get("text_revision") or 0) != revision
-        ):
-            clip.asset_id = asset_id
-            clip.enabled = True
-            clip.metadata["state"] = "ready"
-            clip.metadata["text_revision"] = revision
-            dirty = True
+        for clip in clips:
+            if (
+                clip.asset_id != asset_id
+                or not clip.enabled
+                or clip.metadata.get("state") != "ready"
+                or int(clip.metadata.get("text_revision") or 0) != revision
+            ):
+                clip.asset_id = asset_id
+                clip.enabled = True
+                clip.metadata["state"] = "ready"
+                clip.metadata["text_revision"] = revision
+                dirty = True
         matched_voice_segments.add(current_id)
 
-    for clip in voice_by_segment.values():
-        if clip.segment_id in matched_voice_segments:
+    for segment_id, clips in voice_by_segment.items():
+        if segment_id in matched_voice_segments:
             continue
-        if clip.enabled or clip.asset_id or clip.metadata.get("state") == "ready":
-            clip.enabled = False
-            clip.asset_id = ""
-            clip.metadata["state"] = "stale"
-            dirty = True
+        for clip in clips:
+            if clip.enabled or clip.asset_id or clip.metadata.get("state") == "ready":
+                clip.enabled = False
+                clip.asset_id = ""
+                clip.metadata["state"] = "stale"
+                dirty = True
 
     return changed if dirty else document
 
@@ -681,18 +687,21 @@ def sync_subtitle_clips(video, segments: list[dict]) -> EditorDocument:
         for clip in changed.clips
         if clip.track_id == "subtitles" and clip.segment_id
     }
-    voice_by_segment = {
-        clip.segment_id: clip
-        for clip in changed.clips
-        if clip.track_id == "voice" and clip.segment_id
-    }
+    voice_by_segment: dict[str, list[EditorClip]] = {}
+    unlinked_voices: list[EditorClip] = []
+    for clip in changed.clips:
+        if clip.track_id == "voice":
+            if clip.segment_id:
+                voice_by_segment.setdefault(clip.segment_id, []).append(clip)
+            else:
+                unlinked_voices.append(clip)
     retained = [
         clip
         for clip in changed.clips
         if clip.track_id not in {"subtitles", "voice"}
     ]
     subtitle_clips: list[EditorClip] = []
-    voice_clips: list[EditorClip] = []
+    voice_clips: list[EditorClip] = list(unlinked_voices)
     seen_segment_ids: set[str] = set()
     text_changed = False
     for index, raw in enumerate(segments):
@@ -725,15 +734,27 @@ def sync_subtitle_clips(video, segments: list[dict]) -> EditorDocument:
         subtitle.metadata["segment_payload"] = deepcopy(raw)
         subtitle_clips.append(subtitle)
 
-        voice = voice_by_segment.get(segment_id)
-        if voice is None:
-            voice = EditorClip(
-                clip_id=f"voice-{segment_id}",
-                track_id="voice",
-                kind="voice",
-                segment_id=segment_id,
-                enabled=False,
-            )
+        existing_voices = voice_by_segment.get(segment_id) or []
+        if not existing_voices:
+            existing_voices = [
+                EditorClip(
+                    clip_id=f"voice-{segment_id}",
+                    track_id="voice",
+                    kind="voice",
+                    segment_id=segment_id,
+                    enabled=False,
+                )
+            ]
+        # Nếu giọng đọc đã bị cắt thành nhiều mảnh (hoặc có cờ split_voice), bảo toàn nguyên vẹn vị trí và thời lượng từng mảnh.
+        is_split_group = len(existing_voices) > 1 or any(
+            bool(v.metadata.get("split_voice") or v.source_in_ms > 0) for v in existing_voices
+        )
+        if is_split_group:
+            if previous_text != text:
+                text_changed = True
+            voice_clips.extend(existing_voices)
+            continue
+        voice = existing_voices[0]
         has_voice = _has_generated_voice(voice)
         if previous_text != text:
             text_changed = True
@@ -751,9 +772,11 @@ def sync_subtitle_clips(video, segments: list[dict]) -> EditorDocument:
         voice_clips.append(voice)
 
     # Giữ lại các clip giọng đã tạo dù phụ đề tương ứng đã bị xóa khỏi danh sách.
-    for segment_id, orphan_voice in voice_by_segment.items():
-        if segment_id not in seen_segment_ids and _has_generated_voice(orphan_voice):
-            voice_clips.append(orphan_voice)
+    for segment_id, orphan_voices in voice_by_segment.items():
+        if segment_id not in seen_segment_ids:
+            for orphan_voice in orphan_voices:
+                if _has_generated_voice(orphan_voice):
+                    voice_clips.append(orphan_voice)
 
     changed.clips = retained + subtitle_clips + voice_clips
     if text_changed and (getattr(video, "active_artifacts", {}) or {}).get("tts_manifest"):
