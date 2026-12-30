@@ -45,6 +45,15 @@ class ManualSmartSync:
     signature: str
 
 
+# Kiểm tra video đã được đóng băng (bake) tệp làm chậm smart_slowdown vào dự án hay chưa.
+def is_smart_sync_baked(video) -> bool:
+    files = getattr(video, "files", None) or {}
+    if not files.get("smart_sync_baked"):
+        return False
+    baked_video = str(files.get("smart_sync_video") or "")
+    return bool(baked_video and os.path.isfile(baked_video))
+
+
 # Tính toán kế hoạch đồng bộ thông minh cho dự án thủ công dựa trên voice đang kích hoạt.
 def resolve_manual_smart_sync(
     video,
@@ -53,7 +62,11 @@ def resolve_manual_smart_sync(
     source_duration_s: float = 0.0,
     source_path: str = "",
 ) -> ManualSmartSync | None:
-    if getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown" or not segments:
+    if (
+        getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown"
+        or is_smart_sync_baked(video)
+        or not segments
+    ):
         return None
     from icebearsub.services import manual_artifacts
     from icebearsub.utils.ffmpeg import get_video_duration
@@ -86,7 +99,7 @@ def resolve_manual_smart_sync(
 
 # Lấy kế hoạch đồng bộ thông minh hiện hành của một video thủ công (tự nạp phụ đề và video nguồn).
 def resolve_video_smart_sync(video) -> ManualSmartSync | None:
-    if not video or getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown":
+    if not video or getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown" or is_smart_sync_baked(video):
         return None
     from icebearsub.pipeline import manual_tools
 
@@ -260,7 +273,7 @@ def unmap_time(output_time_s: float, plan: SyncPlan) -> float:
 
 
 # Tạo bản sao EditorDocument đã ánh xạ sang trục thời gian kéo chậm để render không cắt cụt video.
-def map_editor_document(document, plan: SyncPlan):
+def map_editor_document(document, plan: SyncPlan, *, baked_video_path: str = ""):
     if document is None or not plan.has_video_slowdown:
         return document
     from icebearsub.schemas.editor import SourceEditDecision
@@ -277,6 +290,12 @@ def map_editor_document(document, plan: SyncPlan):
             sequence_start_ms=0,
         )
     ]
+    if baked_video_path:
+        for asset in mapped.assets:
+            if asset.asset_id == mapped.sequence.source_asset_id or asset.kind == "source":
+                asset.path = baked_video_path
+                asset.duration_ms = total_ms
+                asset.fingerprint = ""
     mapped_by_id = {
         str(item.get("segment_id") or ""): item
         for item in plan.mapped_segments
@@ -291,6 +310,11 @@ def map_editor_document(document, plan: SyncPlan):
             clip.duration_ms = end_ms - start_ms
             if clip.source_out_ms:
                 clip.source_out_ms = clip.source_in_ms + clip.duration_ms
+        elif baked_video_path and clip.track_id in {"source-video", "source-audio"}:
+            clip.start_ms = 0
+            clip.duration_ms = total_ms
+            clip.source_in_ms = 0
+            clip.source_out_ms = total_ms
         elif (
             clip.track_id in {"source-video", "source-audio", "music", "result", "overlays"}
             or clip.kind in {"ocr", "result"}
@@ -365,30 +389,51 @@ def render_time_stretched_video(
             component="RENDER",
         )
         preset = "ultrafast" if preview_mode else "veryfast"
-        crf = "23" if preview_mode else "16"
-        command = [
-            _binary("ffmpeg"), "-y", "-v", "error", "-i", video_path,
-            "-filter_complex_script", script_path,
-            "-map", "[vout]", "-an",
-            "-fps_mode", "cfr", "-r", "30",
-            "-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p",
-            output_path,
-        ]
-        process = subprocess.Popen(
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        _stdout, stderr = communicate_process(
-            video_id, process, label="Smart video slowdown", timeout_seconds=MEDIA_PROCESS_TIMEOUT_SECONDS
-        )
-        check_cancellation(video_id)
-        if process.returncode != 0:
-            raise RuntimeError(f"Smart video slowdown failed ({process.returncode}): {stderr[-900:]}")
+        crf = 23 if preview_mode else 16
+        from icebearsub.utils.ffmpeg import mark_video_encoder_failed, preferred_video_encoder
+
+        video_encoder, encoder_args = preferred_video_encoder(crf)
+        if video_encoder == "h264_nvenc" and preview_mode:
+            encoder_args = ["-preset", "p2", "-cq", str(crf)]
+        elif video_encoder == "libx264":
+            encoder_args = ["-preset", preset, "-crf", str(crf)]
+
+        # Chạy lệnh FFmpeg kéo chậm video với bộ mã hóa phần cứng hoặc CPU được chọn.
+        def _run_slowdown_encode(enc: str, enc_args: list[str]) -> tuple[int, str]:
+            command = [
+                _binary("ffmpeg"), "-y", "-v", "error", "-i", video_path,
+                "-filter_complex_script", script_path,
+                "-map", "[vout]", "-an",
+                "-fps_mode", "cfr", "-r", "30",
+                "-c:v", enc, *enc_args, "-pix_fmt", "yuv420p",
+                output_path,
+            ]
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            _stdout, stderr = communicate_process(
+                video_id, process, label="Smart video slowdown", timeout_seconds=MEDIA_PROCESS_TIMEOUT_SECONDS
+            )
+            check_cancellation(video_id)
+            return process.returncode, stderr
+
+        returncode, stderr = _run_slowdown_encode(video_encoder, encoder_args)
+        if returncode != 0 and video_encoder != "libx264":
+            mark_video_encoder_failed(video_encoder)
+            log_to_video(
+                video_id,
+                f"Hardware encoder {video_encoder} failed during smart slowdown; retrying with libx264.",
+                component="RENDER",
+            )
+            returncode, stderr = _run_slowdown_encode("libx264", ["-preset", preset, "-crf", str(crf)])
+        if returncode != 0:
+            raise RuntimeError(f"Smart video slowdown failed ({returncode}): {stderr[-900:]}")
         return output_path
     finally:
         try:

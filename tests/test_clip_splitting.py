@@ -422,3 +422,73 @@ ApplicationWindow {{
         window.deleteLater()
         engine.deleteLater()
         app.processEvents()
+
+
+# Kiểm tra cắt kiểu CapCut (không chọn clip) chỉ cắt các lớp media và không cắt track Kết quả, đồng thời ẩn track Kết quả và OCR trên timeline.
+def test_capcut_split_ignores_hidden_result_track_and_timeline_hides_result_and_ocr():
+    document = _make_full_document()
+    host = _host_for(document)
+    before_result = [c.model_dump() for c in document.clips if c.track_id == "result"]
+
+    assert IcebearSubController.splitAtPlayhead(host, [], 2500, "") is True
+    assert len([c for c in document.clips if c.track_id == "source-video"]) == 2
+    assert len([c for c in document.clips if c.track_id == "source-audio"]) == 2
+    assert len([c for c in document.clips if c.track_id == "music"]) == 2
+    assert len([c for c in document.clips if c.track_id == "subtitles"]) == 2
+    assert [c.model_dump() for c in document.clips if c.track_id == "result"] == before_result
+
+    app = QGuiApplication.instance() or QGuiApplication([])
+    engine = QQmlEngine()
+    engine.rootContext().setContextProperty("AppController", QObject())
+    qml_dir = Path(__file__).resolve().parents[1] / "src/icebearsub/desktop/qml"
+    component = QQmlComponent(engine)
+    component.setData(
+        f'''import QtQuick
+import QtQuick.Controls.Basic
+import "{qml_dir.as_uri()}"
+ApplicationWindow {{
+    width: 900; height: 320; visible: true
+    SubtitleTimeline {{
+        anchors.fill: parent
+        duration: 10; position: 2
+        editorTracks: [
+            {{track_id: "result", kind: "result", name: "Kết quả", visible: true}},
+            {{track_id: "ocr-source", kind: "ocr", name: "Vùng nhận diện", visible: true}},
+            {{track_id: "source-video", kind: "source_video", name: "Video nguồn", visible: true}},
+            {{track_id: "source-audio", kind: "source_audio", name: "Âm thanh nguồn", visible: true}}
+        ]
+        editorClips: [
+            {{clip_id: "result-1", track_id: "result", kind: "result", enabled: true, start_ms: 0, duration_ms: 10000}},
+            {{clip_id: "ocr-source-region", track_id: "ocr-source", kind: "ocr", enabled: true, start_ms: 0, duration_ms: 10000}},
+            {{clip_id: "source-1", track_id: "source-video", kind: "source_video", enabled: true, start_ms: 0, duration_ms: 10000}},
+            {{clip_id: "source-audio-1", track_id: "source-audio", kind: "audio", enabled: true, start_ms: 0, duration_ms: 10000}}
+        ]
+    }}
+}}'''.encode(),
+        QUrl(),
+    )
+    assert component.isReady(), [error.toString() for error in component.errors()]
+    window = component.create()
+    assert window is not None
+    try:
+        QTest.qWait(100)
+
+        # Tìm phần tử QML con theo objectName trong cây giao diện.
+        def visual_child(item, name):
+            if item.objectName() == name:
+                return item
+            for child in item.childItems():
+                found = visual_child(child, name)
+                if found is not None:
+                    return found
+            return None
+
+        assert visual_child(window.contentItem(), "timelineTrack-result") is None
+        assert visual_child(window.contentItem(), "timelineTrack-ocr-source") is None
+        assert visual_child(window.contentItem(), "timelineSourceHeader") is not None
+        assert visual_child(window.contentItem(), "timelineTrack-source-audio") is not None
+    finally:
+        window.close()
+        window.deleteLater()
+        engine.deleteLater()
+        app.processEvents()

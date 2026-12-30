@@ -2165,27 +2165,50 @@ def render_video(
             vf_filter = f"{vf_filter[:-6]},{preview_tail}[outv]"
         else:
             vf_filter = f"{vf_filter},{preview_tail}"
-        video_encoder = "libx264"
-        video_encoder_args = [
-            "-preset",
-            "superfast",
-            "-crf",
-            "25",
-            "-tune",
-            "fastdecode",
-            "-pix_fmt",
-            "yuv420p",
-            "-color_range",
-            "tv",
-            "-colorspace",
-            "bt709",
-            "-color_primaries",
-            "bt709",
-            "-color_trc",
-            "bt709",
-            "-movflags",
-            "+faststart",
-        ]
+        hw_encoder, hw_args = preferred_video_encoder(25)
+        if hw_encoder == "h264_nvenc":
+            video_encoder = "h264_nvenc"
+            video_encoder_args = [
+                "-preset",
+                "p2",
+                "-cq",
+                "25",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+            ]
+        elif hw_encoder != "libx264":
+            video_encoder = hw_encoder
+            video_encoder_args = [
+                *hw_args,
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+            ]
+        else:
+            video_encoder = "libx264"
+            video_encoder_args = [
+                "-preset",
+                "superfast",
+                "-crf",
+                "25",
+                "-tune",
+                "fastdecode",
+                "-pix_fmt",
+                "yuv420p",
+                "-color_range",
+                "tv",
+                "-colorspace",
+                "bt709",
+                "-color_primaries",
+                "bt709",
+                "-color_trc",
+                "bt709",
+                "-movflags",
+                "+faststart",
+            ]
     else:
         video_encoder, video_encoder_args = (
             preferred_video_encoder(encoding_quality)

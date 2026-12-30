@@ -74,8 +74,9 @@ ApplicationWindow {{
 
         result_track = visual_child(window.contentItem(), "timelineTrack-result")
         source_header = visual_child(window.contentItem(), "timelineSourceHeader")
-        assert result_track is not None and source_header is not None
-        assert result_track.y() + result_track.height() <= source_header.y()
+        # Track Kết quả được ẩn khỏi timeline để trải nghiệm chỉnh sửa gọn như CapCut.
+        assert result_track is None
+        assert source_header is not None
         dialog = window.findChild(QObject, "exportDialog")
         assert QMetaObject.invokeMethod(dialog, "openForSelection", Qt.DirectConnection, Q_ARG("QVariant", False))
         QTest.qWait(150)

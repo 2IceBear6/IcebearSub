@@ -1587,6 +1587,18 @@ class IcebearSubController(QObject):
         if getattr(self, "_voice_sync_mode", "speed_up_voice") != requested:
             self._voice_sync_mode = requested
             self._smart_sync_preview_cache = None
+            if requested == "speed_up_voice":
+                selected_getter = getattr(self, "_selected_video", None)
+                selected = selected_getter() if callable(selected_getter) else None
+                if selected is not None and getattr(selected, "project_type", "") == "manual":
+                    from icebearsub.pipeline import manual_tools
+                    from icebearsub.pipeline.voice_sync import is_smart_sync_baked
+
+                    if is_smart_sync_baked(selected):
+                        manual_tools.restore_smart_sync_original_media(selected.video_id)
+                        reload_doc = getattr(self, "_reload_manual_editor_document", None)
+                        if callable(reload_doc):
+                            reload_doc(selected.video_id)
             self.voiceSyncModeChanged.emit()
 
     @Property("QVariantList", notify=settingsChanged)
@@ -3039,6 +3051,11 @@ class IcebearSubController(QObject):
         """Return the current subtitle-free A/V proxy for direct transforms."""
         return self._editor_preview.base_source
 
+    # Cho biết nguồn xem trước đang là proxy đã ghép sequence hay phát trực tiếp tệp gốc theo EDL.
+    @Property(bool, notify=editorPreviewChanged)
+    def editorPreviewUsesSequenceTimeline(self):
+        return self._editor_preview.uses_sequence_timeline
+
     @Property(str, notify=editorPreviewChanged)
     def editorPreviewAudioSource(self):
         """Return the atomically published editor mix for the current draft."""
@@ -3117,6 +3134,37 @@ class IcebearSubController(QObject):
                 updated["duration_ms"] = mapped_end_ms - mapped_start_ms
             result.append(updated)
         return result
+
+    # Ánh xạ danh sách quyết định cắt video nguồn (EDL) sang trục thời gian làm chậm khi smart_slowdown đang bật.
+    @Slot("QVariantList", "QVariantList", result="QVariantList")
+    def previewSmartSyncEditDecisions(self, decisions, segments):
+        video = self._selected_video()
+        decision_list = list(decisions or [])
+        seg_list = list(segments or [])
+        if not video or not decision_list or not seg_list or getattr(video, "voice_sync_mode", "speed_up_voice") != "smart_slowdown":
+            return decision_list
+        plan = self._cached_smart_sync_plan(video, seg_list)
+        if plan is None or not plan.has_video_slowdown:
+            return decision_list
+        from icebearsub.pipeline.voice_sync import map_time
+
+        mapped = []
+        for item in decision_list:
+            if not isinstance(item, dict):
+                mapped.append(item)
+                continue
+            updated = dict(item)
+            src_start_s = float(updated.get("source_start_ms", 0) or 0) / 1000.0
+            src_end_s = float(updated.get("source_end_ms", 0) or 0) / 1000.0
+            seq_start_s = float(updated.get("sequence_start_ms", 0) or 0) / 1000.0
+            mapped_src_start = max(0, int(round(map_time(src_start_s, plan) * 1000)))
+            mapped_src_end = max(mapped_src_start + 50, int(round(map_time(src_end_s, plan) * 1000)))
+            mapped_seq_start = max(0, int(round(map_time(seq_start_s, plan) * 1000)))
+            updated["source_start_ms"] = mapped_src_start
+            updated["source_end_ms"] = mapped_src_end
+            updated["sequence_start_ms"] = mapped_seq_start
+            mapped.append(updated)
+        return mapped
 
     # Quy đổi ngược mốc thời gian (ms) từ trục timeline đã làm chậm về trục gốc của EditorDocument.
     def _unmap_timeline_ms(self, time_ms: int, document=None) -> int:
@@ -6885,10 +6933,13 @@ class IcebearSubController(QObject):
                         targets.append(target)
                         seen_ids.add(target.clip_id)
             else:
-                # Không chọn clip/track nào: cắt tất cả các clip nằm dưới đầu phát trên các track đang hiển thị (kiểu CapCut).
+                # Không chọn clip/track nào: cắt các lớp media dưới đầu phát (kiểu CapCut), bỏ qua track Kết quả và OCR đã ẩn.
                 visible_tracks = {
                     track.track_id for track in document.tracks
-                    if track.visible and not self._editor_track_locked(document, track.track_id)
+                    if track.visible
+                    and track.track_id != "result"
+                    and track.kind != "ocr"
+                    and not self._editor_track_locked(document, track.track_id)
                 }
                 for item in list(document.clips):
                     if (

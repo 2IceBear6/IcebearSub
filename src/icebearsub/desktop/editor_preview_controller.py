@@ -75,6 +75,7 @@ class EditorPreviewController:
         self._active_process_id = ""
         self._source = ""
         self._base_source = ""
+        self._uses_sequence_timeline = False
         self._audio_source = ""
         self._busy = False
         self._progress = 0.0
@@ -86,6 +87,7 @@ class EditorPreviewController:
         self._request_fingerprint = ""
         self._completed_requests: dict[str, tuple[str, str, float, float, dict, str]] = {}
         self._completed_base_sources: dict[str, tuple[str, dict]] = {}
+        self._completed_uses_sequence: dict[str, bool] = {}
         self._duration_cache: dict[tuple[str, int, int], float] = {}
         self._published_output_identity: dict = {}
         self._last_progress_emit = 0.0
@@ -102,6 +104,12 @@ class EditorPreviewController:
         """Subtitle-free visual proxy used for direct on-canvas editing."""
         with self._lock:
             return self._base_source
+
+    # Cho biết nguồn xem trước hiện tại đã được nối theo trục sequence hay đang phát trực tiếp tệp gốc theo EDL.
+    @property
+    def uses_sequence_timeline(self) -> bool:
+        with self._lock:
+            return self._uses_sequence_timeline
 
     @property
     def busy(self) -> bool:
@@ -520,7 +528,13 @@ class EditorPreviewController:
         """Hydrate a completed base without FFprobe, encoding or AI work."""
         if fingerprint in self._completed_requests:
             return
-        for visual_signature, compatibility in self._manual_base_cache_candidates(fingerprint, settings):
+        use_edl_base = bool(settings and settings.get("independent_manual_preview"))
+        candidates = list(self._manual_base_cache_candidates(fingerprint, settings))
+        if use_edl_base and settings:
+            effects_sig = self._source_effects_key(settings)[:20]
+            if not any(sig == effects_sig for sig, _ in candidates):
+                candidates.insert(0, (effects_sig, "edl_effects"))
+        for visual_signature, compatibility in candidates:
             output = preview_dir / f"base-{visual_signature}" / "preview.mp4"
             try:
                 marker = json.loads(output.with_name("preview.complete.json").read_text(encoding="utf-8"))
@@ -540,15 +554,24 @@ class EditorPreviewController:
         else:
             return
         path = str(output.resolve())
-        self._completed_requests[fingerprint] = (path, "", 0, duration, identity, visual_signature)
+        seq_duration_ms = int(((settings or {}).get("editor_sequence") or {}).get("duration_ms") or 0)
+        is_smart_slowdown = bool(settings and settings.get("voice_sync_mode") == "smart_slowdown")
+        published_duration = (
+            duration
+            if is_smart_slowdown
+            else (round(seq_duration_ms / 1000.0, 3) if use_edl_base and seq_duration_ms > 0 else duration)
+        )
+        self._completed_requests[fingerprint] = (path, "", 0, published_duration, identity, visual_signature)
         self._completed_base_sources[fingerprint] = (path, identity)
+        self._completed_uses_sequence[fingerprint] = not use_edl_base
         if visual_signature != fingerprint[:20]:
             logging.getLogger(__name__).info("preview %s_cache_reused video=%s duration=%.3f",
-                                             compatibility, (settings or {}).get("video_id", ""), duration)
+                                             compatibility, (settings or {}).get("video_id", ""), published_duration)
         while len(self._completed_requests) > 12:
             evicted = next(iter(self._completed_requests))
             self._completed_requests.pop(evicted)
             self._completed_base_sources.pop(evicted, None)
+            self._completed_uses_sequence.pop(evicted, None)
 
     def request(self, payload: str, playhead_seconds: float, *, cache_only: bool = False) -> bool:
         # Kept in the public slot for QML/API compatibility. A full-timeline
@@ -745,6 +768,10 @@ class EditorPreviewController:
                         ).toString()
                     else:
                         self._base_source = ""
+                    self._uses_sequence_timeline = self._completed_uses_sequence.get(
+                        request_fingerprint,
+                        bool(self._base_source),
+                    )
                     self._audio_source = (
                         QUrl.fromLocalFile(str(Path(cached_audio).resolve())).toString() if cached_audio else ""
                     )
@@ -847,7 +874,54 @@ class EditorPreviewController:
             # FFprobe can block on a damaged file.  It must never run on the
             # GUI thread; every request enters this worker before probing.
             sequence_payload = settings.get("editor_sequence") or {}
-            if sequence_payload:
+            # Chế độ phát EDL trực tiếp kiểu CapCut: nếu không có hiệu ứng đổi điểm ảnh và
+            # không bật smart_slowdown, phát thẳng tệp gốc theo danh sách cắt mà không chạy FFmpeg.
+            if (
+                settings.get("independent_manual_preview")
+                and settings.get("voice_sync_mode") != "smart_slowdown"
+                and self._can_reuse_native_source(settings, 0.0, allow_edl_cuts=True)
+            ):
+                native_path = Path(settings["source_path"])
+                edl_duration = 0.0
+                if sequence_payload and int(sequence_payload.get("duration_ms") or 0) > 0:
+                    edl_duration = int(sequence_payload["duration_ms"]) / 1000.0
+                if edl_duration <= 0:
+                    edl_duration = self._source_duration(settings["source_path"])
+                if not self._request_is_current(generation, process_id):
+                    return
+                if edl_duration > 0:
+                    settings["preview_source_start"] = 0.0
+                    settings["start"] = 0.0
+                    settings["duration"] = round(edl_duration, 3)
+                    edl_sig = hashlib.sha256(
+                        json.dumps(
+                            self._base_visual_cache_payload(settings),
+                            ensure_ascii=False,
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ).encode("utf-8")
+                    ).hexdigest()[:20]
+                    logging.getLogger(__name__).info(
+                        "preview native_edl_reused duration=%.3f", settings["duration"]
+                    )
+                    self._finish_success(
+                        generation,
+                        native_path,
+                        0.0,
+                        settings["duration"],
+                        video_id=video.video_id,
+                        request_fingerprint=settings["request_fingerprint"],
+                        visual_signature=edl_sig,
+                        visual_cache_path=native_path,
+                        base_playback_path=native_path,
+                        uses_sequence_timeline=False,
+                    )
+                    return
+            use_edl_base = bool(settings.get("independent_manual_preview"))
+            edl_output_duration = None
+            if use_edl_base and sequence_payload and int(sequence_payload.get("duration_ms") or 0) > 0:
+                edl_output_duration = int(sequence_payload["duration_ms"]) / 1000.0
+            if sequence_payload and not use_edl_base:
                 from icebearsub.pipeline.sequence_compiler import has_source_edits
                 from icebearsub.schemas.editor import EditorDocument, EditorSequence
 
@@ -924,14 +998,18 @@ class EditorPreviewController:
             # must reuse the same proxy instead of creating a new FFmpeg job.
             settings["start"] = 0.0
             settings["duration"] = round(total_duration, 3)
-            base_signature = hashlib.sha256(
-                json.dumps(
-                    self._base_visual_cache_payload(settings),
-                    ensure_ascii=False,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                ).encode("utf-8")
-            ).hexdigest()[:20]
+            base_signature = (
+                self._source_effects_key(settings)[:20]
+                if use_edl_base
+                else hashlib.sha256(
+                    json.dumps(
+                        self._base_visual_cache_payload(settings),
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ).encode("utf-8")
+                ).hexdigest()[:20]
+            )
             if smart_sync_plan is not None and isinstance(settings.get("ocr_region"), dict):
                 raw_layers = settings["ocr_region"].get("treatment_layers")
                 if isinstance(raw_layers, list) and raw_layers:
@@ -1038,10 +1116,18 @@ class EditorPreviewController:
                     finally:
                         clean_video(process_id)
                 self._remove_stale_files(base_output_path)
-                self._finish_success(generation, base_output_path, 0, settings["duration"],
+                if use_edl_base and edl_output_duration is not None and edl_output_duration > 0:
+                    if smart_sync_plan is not None:
+                        published_duration = round(map_time(edl_output_duration, smart_sync_plan), 3)
+                    else:
+                        published_duration = round(edl_output_duration, 3)
+                else:
+                    published_duration = settings["duration"]
+                self._finish_success(generation, base_output_path, 0, published_duration,
                     video_id=video.video_id, request_fingerprint=settings["request_fingerprint"],
                     visual_signature=base_signature, visual_cache_path=base_output_path,
-                    base_playback_path=base_output_path)
+                    base_playback_path=base_output_path,
+                    uses_sequence_timeline=not use_edl_base)
                 return
             output_path = render_dir / "preview.mp4"
             completion_path = render_dir / "preview.complete.json"
@@ -1217,8 +1303,9 @@ class EditorPreviewController:
         except Exception as exc:
             self._finish_error(generation, str(exc))
 
+    # Kiểm tra video gốc có thể phát trực tiếp (hỗ trợ cả cắt/xóa theo EDL khi allow_edl_cuts=True) mà không cần render proxy.
     @staticmethod
-    def _can_reuse_native_source(settings: dict, source_start: float) -> bool:
+    def _can_reuse_native_source(settings: dict, source_start: float, *, allow_edl_cuts: bool = False) -> bool:
         if source_start != 0 or settings.get("output_format") != "keep_ratio":
             return False
         crop = settings.get("crop") or {}
@@ -1229,7 +1316,7 @@ class EditorPreviewController:
         if settings.get("remove_original_subtitles") and settings.get("ocr_region"):
             return False
         sequence = settings.get("editor_sequence") or {}
-        if sequence:
+        if sequence and not allow_edl_cuts:
             window = EditorPreviewController._contiguous_source_window(sequence)
             if window is None or window[0] != 0:
                 return False
@@ -1251,20 +1338,36 @@ class EditorPreviewController:
         except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError):
             return False
 
+    # Gộp các đoạn edit_decisions liền kề nhau để xác định khoảng nguồn liên tục mà không render thừa.
     @staticmethod
     def _contiguous_source_window(sequence: dict) -> tuple[float, float] | None:
-        decisions = sequence.get("edit_decisions") or []
-        if len(decisions) != 1:
+        raw_decisions = sequence.get("edit_decisions") or []
+        if not raw_decisions:
             return None
-        decision = decisions[0]
-        start = int(decision.get("source_start_ms") or 0)
-        end = int(decision.get("source_end_ms") or 0)
+        ordered = sorted(raw_decisions, key=lambda item: int(item.get("sequence_start_ms") or 0))
+        merged: list[tuple[int, int, int]] = []
+        for decision in ordered:
+            seq_start = int(decision.get("sequence_start_ms") or 0)
+            src_start = int(decision.get("source_start_ms") or 0)
+            src_end = int(decision.get("source_end_ms") or 0)
+            if src_end <= src_start:
+                continue
+            if merged:
+                prev_seq, prev_src_start, prev_src_end = merged[-1]
+                prev_seq_end = prev_seq + (prev_src_end - prev_src_start)
+                if abs(seq_start - prev_seq_end) <= 1 and abs(src_start - prev_src_end) <= 1:
+                    merged[-1] = (prev_seq, prev_src_start, src_end)
+                    continue
+            merged.append((seq_start, src_start, src_end))
+        if len(merged) != 1:
+            return None
+        seq_start, start, end = merged[0]
         duration = int(sequence.get("duration_ms") or 0)
         # ASR word boundaries/container timestamps can add a few frames to the
         # sequence. A 48ms tail on a 30-minute source is not a compound source
         # edit and must not trigger an extra full-resolution encode.
         tail = duration - (end - start)
-        if int(decision.get("sequence_start_ms") or 0) != 0 or end <= start or not 0 <= tail <= 250:
+        if seq_start != 0 or end <= start or not 0 <= tail <= 250:
             return None
         return start / 1000, duration / 1000
 
@@ -1971,6 +2074,7 @@ class EditorPreviewController:
         visual_signature: str = "",
         visual_cache_path: Path | None = None,
         base_playback_path: Path | None = None,
+        uses_sequence_timeline: bool = True,
     ) -> None:
         # Finish cache bookkeeping before publishing the idle state. On
         # Windows, route teardown can delete the video workspace immediately
@@ -2025,6 +2129,8 @@ class EditorPreviewController:
                     resolved_base,
                     self._file_identity(resolved_base),
                 )
+            self._uses_sequence_timeline = bool(uses_sequence_timeline)
+            self._completed_uses_sequence[resolved_fingerprint] = self._uses_sequence_timeline
             self._start_seconds = start
             self._duration_seconds = duration
             # ``output_path`` is the atomically published A/V mux. Never
@@ -2051,6 +2157,7 @@ class EditorPreviewController:
                 evicted = next(iter(self._completed_requests))
                 self._completed_requests.pop(evicted)
                 self._completed_base_sources.pop(evicted, None)
+                self._completed_uses_sequence.pop(evicted, None)
             if video and getattr(video, "project_type", "single") == "manual":
                 if self._pinned_video_id and self._pinned_video_id != video.video_id:
                     manual_artifacts.unpin(self._pinned_video_id, self._pin_owner)
@@ -2240,6 +2347,7 @@ class EditorPreviewController:
             self._error = ""
             self._source = ""
             self._base_source = ""
+            self._uses_sequence_timeline = False
             self._audio_source = ""
             self._start_seconds = 0.0
             self._duration_seconds = 0.0

@@ -1016,8 +1016,15 @@ def _current_voice_record(video, *, validate: bool = True) -> dict[str, Any] | N
     return active_voice_record(video, validate=validate)
 
 
-def _audio_background(video, *, validate: bool = True) -> tuple[str, str, list[str]]:
+def _audio_background(video, *, validate: bool = True, ignore_baked: bool = False) -> tuple[str, str, list[str]]:
     """Return the best already-available base track; never create one here."""
+    if not ignore_baked:
+        from icebearsub.pipeline.voice_sync import is_smart_sync_baked
+
+        if is_smart_sync_baked(video):
+            baked_audio = str((getattr(video, "files", None) or {}).get("smart_sync_audio") or "")
+            if baked_audio and os.path.isfile(baked_audio):
+                return baked_audio, "smart-sync-baked", []
     if getattr(video, "enable_audio_separation", False):
         resolver = manual_artifacts.resolve if validate else manual_artifacts.peek
         separated = resolver(video.video_id, "separation", separation_signature(video))
@@ -2194,7 +2201,191 @@ def _run_image(video, reporter) -> None:
     _update_files(video.video_id, ocr_region=cached["resolved_outputs"]["region"])
 
 
+# Khôi phục tệp video, âm thanh nền và mốc phụ đề gốc trước khi chạy lại smart_slowdown hoặc khi chuyển về speed_up_voice.
+def restore_smart_sync_original_media(video_id: str) -> bool:
+    from icebearsub.schemas.editor import SourceEditDecision
+    from icebearsub.utils.ffmpeg import get_video_duration
+
+    video = video_store.get_video(video_id)
+    if not video:
+        return False
+    files = dict(getattr(video, "files", None) or {})
+    if not files.get("smart_sync_baked"):
+        return False
+    orig_video = str(files.get("smart_sync_original_video_input") or "")
+    if orig_video and os.path.isfile(orig_video):
+        files["video_input"] = orig_video
+    files.pop("smart_sync_baked", None)
+    files.pop("smart_sync_video", None)
+    files.pop("smart_sync_audio", None)
+    orig_duration = get_video_duration(orig_video) if (orig_video and os.path.isfile(orig_video)) else 0.0
+    updates: dict[str, Any] = {"files": files}
+    if orig_duration > 0:
+        updates["duration"] = orig_duration
+    video_store.update_video(video_id, **updates)
+    restored_video = video_store.get_video(video_id) or video
+
+    orig_seg_path = str(files.get("smart_sync_original_segments") or "")
+    restored_segments: list[dict[str, Any]] = []
+    if orig_seg_path and os.path.isfile(orig_seg_path):
+        try:
+            loaded_orig = json.loads(Path(orig_seg_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError, UnicodeDecodeError):
+            loaded_orig = []
+        if isinstance(loaded_orig, list) and loaded_orig:
+            current_segments = _load_segments(restored_video, validate=False)
+            current_by_id = {
+                str(item.get("segment_id") or ""): item
+                for item in current_segments
+                if isinstance(item, dict) and item.get("segment_id")
+            }
+            for item in loaded_orig:
+                if not isinstance(item, dict):
+                    continue
+                seg_copy = dict(item)
+                seg_id = str(seg_copy.get("segment_id") or "")
+                if seg_id in current_by_id:
+                    seg_copy["text"] = current_by_id[seg_id].get("text", seg_copy.get("text", ""))
+                restored_segments.append(seg_copy)
+            if restored_segments:
+                publish_edited_subtitles(video_id, restored_segments)
+                restored_video = video_store.get_video(video_id) or restored_video
+
+    document = editor_documents.load(video_id)
+    if document is not None and orig_video and os.path.isfile(orig_video):
+        total_ms = max(1, int(round((orig_duration or (document.sequence.duration_ms / 1000.0)) * 1000)))
+
+        # Đặt lại tài sản nguồn và các clip về trục thời gian gốc chưa làm chậm.
+        def _restore_doc(doc):
+            doc.sequence.duration_ms = total_ms
+            doc.sequence.edit_decisions = [
+                SourceEditDecision(
+                    decision_id="source-decision-1",
+                    source_start_ms=0,
+                    source_end_ms=total_ms,
+                    sequence_start_ms=0,
+                )
+            ]
+            for asset in doc.assets:
+                if asset.asset_id == doc.sequence.source_asset_id or asset.kind == "source":
+                    asset.path = orig_video
+                    asset.duration_ms = total_ms
+                    asset.fingerprint = ""
+            seg_map = {
+                str(item.get("segment_id") or ""): item
+                for item in restored_segments
+                if item.get("segment_id")
+            }
+            for clip in doc.clips:
+                if clip.track_id in {"source-video", "source-audio"}:
+                    clip.start_ms = 0
+                    clip.duration_ms = total_ms
+                    clip.source_in_ms = 0
+                    clip.source_out_ms = total_ms
+                elif clip.track_id in {"subtitles", "voice"} and clip.segment_id in seg_map:
+                    seg = seg_map[clip.segment_id]
+                    s_ms = max(0, int(round(float(seg.get("start", 0.0) or 0.0) * 1000)))
+                    e_ms = max(s_ms + 50, int(round(float(seg.get("end", 0.0) or 0.0) * 1000)))
+                    clip.start_ms = s_ms
+                    clip.duration_ms = e_ms - s_ms
+                    if clip.source_out_ms:
+                        clip.source_out_ms = clip.source_in_ms + clip.duration_ms
+
+        editor_documents.mutate(restored_video, _restore_doc)
+    video_store.log_to_video(video_id, "Restored original media from baked smart_slowdown state.", component="VOICE")
+    return True
+
+
+# Đóng băng (bake) video và âm thanh làm chậm smart_slowdown 1 lần duy nhất sau khi tạo giọng đọc để chỉnh sửa 1:1 mượt như CapCut.
+def _bake_manual_smart_sync(video, segments: list[dict], parts_dir_path: str, reporter) -> None:
+    from icebearsub.pipeline.voice_sync import (
+        map_editor_document,
+        measure_trimmed_voice_durations_ms,
+        plan_smart_sync,
+        render_time_stretched_audio,
+        render_time_stretched_video,
+    )
+    from icebearsub.utils.atomic_file import atomic_json
+    from icebearsub.utils.ffmpeg import get_video_duration
+
+    files = dict(getattr(video, "files", None) or {})
+    orig_video = str(files.get("smart_sync_original_video_input") or files.get("video_input") or "")
+    if not orig_video or not os.path.isfile(orig_video):
+        return
+    orig_duration = get_video_duration(orig_video)
+    if orig_duration <= 0:
+        return
+    durations = measure_trimmed_voice_durations_ms(segments, parts_dir_path)
+    plan = plan_smart_sync(segments, durations, orig_duration)
+    if not plan.has_video_slowdown:
+        video_store.log_to_video(
+            video.video_id,
+            f"Voice-video sync (smart_slowdown): no video slowdown needed for {len(segments)} segments.",
+            component="VOICE",
+        )
+        return
+
+    smart_sync_dir = Path(video_store.get_video_dir(video.video_id)) / "media" / "smart-sync"
+    smart_sync_dir.mkdir(parents=True, exist_ok=True)
+    orig_segments_path = smart_sync_dir / "original_segments.json"
+    atomic_json(str(orig_segments_path), segments, indent=2)
+
+    baked_video = smart_sync_dir / "smart_sync_video.mp4"
+    staged_video = smart_sync_dir / "smart_sync_video.rendering.mp4"
+    reporter.update(95, "manual_voice", "Đang tạo video đồng bộ tốc độ (smart_slowdown)...")
+    try:
+        render_time_stretched_video(orig_video, str(staged_video), plan, video.video_id, preview_mode=False)
+        os.replace(staged_video, baked_video)
+    finally:
+        staged_video.unlink(missing_ok=True)
+
+    baked_audio_str = ""
+    orig_bg, _, _ = _audio_background(video, validate=False, ignore_baked=True)
+    if orig_bg and os.path.isfile(orig_bg):
+        baked_audio = smart_sync_dir / "smart_sync_audio.wav"
+        staged_audio = smart_sync_dir / "smart_sync_audio.rendering.wav"
+        reporter.update(98, "manual_voice", "Đang đồng bộ âm thanh nền (smart_slowdown)...")
+        try:
+            render_time_stretched_audio(orig_bg, str(staged_audio), plan, video.video_id)
+            os.replace(staged_audio, baked_audio)
+            baked_audio_str = str(baked_audio)
+        finally:
+            staged_audio.unlink(missing_ok=True)
+
+    files["smart_sync_original_video_input"] = orig_video
+    files["smart_sync_original_segments"] = str(orig_segments_path)
+    files["smart_sync_video"] = str(baked_video)
+    if baked_audio_str:
+        files["smart_sync_audio"] = baked_audio_str
+    else:
+        files.pop("smart_sync_audio", None)
+    files["video_input"] = str(baked_video)
+    files["smart_sync_baked"] = True
+    video_store.update_video(video.video_id, files=files, duration=plan.total_output_duration_s)
+    updated_video = video_store.get_video(video.video_id) or video
+
+    publish_edited_subtitles(video.video_id, plan.mapped_segments)
+    updated_video = video_store.get_video(video.video_id) or updated_video
+    current_doc = editor_documents.ensure(updated_video)
+    mapped_doc = map_editor_document(current_doc, plan, baked_video_path=str(baked_video))
+    editor_documents.save(updated_video, mapped_doc)
+    video_store.log_to_video(
+        video.video_id,
+        f"Baked smart_slowdown into project ({len(plan.mapped_segments)} segments, "
+        f"{orig_duration:.2f}s -> {plan.total_output_duration_s:.2f}s).",
+        component="VOICE",
+    )
+
+
 def _run_voice(video, reporter) -> None:
+    from icebearsub.services.manual_voice_scope import selected_ids
+    from icebearsub.pipeline.voice_sync import is_smart_sync_baked
+
+    initial_segments = _load_segments(video)
+    initial_selection = selected_ids(getattr(video, "files", {}) or {}, initial_segments)
+    if initial_selection is None and is_smart_sync_baked(video):
+        restore_smart_sync_original_media(video.video_id)
+        video = video_store.get_video(video.video_id) or video
     segments = _load_segments(video)
     subtitle = _current_subtitle_record(video)
     if not segments or not subtitle:
@@ -2489,25 +2680,14 @@ def _run_voice(video, reporter) -> None:
             clip_paths,
             replace_existing=(selection is None),
         )
-        if getattr(current, "voice_sync_mode", "speed_up_voice") == "smart_slowdown" and not any(
-            not key for key in clip_signatures
+        if (
+            selection is None
+            and getattr(current, "voice_sync_mode", "speed_up_voice") == "smart_slowdown"
+            and not any(not key for key in clip_signatures)
         ):
             parts_dir_path = str(Path(manifest_path).parent / "parts")
             if os.path.isdir(parts_dir_path) and segments:
-                from icebearsub.pipeline.voice_sync import measure_trimmed_voice_durations_ms, plan_smart_sync
-                from icebearsub.utils.atomic_file import atomic_json
-                from icebearsub.utils.ffmpeg import get_video_duration
-
-                reporter.update(97, "manual_voice", "Đang xử lý đồng bộ giọng & video")
-                durations = measure_trimmed_voice_durations_ms(segments, parts_dir_path)
-                plan = plan_smart_sync(segments, durations, get_video_duration(_video_input(current)))
-                atomic_json(str(Path(manifest_path).parent / "smart-sync-segments.json"), plan.mapped_segments, indent=2)
-                video_store.log_to_video(
-                    current.video_id,
-                    f"Voice-video sync (smart_slowdown) processed: {len(plan.mapped_segments)} segments, "
-                    f"has_video_slowdown={plan.has_video_slowdown}.",
-                    component="VOICE",
-                )
+                _bake_manual_smart_sync(current, segments, parts_dir_path, reporter)
     if selection is not None:
         files = dict(current.files or {})
         files.pop("manual_voice_selection", None)

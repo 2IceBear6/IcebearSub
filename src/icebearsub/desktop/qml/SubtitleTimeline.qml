@@ -104,9 +104,11 @@ Rectangle {
         return groups;
     }
     readonly property real minimumSegmentDuration: 0.12
+    // Ẩn các track phụ trợ (Kết quả, Vùng nhận diện OCR) khỏi timeline để trải nghiệm chỉnh sửa gọn như CapCut.
     readonly property var extraTracks: editorTracks.filter(function(track) {
         const trackId = String(track.track_id || "");
-        if (trackId === "source-video" || trackId === "subtitles")
+        const kind = String(track.kind || "");
+        if (trackId === "source-video" || trackId === "subtitles" || trackId === "result" || kind === "ocr")
             return false;
         if (trackId === "overlays")
             return editorClips.some(function(clip) {
@@ -758,22 +760,12 @@ Rectangle {
                                     textFormat: Text.PlainText
                                 }
 
-                                // Vẽ sóng âm kiểu CapCut: dạng dải sóng đặc liên tục bám đáy (mountain silhouette),
-                                // nổi rõ đoạn cao/thấp, đoạn im lặng phẳng đáy và đường dốc fade in/out.
-                                Canvas {
-                                    id: waveformCanvas
+                                // Vẽ sóng âm kiểu CapCut: chỉ khởi tạo Canvas cho clip âm thanh/giọng đọc và gom vẽ khi zoom/cắt.
+                                Loader {
+                                    id: waveformLoader
                                     readonly property bool isAudioClip: String(editorClip.modelData.kind || "") === "audio"
                                         || String(editorClip.modelData.kind || "") === "voice"
                                     readonly property string assetId: String(editorClip.modelData.asset_id || "")
-                                    readonly property int sourceInMs: Number(editorClip.modelData.source_in_ms || 0)
-                                    readonly property int durationMs: Math.max(1, editorClip.previewDurationMs)
-                                    readonly property bool loopAudio: Boolean(editorClip.modelData.loop)
-                                    readonly property int fadeInMs: Number(editorClip.modelData.fade_in_ms || 0)
-                                    readonly property int fadeOutMs: Number(editorClip.modelData.fade_out_ms || 0)
-                                    readonly property bool clipMuted: Boolean(editorClip.modelData.muted)
-                                        || Boolean(layerTrack.modelData.muted)
-                                    readonly property int waveRev: root.waveformRevision
-                                    readonly property int barCount: Math.max(16, Math.min(1200, Math.floor(width / 1.5)))
                                     anchors.left: parent.left
                                     anchors.right: parent.right
                                     anchors.bottom: parent.bottom
@@ -781,95 +773,116 @@ Rectangle {
                                     anchors.rightMargin: 1
                                     anchors.bottomMargin: 1
                                     height: Math.max(10, parent.height - 2)
-                                    visible: isAudioClip && assetId.length > 0 && width >= 6
-                                    opacity: clipMuted ? 0.22 : 1.0
+                                    active: isAudioClip && assetId.length > 0 && editorClip.width >= 6
+                                    visible: active
+                                    sourceComponent: Canvas {
+                                        id: waveformCanvas
+                                        readonly property string assetId: waveformLoader.assetId
+                                        readonly property int sourceInMs: Number(editorClip.modelData.source_in_ms || 0)
+                                        readonly property int durationMs: Math.max(1, editorClip.previewDurationMs)
+                                        readonly property bool loopAudio: Boolean(editorClip.modelData.loop)
+                                        readonly property int fadeInMs: Number(editorClip.modelData.fade_in_ms || 0)
+                                        readonly property int fadeOutMs: Number(editorClip.modelData.fade_out_ms || 0)
+                                        readonly property bool clipMuted: Boolean(editorClip.modelData.muted)
+                                            || Boolean(layerTrack.modelData.muted)
+                                        readonly property int waveRev: root.waveformRevision
+                                        readonly property int barCount: Math.max(16, Math.min(1200, Math.floor(width / 1.5)))
+                                        opacity: clipMuted ? 0.22 : 1.0
 
-                                    onWaveRevChanged: if (visible) requestPaint()
-                                    onWidthChanged: if (visible) requestPaint()
-                                    onSourceInMsChanged: if (visible) requestPaint()
-                                    onDurationMsChanged: if (visible) requestPaint()
-                                    onLoopAudioChanged: if (visible) requestPaint()
-                                    onFadeInMsChanged: if (visible) requestPaint()
-                                    onFadeOutMsChanged: if (visible) requestPaint()
-                                    onClipMutedChanged: if (visible) requestPaint()
-
-                                    onPaint: {
-                                        const ctx = getContext("2d");
-                                        ctx.clearRect(0, 0, width, height);
-                                        if (!root.waveformModel || assetId.length === 0 || width <= 0 || height <= 0)
-                                            return;
-                                        const peaks = root.waveformModel.clipWaveformPeaks(
-                                            assetId, sourceInMs, durationMs, loopAudio, barCount);
-                                        if (!peaks || peaks.length === 0)
-                                            return;
-
-                                        const count = peaks.length;
-                                        const maxH = Math.max(4, height - 2);
-                                        const baseColor = layerTrack.combinedVoice
-                                            ? String(Theme.success) : "#38BDF8";
-
-                                        // Tạo dải sóng đặc liên tục bám đáy kiểu CapCut.
-                                        ctx.beginPath();
-                                        ctx.moveTo(0, height);
-                                        for (let i = 0; i < count; ++i) {
-                                            const x = count > 1 ? (i / (count - 1)) * width : 0;
-                                            let amp = Number(peaks[i] || 0);
-                                            const tMs = ((i + 0.5) / count) * durationMs;
-                                            if (fadeInMs > 0 && tMs < fadeInMs)
-                                                amp *= Math.max(0.0, tMs / fadeInMs);
-                                            if (fadeOutMs > 0 && tMs > durationMs - fadeOutMs)
-                                                amp *= Math.max(0.0, (durationMs - tMs) / fadeOutMs);
-                                            const y = amp <= 0.002 ? height : Math.max(1, height - amp * maxH);
-                                            ctx.lineTo(x, y);
+                                        Timer {
+                                            id: paintThrottle
+                                            interval: 32
+                                            repeat: false
+                                            onTriggered: waveformCanvas.requestPaint()
                                         }
-                                        ctx.lineTo(width, height);
-                                        ctx.closePath();
 
-                                        ctx.fillStyle = baseColor;
-                                        ctx.globalAlpha = layerTrack.combinedVoice ? 0.55 : 0.45;
-                                        ctx.fill();
+                                        onWaveRevChanged: paintThrottle.restart()
+                                        onWidthChanged: paintThrottle.restart()
+                                        onSourceInMsChanged: paintThrottle.restart()
+                                        onDurationMsChanged: paintThrottle.restart()
+                                        onLoopAudioChanged: paintThrottle.restart()
+                                        onFadeInMsChanged: paintThrottle.restart()
+                                        onFadeOutMsChanged: paintThrottle.restart()
+                                        onClipMutedChanged: paintThrottle.restart()
 
-                                        // Viền sáng mảnh chạy dọc đỉnh sóng để nổi bật từng nhịp cao/thấp.
-                                        ctx.beginPath();
-                                        for (let i = 0; i < count; ++i) {
-                                            const x = count > 1 ? (i / (count - 1)) * width : 0;
-                                            let amp = Number(peaks[i] || 0);
-                                            const tMs = ((i + 0.5) / count) * durationMs;
-                                            if (fadeInMs > 0 && tMs < fadeInMs)
-                                                amp *= Math.max(0.0, tMs / fadeInMs);
-                                            if (fadeOutMs > 0 && tMs > durationMs - fadeOutMs)
-                                                amp *= Math.max(0.0, (durationMs - tMs) / fadeOutMs);
-                                            const y = amp <= 0.002 ? height : Math.max(1, height - amp * maxH);
-                                            if (i === 0)
-                                                ctx.moveTo(x, y);
-                                            else
-                                                ctx.lineTo(x, y);
-                                        }
-                                        ctx.strokeStyle = baseColor;
-                                        ctx.lineWidth = 1.1;
-                                        ctx.globalAlpha = layerTrack.combinedVoice ? 0.92 : 0.85;
-                                        ctx.stroke();
+                                        onPaint: {
+                                            const ctx = getContext("2d");
+                                            ctx.clearRect(0, 0, width, height);
+                                            if (!root.waveformModel || assetId.length === 0 || width <= 0 || height <= 0)
+                                                return;
+                                            const peaks = root.waveformModel.clipWaveformPeaks(
+                                                assetId, sourceInMs, durationMs, loopAudio, barCount);
+                                            if (!peaks || peaks.length === 0)
+                                                return;
 
-                                        // Vẽ đường dốc fade in / fade out trực quan ở hai đầu clip nếu có cài đặt.
-                                        if (fadeInMs > 0) {
-                                            const fadeInW = Math.min(width, (fadeInMs / durationMs) * width);
+                                            const count = peaks.length;
+                                            const maxH = Math.max(4, height - 2);
+                                            const baseColor = layerTrack.combinedVoice
+                                                ? String(Theme.success) : "#38BDF8";
+
+                                            // Tạo dải sóng đặc liên tục bám đáy kiểu CapCut.
                                             ctx.beginPath();
                                             ctx.moveTo(0, height);
-                                            ctx.lineTo(fadeInW, 1);
-                                            ctx.strokeStyle = "#FFFFFF";
-                                            ctx.lineWidth = 1.2;
-                                            ctx.globalAlpha = 0.7;
-                                            ctx.stroke();
-                                        }
-                                        if (fadeOutMs > 0) {
-                                            const fadeOutW = Math.min(width, (fadeOutMs / durationMs) * width);
-                                            ctx.beginPath();
-                                            ctx.moveTo(width - fadeOutW, 1);
+                                            for (let i = 0; i < count; ++i) {
+                                                const x = count > 1 ? (i / (count - 1)) * width : 0;
+                                                let amp = Number(peaks[i] || 0);
+                                                const tMs = ((i + 0.5) / count) * durationMs;
+                                                if (fadeInMs > 0 && tMs < fadeInMs)
+                                                    amp *= Math.max(0.0, tMs / fadeInMs);
+                                                if (fadeOutMs > 0 && tMs > durationMs - fadeOutMs)
+                                                    amp *= Math.max(0.0, (durationMs - tMs) / fadeOutMs);
+                                                const y = amp <= 0.002 ? height : Math.max(1, height - amp * maxH);
+                                                ctx.lineTo(x, y);
+                                            }
                                             ctx.lineTo(width, height);
-                                            ctx.strokeStyle = "#FFFFFF";
-                                            ctx.lineWidth = 1.2;
-                                            ctx.globalAlpha = 0.7;
+                                            ctx.closePath();
+
+                                            ctx.fillStyle = baseColor;
+                                            ctx.globalAlpha = layerTrack.combinedVoice ? 0.55 : 0.45;
+                                            ctx.fill();
+
+                                            // Viền sáng mảnh chạy dọc đỉnh sóng để nổi bật từng nhịp cao/thấp.
+                                            ctx.beginPath();
+                                            for (let i = 0; i < count; ++i) {
+                                                const x = count > 1 ? (i / (count - 1)) * width : 0;
+                                                let amp = Number(peaks[i] || 0);
+                                                const tMs = ((i + 0.5) / count) * durationMs;
+                                                if (fadeInMs > 0 && tMs < fadeInMs)
+                                                    amp *= Math.max(0.0, tMs / fadeInMs);
+                                                if (fadeOutMs > 0 && tMs > durationMs - fadeOutMs)
+                                                    amp *= Math.max(0.0, (durationMs - tMs) / fadeOutMs);
+                                                const y = amp <= 0.002 ? height : Math.max(1, height - amp * maxH);
+                                                if (i === 0)
+                                                    ctx.moveTo(x, y);
+                                                else
+                                                    ctx.lineTo(x, y);
+                                            }
+                                            ctx.strokeStyle = baseColor;
+                                            ctx.lineWidth = 1.1;
+                                            ctx.globalAlpha = layerTrack.combinedVoice ? 0.92 : 0.85;
                                             ctx.stroke();
+
+                                            // Vẽ đường dốc fade in / fade out trực quan ở hai đầu clip nếu có cài đặt.
+                                            if (fadeInMs > 0) {
+                                                const fadeInW = Math.min(width, (fadeInMs / durationMs) * width);
+                                                ctx.beginPath();
+                                                ctx.moveTo(0, height);
+                                                ctx.lineTo(fadeInW, 1);
+                                                ctx.strokeStyle = "#FFFFFF";
+                                                ctx.lineWidth = 1.2;
+                                                ctx.globalAlpha = 0.7;
+                                                ctx.stroke();
+                                            }
+                                            if (fadeOutMs > 0) {
+                                                const fadeOutW = Math.min(width, (fadeOutMs / durationMs) * width);
+                                                ctx.beginPath();
+                                                ctx.moveTo(width - fadeOutW, 1);
+                                                ctx.lineTo(width, height);
+                                                ctx.strokeStyle = "#FFFFFF";
+                                                ctx.lineWidth = 1.2;
+                                                ctx.globalAlpha = 0.7;
+                                                ctx.stroke();
+                                            }
                                         }
                                     }
                                 }

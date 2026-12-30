@@ -371,3 +371,114 @@ def test_split_result_clip_unmaps_smart_slowdown_timeline_position():
     assert len(ranges) == 2
     assert 0 < ranges[0]["endMs"] < 3000
     assert ranges[1]["endMs"] == 3000
+
+
+# Kiểm tra bake smart_slowdown 1 lần sau khi tạo giọng đọc: tắt ánh xạ động về sau và khôi phục nguyên bản khi đổi chế độ.
+def test_bake_and_restore_manual_smart_sync_runs_once_and_disables_dynamic_remapping(tmp_path, monkeypatch):
+    from pathlib import Path
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from icebearsub.pipeline import manual_tools, voice_sync
+    from icebearsub.schemas.editor import EditorAsset, EditorClip, EditorDocument, EditorSequence, EditorTrack
+
+    orig_video = tmp_path / "orig.mp4"
+    orig_video.write_bytes(b"orig-video")
+    orig_bg = tmp_path / "orig_bg.wav"
+    orig_bg.write_bytes(b"orig-bg")
+    parts_dir = tmp_path / "parts"
+    parts_dir.mkdir()
+
+    segments = [
+        {"segment_id": "seg-1", "start": 1.0, "end": 1.35, "text": "Câu dài ban đầu"},
+        {"segment_id": "seg-2", "start": 1.5, "end": 2.8, "text": "Câu sau"},
+    ]
+    stored_video = SimpleNamespace(
+        video_id="v-bake",
+        project_type="manual",
+        voice_sync_mode="smart_slowdown",
+        duration=3.0,
+        files={"video_input": str(orig_video)},
+    )
+    stored_doc = EditorDocument(
+        video_id="v-bake",
+        sequence=EditorSequence(duration_ms=3000),
+        assets=[EditorAsset(asset_id="source", kind="source", path=str(orig_video), duration_ms=3000)],
+        tracks=[
+            EditorTrack(track_id="source-video", kind="source_video", name="Video nguồn"),
+            EditorTrack(track_id="source-audio", kind="source_audio", name="Âm thanh nguồn"),
+            EditorTrack(track_id="subtitles", kind="subtitle", name="Phụ đề"),
+        ],
+        clips=[
+            EditorClip(clip_id="src-1", track_id="source-video", kind="source_video", asset_id="source", start_ms=0, duration_ms=3000, source_out_ms=3000),
+            EditorClip(clip_id="aud-1", track_id="source-audio", kind="audio", asset_id="source", start_ms=0, duration_ms=3000, source_out_ms=3000),
+            EditorClip(clip_id="sub-1", track_id="subtitles", kind="subtitle", segment_id="seg-1", name="Câu dài ban đầu", start_ms=1000, duration_ms=350),
+        ],
+    )
+    published_subs: list[list[dict]] = []
+
+    # Cập nhật trạng thái video giả lập trong bộ nhớ.
+    def fake_update_video(_vid, **kwargs):
+        for k, v in kwargs.items():
+            setattr(stored_video, k, v)
+
+    # Giả lập ghi tệp video làm chậm vào đường dẫn đầu ra.
+    def fake_render_video(_src, out_path, _plan, _vid, **_kw):
+        Path(out_path).write_bytes(b"baked-video")
+        return out_path
+
+    # Giả lập ghi tệp âm thanh nền làm chậm vào đường dẫn đầu ra.
+    def fake_render_audio(_src, out_path, _plan, _vid):
+        Path(out_path).write_bytes(b"baked-audio")
+        return out_path
+
+    # Lưu đè tài liệu editor giả lập.
+    def fake_save_doc(_video, doc):
+        nonlocal stored_doc
+        stored_doc = doc
+        return doc
+
+    # Biến đổi tài liệu editor giả lập.
+    def fake_mutate_doc(_video, cb):
+        cb(stored_doc)
+        return stored_doc, {}, {}
+
+    monkeypatch.setattr(manual_tools.video_store, "get_video", lambda _vid: stored_video)
+    monkeypatch.setattr(manual_tools.video_store, "get_video_dir", lambda _vid: str(tmp_path))
+    monkeypatch.setattr(manual_tools.video_store, "update_video", fake_update_video)
+    monkeypatch.setattr(manual_tools.video_store, "log_to_video", Mock())
+    monkeypatch.setattr(manual_tools, "_audio_background", lambda v, validate=True, ignore_baked=False: (
+        (str(v.files["smart_sync_audio"]), "smart-sync-baked", [])
+        if (not ignore_baked and voice_sync.is_smart_sync_baked(v) and v.files.get("smart_sync_audio"))
+        else (str(orig_bg), "orig-bg", [])
+    ))
+    monkeypatch.setattr(manual_tools, "publish_edited_subtitles", lambda _vid, segs: published_subs.append(list(segs)))
+    monkeypatch.setattr(manual_tools, "_load_segments", lambda _v, validate=True: published_subs[-1] if published_subs else segments)
+    monkeypatch.setattr(manual_tools.editor_documents, "ensure", lambda _v: stored_doc)
+    monkeypatch.setattr(manual_tools.editor_documents, "load", lambda _vid: stored_doc)
+    monkeypatch.setattr(manual_tools.editor_documents, "save", fake_save_doc)
+    monkeypatch.setattr(manual_tools.editor_documents, "mutate", fake_mutate_doc)
+    monkeypatch.setattr(voice_sync, "measure_trimmed_voice_durations_ms", lambda _s, _d: [2520, 900])
+    monkeypatch.setattr(voice_sync, "render_time_stretched_video", fake_render_video)
+    monkeypatch.setattr(voice_sync, "render_time_stretched_audio", fake_render_audio)
+    monkeypatch.setattr("icebearsub.utils.ffmpeg.get_video_duration", lambda p: 3.0 if "orig" in str(p) else 4.5)
+
+    reporter = Mock()
+    manual_tools._bake_manual_smart_sync(stored_video, segments, str(parts_dir), reporter)
+
+    assert voice_sync.is_smart_sync_baked(stored_video) is True
+    assert stored_video.files["smart_sync_original_video_input"] == str(orig_video)
+    assert stored_video.files["video_input"].endswith("smart_sync_video.mp4")
+    assert stored_video.duration > 3.5
+    assert stored_doc.assets[0].path.endswith("smart_sync_video.mp4")
+    # Sau khi bake, resolve_manual_smart_sync & resolve_video_smart_sync phải trả về None (không chạy lại nữa).
+    assert voice_sync.resolve_manual_smart_sync(stored_video, segments, source_duration_s=3.0) is None
+    assert voice_sync.resolve_video_smart_sync(stored_video) is None
+
+    # Giả lập người dùng sửa chữ sau khi bake rồi chuyển về speed_up_voice: khôi phục video & mốc gốc, giữ chữ đã sửa.
+    published_subs[-1][0]["text"] = "Câu dài đã sửa chữ"
+    assert manual_tools.restore_smart_sync_original_media("v-bake") is True
+    assert voice_sync.is_smart_sync_baked(stored_video) is False
+    assert stored_video.files["video_input"] == str(orig_video)
+    assert stored_doc.assets[0].path == str(orig_video)
+    assert published_subs[-1][0]["start"] == 1.0
+    assert published_subs[-1][0]["text"] == "Câu dài đã sửa chữ"

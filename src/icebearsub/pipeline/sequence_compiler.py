@@ -120,14 +120,38 @@ def _run_video_encode(inputs: list[str], output_args: list[str], *, quality: int
         encode("libx264", ["-preset", "veryfast", "-crf", str(quality)])
 
 
+# Gộp các quyết định cắt nguồn nằm liền kề nhau cả trên timeline lẫn trên video gốc thành một khoảng liên tục.
+def _merge_contiguous_decisions(decisions) -> list[tuple[int, int, int]]:
+    ordered = sorted(decisions, key=lambda item: item.sequence_start_ms)
+    merged: list[tuple[int, int, int]] = []
+    for decision in ordered:
+        src_start = int(decision.source_start_ms)
+        src_end = int(decision.source_end_ms)
+        seq_start = int(decision.sequence_start_ms)
+        if src_end <= src_start:
+            continue
+        if merged:
+            prev_seq, prev_src_start, prev_src_end = merged[-1]
+            prev_seq_end = prev_seq + (prev_src_end - prev_src_start)
+            if abs(seq_start - prev_seq_end) <= 1 and abs(src_start - prev_src_end) <= 1:
+                merged[-1] = (prev_seq, prev_src_start, src_end)
+                continue
+        merged.append((seq_start, src_start, src_end))
+    return merged
+
+
+# Kiểm tra tài liệu có chỉnh sửa cắt/xóa thực sự trên video nguồn hay chỉ là các mảnh liền nhau nguyên vẹn.
 def has_source_edits(document: EditorDocument | None) -> bool:
-    if not document or len(document.sequence.edit_decisions) != 1:
-        return bool(document and document.sequence.edit_decisions)
-    decision = document.sequence.edit_decisions[0]
+    if not document or not document.sequence.edit_decisions:
+        return False
+    merged = _merge_contiguous_decisions(document.sequence.edit_decisions)
+    if len(merged) != 1:
+        return True
+    seq_start, src_start, src_end = merged[0]
     return not (
-        decision.sequence_start_ms == 0
-        and decision.source_start_ms == 0
-        and abs(decision.source_end_ms - document.sequence.duration_ms) <= 1
+        seq_start == 0
+        and src_start == 0
+        and abs(src_end - document.sequence.duration_ms) <= 1
     )
 
 

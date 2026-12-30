@@ -927,11 +927,14 @@ Item {
                     onEditorOverlayTransformChanged: function(clipId, patch, commit) {
                         AppController.updateClipTransform(clipId, patch, commit);
                     }
-                    sourceEditDecisions: root.editorModel.sourceEditDecisions
+                    sourceEditDecisions: root.smartSlowdownActive
+                        ? AppController.previewSmartSyncEditDecisions(root.editorModel.sourceEditDecisions, root.rawSegments)
+                        : root.editorModel.sourceEditDecisions
                     sequenceDurationSeconds: root.smartSlowdownActive
                         ? Math.max(root.editorModel.durationMs / 1000, AppController.editorPreviewDuration)
                         : root.editorModel.durationMs / 1000
                     resultUsesSequenceTimeline: String(AppController.editorPreviewBaseSource || "").length > 0
+                        && AppController.editorPreviewUsesSequenceTimeline
                     onPositionSecondsChanged: {
                         AppController.manualPreviewComposition.setTime(positionSeconds);
                     }

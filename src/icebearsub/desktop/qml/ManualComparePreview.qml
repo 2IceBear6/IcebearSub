@@ -365,11 +365,14 @@ Rectangle {
                 inputPlaybackRequested = false;
             player.pause();
         } else {
-            if (player === resultPlayer)
+            if (player === resultPlayer) {
                 resultPlaybackRequested = true;
-            else
+                if (root.resultUsesSequenceTimeline || !root.sourceGap)
+                    player.play();
+            } else {
                 inputPlaybackRequested = true;
-            player.play();
+                player.play();
+            }
         }
     }
 
@@ -442,8 +445,10 @@ Rectangle {
         inputPlaybackRequested = true;
         resultPlaybackRequested = true;
         inputPlayer.position = root.sourceMsForSequence(root.sequenceMsForResult(resultPlayer.position));
-        inputPlayer.play();
-        resultPlayer.play();
+        if (!sourceGap)
+            inputPlayer.play();
+        if (resultUsesSequenceTimeline || !sourceGap)
+            resultPlayer.play();
     }
 
     function openFullscreen(showResult) {
@@ -850,7 +855,7 @@ Rectangle {
                 anchors.fill: fullscreenOutput
                 z: 1
                 color: Theme.video
-                visible: !root.fullscreenResult && root.sourceGap
+                visible: (!root.fullscreenResult || !root.resultUsesSequenceTimeline) && root.sourceGap
             }
 
             SubtitleTransformOverlay {
@@ -1171,24 +1176,86 @@ Rectangle {
     }
 
     Timer {
-        interval: 180
+        property double edlClockTickMs: Date.now()
+        interval: (!root.resultUsesSequenceTimeline && root.editedSourceTimeline) ? 40 : 180
         repeat: true
         running: root.visible && !root.resultPriming && (root.resultPlaybackRequested
             || root.synchronizedPlayback)
+        onRunningChanged: {
+            if (running)
+                edlClockTickMs = Date.now();
+        }
         onTriggered: {
-            if (!root.resultUsesSequenceTimeline && root.sourceEditDecisions.length > 0
-                    && root.activeDecisionIndex < root.sourceEditDecisions.length - 1) {
-                const decision = root.sourceEditDecisions[root.activeDecisionIndex];
+            const now = Date.now();
+            const dtMs = Math.max(0, now - edlClockTickMs) * root.playbackSpeed;
+            edlClockTickMs = now;
+            if (!root.resultUsesSequenceTimeline && root.sourceEditDecisions.length > 0) {
+                if (root.sourceGap) {
+                    if (resultPlayer.playbackState === MediaPlayer.PlayingState)
+                        resultPlayer.pause();
+                    if (root.synchronizedPlayback && inputPlayer.playbackState === MediaPlayer.PlayingState)
+                        inputPlayer.pause();
+                    const nextSeq = Math.min(root.durationSeconds * 1000, scrubController.scrubPositionMs + dtMs);
+                    scrubController.observe(nextSeq);
+                    root.lastStablePositionMs = nextSeq;
+                    if (nextSeq >= root.durationSeconds * 1000) {
+                        root.resultPlaybackRequested = false;
+                        root.synchronizedPlayback = false;
+                        return;
+                    }
+                    const entered = root.decisionIndexForSequence(nextSeq);
+                    if (entered >= 0) {
+                        root.activeDecisionIndex = entered;
+                        const targetSource = root.sourceMsForSequence(nextSeq);
+                        resultPlayer.position = targetSource;
+                        if (root.synchronizedPlayback)
+                            inputPlayer.position = targetSource;
+                        resultPlayer.play();
+                        if (root.synchronizedPlayback)
+                            inputPlayer.play();
+                    }
+                    return;
+                }
+                const currentIdx = Math.max(0, Math.min(root.activeDecisionIndex, root.sourceEditDecisions.length - 1));
+                const decision = root.sourceEditDecisions[currentIdx];
                 const endMs = Number(decision.source_end_ms || 0);
+                const seqEndMs = Number(decision.sequence_start_ms || 0) + (endMs - Number(decision.source_start_ms || 0));
                 if (resultPlayer.position >= endMs - 35) {
-                    root.activeDecisionIndex += 1;
-                    const next = root.sourceEditDecisions[root.activeDecisionIndex];
-                    const nextSource = Number(next.source_start_ms || 0);
-                    resultPlayer.position = nextSource;
-                    if (root.synchronizedPlayback)
-                        inputPlayer.position = nextSource;
-                    root.controller.manualPreviewAudio.seek(Number(next.sequence_start_ms || 0) / 1000);
-                    scrubController.observe(Number(next.sequence_start_ms || 0));
+                    if (currentIdx < root.sourceEditDecisions.length - 1) {
+                        const next = root.sourceEditDecisions[currentIdx + 1];
+                        const nextSeqStart = Number(next.sequence_start_ms || 0);
+                        if (nextSeqStart > seqEndMs + 40) {
+                            resultPlayer.pause();
+                            if (root.synchronizedPlayback)
+                                inputPlayer.pause();
+                            scrubController.observe(seqEndMs + 1);
+                            root.lastStablePositionMs = seqEndMs + 1;
+                            return;
+                        }
+                        root.activeDecisionIndex = currentIdx + 1;
+                        const nextSource = Number(next.source_start_ms || 0);
+                        resultPlayer.position = nextSource;
+                        if (root.synchronizedPlayback)
+                            inputPlayer.position = nextSource;
+                        root.controller.manualPreviewAudio.seek(nextSeqStart / 1000);
+                        scrubController.observe(nextSeqStart);
+                        root.lastStablePositionMs = nextSeqStart;
+                    } else if (root.durationSeconds * 1000 > seqEndMs + 40) {
+                        resultPlayer.pause();
+                        if (root.synchronizedPlayback)
+                            inputPlayer.pause();
+                        scrubController.observe(seqEndMs + 1);
+                        root.lastStablePositionMs = seqEndMs + 1;
+                        return;
+                    } else {
+                        resultPlayer.pause();
+                        if (root.synchronizedPlayback)
+                            inputPlayer.pause();
+                        root.resultPlaybackRequested = false;
+                        root.synchronizedPlayback = false;
+                        scrubController.observe(root.durationSeconds * 1000);
+                        return;
+                    }
                 }
             }
             const masterPosition = root.sourceMsForSequence(root.sequenceMsForResult(resultPlayer.position));
@@ -1270,6 +1337,7 @@ Rectangle {
                 ? 0 : root.controller.manualPreviewAudio.nativeVolume
             muted: !root.embeddedSourceAudio || root.resultMuted || root.suppressResultAudio
                 || root.resultPriming || root.resultSourceSwitching
+                || (!root.resultUsesSequenceTimeline && root.sourceGap)
                 || (!root.comparing && root.activeMonitor !== "result")
         }
         onPlaybackStateChanged: root.syncAudio()
@@ -1317,6 +1385,7 @@ Rectangle {
 
         onPositionChanged: function() {
             if (!root.resultPriming && !root.resultSourceSwitching
+                    && !(!root.resultUsesSequenceTimeline && root.sourceGap)
                     && String(root.attachedResultSource).length > 0
                     && String(root.attachedResultSource) === String(root.effectiveResultSource)) {
                 const sequencePosition = root.sequenceMsForResult(resultPlayer.position);
@@ -1381,8 +1450,9 @@ Rectangle {
 
         Rectangle {
             anchors.fill: parent
+            z: 2
             color: Theme.video
-            visible: pane === inputPane && root.sourceGap
+            visible: (pane === inputPane || !root.resultUsesSequenceTimeline) && root.sourceGap
         }
 
         SubtitleTransformOverlay {
